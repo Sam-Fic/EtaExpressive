@@ -179,11 +179,16 @@ internal fun MobileActionsSettingsScreen(
                 item(key = "backend") {
                     EtaSegmentedDropdownRow(
                         title = stringResource(R.string.mobile_actions_backend_title),
-                        summary = stringResource(R.string.mobile_actions_backend_summary),
+                        // 行内不写副标题：选项名已说清；各后端差异放进菜单第二行。
                         items = listOf(
                             stringResource(R.string.mobile_actions_backend_auto),
                             stringResource(R.string.mobile_actions_backend_gpu),
                             stringResource(R.string.mobile_actions_backend_cpu),
+                        ),
+                        itemSummaries = listOf(
+                            stringResource(R.string.mobile_actions_backend_auto_summary),
+                            stringResource(R.string.mobile_actions_backend_gpu_summary),
+                            stringResource(R.string.mobile_actions_backend_cpu_summary),
                         ),
                         selectedIndex = BACKENDS.indexOf(backend).coerceAtLeast(0),
                         enabled = !state.downloading,

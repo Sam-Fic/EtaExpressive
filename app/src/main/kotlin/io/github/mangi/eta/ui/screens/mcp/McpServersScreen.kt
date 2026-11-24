@@ -618,11 +618,8 @@ private fun McpDestructiveRow(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         leadingContent = {
-            Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-            )
+            // 破坏性行首图标统一走 PreferenceIcon(destructive)：错误色由组件给，禁用随官方 38%。
+            PreferenceIcon(icon = Icons.Rounded.DeleteOutline, destructive = true)
         },
         content = {
             M3Text(

@@ -9,11 +9,13 @@ import android.service.voice.VoiceInteractionService
 import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Inventory
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
@@ -411,6 +413,10 @@ internal fun SystemTakeoverSettingsScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.assistant_screenshot_shizuku_grant_title),
                         summary = stringResource(R.string.assistant_screenshot_shizuku_grant_summary),
+                        // 同组其余行都有行首图标，这里补「授权」语义的 Key，避免整组断档。
+                        leading = {
+                            PreferenceIcon(icon = Icons.Rounded.Key)
+                        },
                         onClick = { requestShizuku() },
                     )
                 }
@@ -428,6 +434,11 @@ internal fun SystemTakeoverSettingsScreen(
                     },
                     summary = stringResource(R.string.assistant_screen_preset_ranking_summary),
                     summaryOff = stringResource(R.string.assistant_screen_preset_ranking_summary_off),
+                    // 行首图标：与同组其余行共用 PreferenceIcon 槽，
+                    // 排序语义取官方自动镜像的 Sort（Icons.Rounded.Sort 已废弃别名）。
+                    leading = {
+                        PreferenceIcon(icon = Icons.AutoMirrored.Rounded.Sort)
+                    },
                 )
             }
         }

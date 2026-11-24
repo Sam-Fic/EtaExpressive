@@ -65,6 +65,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedGap
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedItem
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -535,10 +536,8 @@ private fun PickerRow(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         leadingContent = {
-            androidx.compose.material3.Icon(
-                imageVector = if (parent) Icons.Rounded.ArrowUpward else Icons.Rounded.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            PreferenceIcon(
+                icon = if (parent) Icons.Rounded.ArrowUpward else Icons.Rounded.Folder,
             )
         },
         content = {

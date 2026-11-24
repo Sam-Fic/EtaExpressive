@@ -31,6 +31,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.adaptive.EtaDialog
 import io.github.mangi.eta.ui.adaptive.EtaDialogActions
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.adaptive.EtaDimens
 import io.github.mangi.eta.ui.adaptive.EtaExtendedFab
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
@@ -57,7 +58,6 @@ import io.github.mangi.eta.ui.model.canDeleteUserSkill
 import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonDefaults as M3ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 
@@ -536,7 +536,8 @@ private fun SkillActionRow(
                     size = EtaDimens.RowLeadingLoadingSize,
                 )
             } else {
-                Icon(imageVector = icon, contentDescription = null)
+                // 行首类别图标统一走 PreferenceIcon（onSurfaceVariant + 禁用 38%）。
+                PreferenceIcon(icon = icon, enabled = enabled)
             }
         },
         content = {

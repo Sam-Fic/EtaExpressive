@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 
 @Composable
@@ -30,7 +31,12 @@ internal fun MoveFolderOption(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         leadingContent = {
-            Icon(imageVector = Icons.Rounded.Folder, contentDescription = null)
+            // 列表项行首图标统一取中性 onSurfaceVariant（官方 ListItem 默认给 onSurface，偏亮）。
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         trailingContent = trailing,
     ) {

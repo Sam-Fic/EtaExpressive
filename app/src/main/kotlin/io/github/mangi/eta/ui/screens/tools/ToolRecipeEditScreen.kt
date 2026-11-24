@@ -55,6 +55,7 @@ import io.github.mangi.eta.agent.tool.ToolRecipeConstants
 import io.github.mangi.eta.agent.tool.ToolRecipeReservedNames
 import io.github.mangi.eta.agent.tool.ToolRecipeStep
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.adaptive.EtaScaffold
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
@@ -265,10 +266,8 @@ private fun RecipeEditPage(
                         EtaSegmentedRow(
                             modifier = Modifier.fillMaxWidth(),
                             leadingContent = {
-                                Icon(
-                                    imageVector = recipeStepIcon(step),
-                                    contentDescription = null,
-                                )
+                                // 行首类别图标统一走 PreferenceIcon（onSurfaceVariant）。
+                                PreferenceIcon(icon = recipeStepIcon(step))
                             },
                             content = {
                                 M3Text(
@@ -295,10 +294,7 @@ private fun RecipeEditPage(
                             EtaSegmentedRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 leadingContent = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Tune,
-                                        contentDescription = null,
-                                    )
+                                    PreferenceIcon(icon = Icons.Rounded.Tune)
                                 },
                                 content = {
                                     M3Text(
@@ -346,10 +342,7 @@ private fun RecipeEditPage(
                     EtaSegmentedRow(
                         modifier = Modifier.fillMaxWidth(),
                         leadingContent = {
-                            Icon(
-                                imageVector = Icons.Rounded.Link,
-                                contentDescription = null,
-                            )
+                            PreferenceIcon(icon = Icons.Rounded.Link)
                         },
                         content = {
                             M3Text(

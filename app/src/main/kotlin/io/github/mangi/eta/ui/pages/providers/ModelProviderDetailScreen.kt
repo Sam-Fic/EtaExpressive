@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.adaptive.EtaConnectedGroupRow
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.adaptive.EtaDialog
 import io.github.mangi.eta.ui.adaptive.EtaDialogActions
 import io.github.mangi.eta.ui.adaptive.EtaExpressiveToggleButton
@@ -762,10 +763,12 @@ private fun ProviderConfigTab(
                             onClick = if (isWorking) null else onDangerClick,
                             modifier = Modifier.fillMaxWidth(),
                             leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                // 破坏性行首图标统一走 PreferenceIcon(destructive)：错误色 +
+                                // 禁用随官方 38%，不再手写 tint = error。
+                                PreferenceIcon(
+                                    icon = Icons.Rounded.Delete,
+                                    enabled = !isWorking,
+                                    destructive = true,
                                 )
                             },
                             content = {

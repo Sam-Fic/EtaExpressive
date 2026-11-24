@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.agent.tool.RootRequirement
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.agent.tool.ToolPresentation
 import io.github.mangi.eta.ui.adaptive.EtaDimens
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
@@ -64,7 +65,8 @@ internal fun ToolListRow(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
         leadingContent = {
-            Icon(imageVector = ToolPresentation.icon(tool.id), contentDescription = null)
+            // 行首类别图标统一走 PreferenceIcon（onSurfaceVariant；禁用随官方 38%）。
+            PreferenceIcon(icon = ToolPresentation.icon(tool.id))
         },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

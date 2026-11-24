@@ -587,11 +587,8 @@ private fun RecipeBackupRow(
     EtaSegmentedRow(
         modifier = Modifier.fillMaxWidth(),
         leadingContent = {
-            Icon(
-                imageVector = Icons.Rounded.Handyman,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
+            // 纯信息行不是动作行：图标回到中性 onSurfaceVariant，不再用 primary 抢强调。
+            PreferenceIcon(icon = Icons.Rounded.Handyman)
         },
         content = { M3Text(text = stringResource(R.string.data_backup_recipes, count)) },
         supportingContent = {

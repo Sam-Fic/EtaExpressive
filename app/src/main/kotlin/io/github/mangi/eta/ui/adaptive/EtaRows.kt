@@ -215,8 +215,11 @@ fun EtaClickableRow(
  *
  * @param description 行的无障碍描述（TalkBack 播报与测试定位用）；挂在行本体的合并语义节点上，
  *        与 [SubAgentSettingsRow] 等兄弟行的 contentDescription 约定一致。
- * @param itemSummaries 菜单条目的第二行副标题（与 [items] 一一对应，null 表示该条不显示副标题）。
- *        走官方 [SelectableDropdownMenuItem.supportingText] 槽，不另造两行菜单。
+ * @param summary 行内副标题。能省则省：标题与行尾值已说清时不传；只在需要一句短说明时传
+ *        （与档位无关的整体说明，或随选中项变化的短效果）。详细解释不要写在这里。
+ * @param itemSummaries 各档位的一句话说明（与 [items] 一一对应，null 表示该档没有说明）。
+ *        只出现在菜单条目的第二行（[SelectableDropdownMenuItem.supportingText] 槽），
+ *        不复制到行内——详情收进选项里，展开才看到。不另造两行菜单。
  *
  * 轻触反馈（展开菜单、选中条目）由本行自己触发，调用方**不要**在 `onItemSelected`
  * 或 `onClick` 里再写 `TouchHaptics.click`。

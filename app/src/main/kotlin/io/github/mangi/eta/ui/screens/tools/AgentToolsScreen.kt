@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.ui.adaptive.EtaConnectedGroupRow
+import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.adaptive.EtaDimens
 import io.github.mangi.eta.ui.adaptive.EtaExpandChevron
 import io.github.mangi.eta.ui.adaptive.EtaExpressiveToggleButton
@@ -181,7 +181,8 @@ private fun ToolCapabilityHeaderRow(
         onClick = { onExpandedChange(!expanded) },
         modifier = Modifier.semantics { this.stateDescription = stateText },
         leadingContent = {
-            Icon(imageVector = toolCapabilityIcon(capability.id), contentDescription = null)
+            // 行首类别图标统一走 PreferenceIcon（onSurfaceVariant；禁用随官方 38%）。
+            PreferenceIcon(icon = toolCapabilityIcon(capability.id))
         },
         supportingContent = {
             // 摘要完整显示，不省略：卡片头是「这组工具是什么」的唯一说明处。

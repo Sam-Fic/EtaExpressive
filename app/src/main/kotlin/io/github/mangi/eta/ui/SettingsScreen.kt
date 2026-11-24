@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.AccountTree
@@ -20,10 +21,11 @@ import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.RemoveRedEye
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
@@ -31,19 +33,22 @@ import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Psychology
 import io.github.mangi.eta.ui.icons.SubAgents
@@ -54,7 +59,7 @@ import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.VpnKey
@@ -414,7 +419,9 @@ internal fun SettingsScreen(
                         prefs = agentPrefs,
                         title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
                         key = Prefs.Keys.AGENT_THINKING_ENABLED,
-                        icon = Icons.Rounded.Psychology,
+                        // 同组「决策模型」入口已占用 Psychology，这里用灯泡表达「默认思考」，
+                        // 避免同组两行同一图标（RULES §2.15 第 6 条）。
+                        icon = Icons.Rounded.Lightbulb,
                     )
                 }
             }
@@ -442,7 +449,8 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.MEMORY) {
                     EtaClickableRow(
                         title = stringResource(R.string.ui_memory_b55ff5),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Psychology) },
+                        // 记忆库是「笔记」语义；Psychology 只留给同页「决策模型」，避免两处大脑。
+                        leading = { PreferenceIcon(icon = Icons.AutoMirrored.Rounded.Notes) },
                         onClick = { onNavigate(AppRoute.Memory) },
                     )
                 }
@@ -559,7 +567,8 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.data_backup_title),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Description,
+                                // 备份语义用 Backup；Description（文档）留给文字类条目。
+                                icon = Icons.Rounded.Backup,
                             )
                         },
                         onClick = { onNavigate(AppRoute.DataBackup) },
@@ -682,7 +691,8 @@ internal fun SettingsScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.media_settings_entry_title),
                         summary = stringResource(R.string.media_settings_entry_summary),
-                        leading = { PreferenceIcon(Icons.Rounded.TravelExplore) },
+                        // 媒体语义索引取 ImageSearch；TravelExplore 归「网页工具」。
+                        leading = { PreferenceIcon(Icons.Rounded.ImageSearch) },
                         onClick = { onNavigate(AppRoute.MediaIndexSettings) },
                     )
                 }
@@ -714,7 +724,8 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.ui_linux_tool_environment_314d22),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Inventory2,
+                                // Linux 工具环境是终端语义；Inventory2（库存箱）与内容不符。
+                                icon = Icons.Rounded.Terminal,
                             )
                         },
                         onClick = { onNavigate(AppRoute.LinuxEnvironment) },
@@ -819,8 +830,9 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.settings_clear_logs),
                         enabled = !exportingLogs && !clearingLogs,
                         leading = {
+                            // 一次性清空用 DeleteForever；DeleteSweep 留给「回收站留存」的定期清扫。
                             PreferenceIcon(
-                                icon = Icons.Rounded.DeleteSweep,
+                                icon = Icons.Rounded.DeleteForever,
                                 enabled = !exportingLogs && !clearingLogs,
                                 destructive = true,
                             )
@@ -856,7 +868,8 @@ internal fun SettingsScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.capability_enhancements),
                         leading = {
-                            PreferenceIcon(icon = Icons.Rounded.Security)
+                            // Security 留给工具能力组的「审查档位」，这里用 Bolt 表达「增强」。
+                            PreferenceIcon(icon = Icons.Rounded.Bolt)
                         },
                         onClick = { onNavigate(AppRoute.SystemEnhance) },
                     )
@@ -896,7 +909,8 @@ internal fun SettingsScreen(
                             },
                             startAction = {
                                 PreferenceIcon(
-                                    icon = Icons.Rounded.VerifiedUser,
+                                    // 「强制执行无障碍」是无障碍语义：Accessibility 比 VerifiedUser 贴。
+                                    icon = Icons.Rounded.Accessibility,
                                     enabled = prefs != null && !accessibilityProtectionPending,
                                 )
                             },
@@ -1272,7 +1286,8 @@ private fun ToolReviewEngineRow(title: String, summary: String) {
     )
     EtaSegmentedDropdownRow(
         title = title,
-        icon = Icons.Rounded.Psychology,
+        // 引擎是「策略选择」：Policy；Psychology 已被同页「决策模型」入口占用。
+        icon = Icons.Rounded.Policy,
         items = labels,
         selectedIndex = options.indexOf(engine).coerceAtLeast(0),
         onItemSelected = { index ->

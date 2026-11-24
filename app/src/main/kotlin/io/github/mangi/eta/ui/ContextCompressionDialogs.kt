@@ -49,9 +49,14 @@ internal fun CompressionEndpointPreference(
     // 与兄弟界面（外观设置等）一致的下拉交互：点击行弹出锚定菜单二选一，选中项带 Check。
     EtaSegmentedDropdownRow(
         title = stringResource(R.string.ui_compress_request_api),
-        summary = stringResource(R.string.ui_compress_endpoint_description),
+        // 行内只留一句全局边界（仅用于摘要、Anthropic/Codex 不受影响），接口差异放进菜单。
+        summary = stringResource(R.string.ui_compress_endpoint_note),
         icon = Icons.Rounded.Api,
         items = listOf("Chat Completions API", "Responses API"),
+        itemSummaries = listOf(
+            stringResource(R.string.ui_compress_endpoint_chat_summary),
+            stringResource(R.string.ui_compress_endpoint_responses_summary),
+        ),
         selectedIndex = index,
         onItemSelected = { selectedIndex ->
             onSelect(

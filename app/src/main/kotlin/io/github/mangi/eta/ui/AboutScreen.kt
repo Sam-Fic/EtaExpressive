@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,8 +175,9 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenCredits: () -> Unit, onOpenLi
                     EtaClickableRow(
                         title = stringResource(R.string.credits_section_title),
                         leading = {
+                            // 致谢是「感谢他人贡献」：VolunteerActivism 比 Description（文档）贴。
                             PreferenceIcon(
-                                icon = Icons.Rounded.Description,
+                                icon = Icons.Rounded.VolunteerActivism,
                             )
                         },
                         onClick = onOpenCredits,

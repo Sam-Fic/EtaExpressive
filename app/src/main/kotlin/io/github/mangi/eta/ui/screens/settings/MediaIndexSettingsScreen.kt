@@ -399,9 +399,14 @@ internal fun MediaIndexSettingsScreen(
                 item(key = "model-backend") {
                     EtaSegmentedDropdownRow(
                         title = stringResource(R.string.media_backend_title),
-                        // 生效后端只有「初始化失败回退」时才需要提醒，追加在本行副标题里。
-                        summary = backendSummary(backend, backendFellBack),
+                        // 副标题只在真的回退过时出现（运行态事实）；各后端的差异放进菜单第二行。
+                        summary = if (backendFellBack && backend != null) {
+                            stringResource(R.string.media_backend_active_fallback, backendLabel(backend))
+                        } else {
+                            null
+                        },
                         items = BACKEND_OPTIONS.map { backendLabel(it) },
+                        itemSummaries = BACKEND_OPTIONS.map { backendSummary(it) },
                         selectedIndex = backendIndex,
                         onItemSelected = { index ->
                             if (index in BACKEND_OPTIONS.indices) {
@@ -888,20 +893,21 @@ private fun percentOf(bytes: Long, total: Long): Int =
     if (total <= 0L) 0 else ((bytes * 100L) / total).coerceIn(0L, 100L).toInt()
 
 /**
- * 推理后端行的副标题：默认说明 + 回退提示。
+ * 推理后端各档的一句话说明：与 [BACKEND_OPTIONS] 同序，同时用作行内副标题（跟随选中项）
+ * 与菜单项第二行。
  *
- * 「尚未初始化」是首次索引前的常态，不提示；只有初始化失败真的回退了才补一句。
+ * 「初始化失败回退」由行自己按 [EtaEmbeddingEngine.activeBackendFellBack] 另行提示，
+ * 不写进各档说明——回退是运行态事实，不是档位语义。
  */
 @Composable
-private fun backendSummary(backend: InferenceBackend?, fellBack: Boolean): String {
-    val base = stringResource(R.string.media_backend_summary)
-    val note = if (fellBack && backend != null) {
-        stringResource(R.string.media_backend_active_fallback, backendLabel(backend))
-    } else {
-        null
-    }
-    return listOfNotNull(base, note).joinToString(" · ")
-}
+private fun backendSummary(backend: InferenceBackend): String = stringResource(
+    when (backend) {
+        InferenceBackend.AUTO -> R.string.media_backend_auto_summary
+        InferenceBackend.CPU -> R.string.media_backend_cpu_summary
+        InferenceBackend.GPU -> R.string.media_backend_gpu_summary
+        InferenceBackend.NPU -> R.string.media_backend_npu_summary
+    },
+)
 
 @Composable
 private fun backendLabel(backend: InferenceBackend): String = when (backend) {

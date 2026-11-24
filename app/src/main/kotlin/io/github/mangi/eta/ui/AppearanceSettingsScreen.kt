@@ -197,6 +197,14 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             AnswerFoldLevel.NONE -> stringResource(R.string.appearance_fold_level_off)
         }
     }
+    // 每档一句说明：下拉行只显示当前档位的那句，菜单里各档也各带自己的那句。
+    val foldLevelSummaries = AnswerFoldLevel.entries.map { level ->
+        when (level) {
+            AnswerFoldLevel.AGGRESSIVE -> stringResource(R.string.appearance_fold_level_aggressive_summary)
+            AnswerFoldLevel.NORMAL -> stringResource(R.string.appearance_fold_level_normal_summary)
+            AnswerFoldLevel.NONE -> stringResource(R.string.appearance_fold_level_off_summary)
+        }
+    }
 
     EtaScaffoldPage(
         title = stringResource(R.string.appearance_title),
@@ -209,6 +217,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             paletteStyles = paletteStyles,
             paletteLabels = paletteLabels,
             foldLevelLabels = foldLevelLabels,
+            foldLevelSummaries = foldLevelSummaries,
             scaleDraft = scaleDraft,
             onScaleDraftChange = { scaleDraft = it },
             onCommitScale = { commitScale(it) },
@@ -286,6 +295,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
     paletteStyles: List<AppearancePaletteStyle>,
     paletteLabels: List<String>,
     foldLevelLabels: List<String>,
+    foldLevelSummaries: List<String>,
     scaleDraft: Float,
     onScaleDraftChange: (Float) -> Unit,
     onCommitScale: (Float) -> Unit,
@@ -541,12 +551,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
             }
             item {
                 // 三档分级：激进只留用户消息与最终回复；普通只收推理/工具；不折叠始终摊开。
+                // 各档说明只放进菜单第二行，行内不复述（标题 + 行尾当前值已说清）。
                 EtaSegmentedDropdownRow(
                     // 1.7.8 里 UnfoldLess 未迁移进 AutoMirrored，只能用常规 rounded 集。
                     icon = Icons.Rounded.UnfoldLess,
                     title = stringResource(R.string.appearance_fold_work_process),
-                    summary = stringResource(R.string.appearance_fold_work_process_summary),
                     items = foldLevelLabels,
+                    itemSummaries = foldLevelSummaries,
                     selectedIndex = appearance.answerFoldLevel.ordinal,
                     onItemSelected = { index ->
                         AnswerFoldLevel.entries.getOrNull(index)?.let(onSetAnswerFoldLevel)

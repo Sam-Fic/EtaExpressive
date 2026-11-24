@@ -8,15 +8,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Percent
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
@@ -325,6 +328,14 @@ internal fun DecisionModelSettingsScreen(
         stringResource(R.string.decision_model_escalation_confidence_pct, 60),
         stringResource(R.string.decision_model_escalation_confidence_pct, 80),
     )
+    // 各档说明只放进菜单第二行：行内留白，展开才看到「这一档会怎样」。
+    val confidenceSummaries = CONFIDENCE_VALUES.map { value ->
+        if (value <= 0) {
+            stringResource(R.string.decision_model_escalation_confidence_off_summary)
+        } else {
+            stringResource(R.string.decision_model_escalation_confidence_value_summary, value)
+        }
+    }
 
     // 总开关关闭 = 本页所有配置都不生效；用统一闸门禁用，避免逐行重复判断。
     val controlsEnabled = writable && enabled
@@ -460,7 +471,9 @@ internal fun DecisionModelSettingsScreen(
                                 stringResource(R.string.decision_model_mode_control)
                             },
                         ),
-                        icon = Icons.Rounded.Psychology,
+                        // 模式是「建议 / 控制」二选一：SwapHoriz 表达双向切换；
+                        // Psychology 留给本组总开关与升级组，避免同页三行同图标。
+                        icon = Icons.Rounded.SwapHoriz,
                         items = modeOptions,
                         selectedIndex = if (mode == Prefs.Keys.AGENT_DECISION_MODE_ADVISE) 1 else 0,
                         enabled = controlsEnabled,
@@ -532,7 +545,8 @@ internal fun DecisionModelSettingsScreen(
                         } else {
                             stringResource(R.string.decision_model_custom_body_summary_on)
                         },
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Article, enabled = controlsEnabled) },
+                        // 自定义请求体是 JSON：Code 语义更准，且 Article 已给「查看详情」行。
+                        leading = { PreferenceIcon(icon = Icons.Rounded.Code, enabled = controlsEnabled) },
                         enabled = controlsEnabled,
                         onClick = {
                             customBodyDraft = customBodyValue
@@ -733,7 +747,6 @@ internal fun DecisionModelSettingsScreen(
                 item(key = "escalation_confidence") {
                     EtaSegmentedDropdownRow(
                         title = stringResource(R.string.decision_model_escalation_confidence_title),
-                        summary = stringResource(R.string.decision_model_escalation_confidence_summary),
                         description = stringResource(
                             R.string.decision_model_dropdown_description,
                             stringResource(R.string.decision_model_escalation_confidence_title),
@@ -741,6 +754,7 @@ internal fun DecisionModelSettingsScreen(
                         ),
                         icon = Icons.Rounded.Percent,
                         items = confidenceOptions,
+                        itemSummaries = confidenceSummaries,
                         selectedIndex = nearestIndex(CONFIDENCE_VALUES, confidencePct),
                         enabled = controlsEnabled && escalationEnabled,
                         onItemSelected = { index ->
@@ -834,7 +848,8 @@ internal fun DecisionModelSettingsScreen(
                         title = stringResource(R.string.decision_model_diagnostics_title),
                         summary = diagnosticsSummary
                             ?: stringResource(R.string.decision_model_diagnostics_empty),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Memory) },
+                        // 诊断/遥测取 MonitorHeart；Memory 留给上面两处「模型」行。
+                        leading = { PreferenceIcon(icon = Icons.Rounded.MonitorHeart) },
                         // 展开行：箭头随展开态旋转 90°（同「查看详情」）。
                         showChevron = false,
                         holdDownState = diagnosticsExpanded,

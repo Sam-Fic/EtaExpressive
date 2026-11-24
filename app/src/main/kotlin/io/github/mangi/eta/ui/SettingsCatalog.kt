@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -8,10 +9,12 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
@@ -19,29 +22,32 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveRedEye
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -283,7 +289,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
                 summary = null,
                 keywords = "thinking reasoning 深度思考 推理 思维链 慢思考 允许 总开关",
-                icon = Icons.Rounded.Psychology,
+                // 与设置主页同一行保持一致：灯泡表示「默认思考」，Psychology 归决策模型。
+                icon = Icons.Rounded.Lightbulb,
                 group = groupModelFeatures,
                 destination = SettingsDestination.Inline,
             ),
@@ -307,7 +314,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_memory_b55ff5),
                 summary = null,
                 keywords = "memory 记忆 MEMORY.md 长期记忆 记住 遗忘",
-                icon = Icons.Rounded.Psychology,
+                // 与设置主页同一行保持一致：记忆库是笔记（Notes）语义。
+                icon = Icons.AutoMirrored.Rounded.Notes,
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.Memory),
             ),
@@ -441,7 +449,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.data_backup_title),
                 summary = null,
                 keywords = "backup restore 备份 恢复 导出 导入 迁移 数据",
-                icon = Icons.Rounded.Description,
+                icon = Icons.Rounded.Backup,
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.DataBackup),
             ),
@@ -491,7 +499,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_tool_review_mode),
                 summary = stringResource(R.string.settings_tool_review_mode_summary),
                 keywords = "dangerous confirm 危险 高危 确认 审查 只读 标准 智能审查 完全放行 不审查 安全 拦截 review permission unrestricted",
-                icon = Icons.Rounded.Warning,
+                // 与设置主页 ToolReviewModeRow 同一个图标（Security），搜索命中后不会出现两套符号。
+                icon = Icons.Rounded.Security,
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -504,7 +513,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                     title = stringResource(R.string.settings_tool_review_engine_title),
                     summary = stringResource(R.string.settings_tool_review_engine_summary),
                     keywords = "smart review 智能审查 LLM 决策模型 decision 引擎 engine 模型审查 逐次判定",
-                    icon = Icons.Rounded.Psychology,
+                    // 与主页 ToolReviewEngineRow 一致（Policy）；Psychology 归「决策模型」入口。
+                    icon = Icons.Rounded.Policy,
                     group = groupToolCapabilities,
                     destination = SettingsDestination.Inline,
                 ),
@@ -571,7 +581,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.media_settings_entry_title),
                 summary = stringResource(R.string.media_settings_entry_summary),
                 keywords = "media index 媒体 索引 语义 嵌入 embedding 相册 扫描 本地检索 向量",
-                icon = Icons.Rounded.TravelExplore,
+                // 与设置主页的入口行保持一致：媒体索引取 ImageSearch，TravelExplore 归网页工具。
+                icon = Icons.Rounded.ImageSearch,
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Route(AppRoute.MediaIndexSettings),
             ),
@@ -595,7 +606,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_linux_tool_environment_314d22),
                 summary = null,
                 keywords = "linux 环境 容器 proot 发行版 debian ubuntu 安装 卸载",
-                icon = Icons.Rounded.Inventory2,
+                icon = Icons.Rounded.Terminal,
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.LinuxEnvironment),
             ),
@@ -665,7 +676,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_clear_logs),
                 summary = null,
                 keywords = "clear 清除 清空 删除 日志",
-                icon = Icons.Rounded.DeleteSweep,
+                // 「一次性清空」用 DeleteForever；DeleteSweep 归「回收站留存」的定期清扫。
+                icon = Icons.Rounded.DeleteForever,
                 group = groupDiagnostics,
                 destination = SettingsDestination.Inline,
                 destructive = true,
@@ -690,7 +702,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.capability_enhancements),
                 summary = null,
                 keywords = "root enhance 增强 系统增强 lsposed 框架 hook 隐藏 指纹",
-                icon = Icons.Rounded.Security,
+                icon = Icons.Rounded.Bolt,
                 group = groupPermissions,
                 destination = SettingsDestination.Route(AppRoute.SystemEnhance),
             ),
@@ -701,7 +713,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_enforce_accessibility_55e838),
                 summary = null,
                 keywords = "accessibility 无障碍 保活 强制 常驻 服务 被杀 自启",
-                icon = Icons.Rounded.VerifiedUser,
+                icon = Icons.Rounded.Accessibility,
                 group = groupPermissions,
                 destination = SettingsDestination.Inline,
             ),
@@ -712,7 +724,8 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_floating_window_permissions_076b77),
                 summary = null,
                 keywords = "overlay 悬浮窗 权限 弹窗 上层显示 系统弹窗",
-                icon = Icons.Rounded.Layers,
+                // 悬浮窗是「窗口」语义；Layers 归渐进加载。
+                icon = Icons.Rounded.Window,
                 group = groupPermissions,
                 destination = SettingsDestination.OverlayPermission,
             ),

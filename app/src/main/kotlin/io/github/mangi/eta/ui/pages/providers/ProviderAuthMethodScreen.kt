@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.pages.providers
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
@@ -73,7 +74,8 @@ internal fun ProviderAuthMethodScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.provider_auth_oauth),
                         summary = stringResource(R.string.provider_auth_oauth_summary),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Person) },
+                        // 与上面 Grok 行区分：OAuth 是「登录」流程，Person 只留给 Grok 账号行。
+                        leading = { PreferenceIcon(icon = Icons.AutoMirrored.Rounded.Login) },
                         onClick = {
                             onNavigate(
                                 AppRoute.ModelProviderNew(

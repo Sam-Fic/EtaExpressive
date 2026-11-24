@@ -238,7 +238,9 @@ internal fun SubAgentSettingsRow(
         onLongClick = onLongClick,
         enabled = enabled,
         leadingContent = {
-            Icon(icon, contentDescription = null)
+            // 与同组下拉行共用 PreferenceIcon（onSurfaceVariant + 禁用 38%），
+            // 不再裸 Icon 吃 LocalContentColor（onSurface，偏亮）。
+            PreferenceIcon(icon = icon, enabled = enabled)
         },
         supportingContent = {
             Text(
@@ -425,15 +427,17 @@ internal fun SubAgentProfileHeaderCard(
         choiceRow = true,
         onClick = onRowClick,
         leadingContent = {
-            // 不显式 tint：让官方行内容色在禁用态把图标一并压暗。
-            Icon(
-                imageVector = when (role) {
+            // 行首类别图标统一走 PreferenceIcon：正常态 onSurfaceVariant、禁用随官方
+            // 38% 压暗——此前裸 Icon 吃 LocalContentColor（onSurface），比同组下拉行的
+            // 图标亮一档，禁用态也只靠容器色而非图标自身。
+            PreferenceIcon(
+                icon = when (role) {
                     "review" -> Icons.AutoMirrored.Rounded.FactCheck
                     "image_generation" -> Icons.Rounded.Image
                     "video_generation" -> Icons.Rounded.Videocam
                     else -> Icons.Rounded.AccountTree
                 },
-                contentDescription = null,
+                enabled = switchEnabled,
             )
         },
         trailingContent = {

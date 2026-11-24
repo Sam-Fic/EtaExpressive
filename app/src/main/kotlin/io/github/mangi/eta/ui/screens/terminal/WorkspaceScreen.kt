@@ -376,11 +376,7 @@ private fun LazyListScope.materialWorkspaceItems(
             item(key = "m3-private-path") {
                 EtaSegmentedRow(
                     leadingContent = {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        PreferenceIcon(icon = Icons.Rounded.Folder)
                     },
                     content = {
                         M3Text(
@@ -542,14 +538,15 @@ private fun LazyListScope.materialWorkspaceItems(
                                 },
                                 enabled = !busy,
                                 leadingContent = {
-                                    Icon(
-                                        imageVector = if (entry.directory) {
+                                    // 显式 onSurfaceVariant 会绕开禁用档：改用 PreferenceIcon，
+                                    // busy 时与同页路径行一样压到官方 38%。
+                                    PreferenceIcon(
+                                        icon = if (entry.directory) {
                                             Icons.Rounded.Folder
                                         } else {
                                             Icons.AutoMirrored.Rounded.InsertDriveFile
                                         },
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        enabled = !busy,
                                     )
                                 },
                                 content = {

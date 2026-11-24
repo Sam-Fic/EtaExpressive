@@ -368,11 +368,7 @@ private fun LazyListScope.materialLinuxFileItems(
                 item {
                     EtaSegmentedRow(
                         leadingContent = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.InsertDriveFile,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            PreferenceIcon(icon = Icons.AutoMirrored.Rounded.InsertDriveFile)
                         },
                         content = { PathMonoText(viewing) },
                         trailingContent = {
@@ -466,11 +462,7 @@ private fun LazyListScope.materialLinuxFileItems(
             item {
                 EtaSegmentedRow(
                     leadingContent = {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        PreferenceIcon(icon = Icons.Rounded.Folder)
                     },
                     content = { PathMonoText(currentPath) },
                 )
