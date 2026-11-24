@@ -9,6 +9,7 @@ Eta — Android Jetpack Compose（Kotlin）+ Material 3 Expressive（material3 1
 - 设计护栏、行为红线与取证流程见 `docs/RULES.md`，以该文档为准。
 - 代码注释与 KDoc 用中文。
 - **容器型按钮直用必须传官方 `shapes`（M3E 按压 morph）**：TextButton 与聊天输入区豁免，细则见 `docs/RULES.md` §2.5。
+- **行首图标同组全有或全无**：一个 `settingsGroup` 内不允许部分行带 `PreferenceIcon` / `icon =`；何时整组加、何时整组不加的判据见 `docs/RULES.md` §2.15（R7 执法）。同一页面内语义不同的行尽量不共用同一图标（语义优先于去重，允许的例外见 §2.15 第 6 条）。**配色一律走 `PreferenceIcon`**（`onSurfaceVariant` / 禁用 38% / `destructive = true`），禁止在行首槽手写 `tint =` 或裸 `Icon`，细则见 §2.15「配色（唯一出处）」。
 - **整屏子页必须做成路由**；确实不能路由的页内子页（如共用不可序列化运行态），手补转场必须逐项对齐 NavDisplay 程序化转场（规格 + effects 层缺一不可），细则见 `docs/RULES.md` §3.3。
 
 ## 工程纪律

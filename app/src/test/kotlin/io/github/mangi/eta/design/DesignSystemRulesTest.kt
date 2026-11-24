@@ -220,6 +220,132 @@ class DesignSystemRulesTest {
         )
     }
 
+    /**
+     * R7：同一 `settingsGroup` 分组内，行首图标必须**全有或全无**（细则 §2.15）。
+     *
+     * 行单位取 DSL 的 `row { … }` / `row(key = …) { … }`；一行算「有行首图标」需满足其一：
+     * 1. 块内出现 `PreferenceIcon(`；2. 块内传了 `icon = …`（`SwitchPref` / `EtaSegmentedDropdownRow`）；
+     * 3. 块内直接调用的自定义行组件，其定义体里含图标（如 `SettingsProviderEntry`、
+     *    `ToolReviewModeRow`）——`EtaSwitchRow` / `EtaClickableRow` 等基础行本身有
+     *    `leading` 形参但体内不画图标，必须排除在回溯之外，否则未传 `leading` 也会被判为有图标。
+     *
+     * 只执法 `settingsGroup`（设置主页 / 系统助手接管这类标准设置页）：`EtaSegmentedColumn`
+     * 的 item 层还混着空态、编辑器、展开子项与内容列表，判据靠评审（§2.15 第 2、3 条）。
+     */
+    @Test
+    fun `leading icons stay consistent inside a settings group`() {
+        val baseRows = setOf(
+            "EtaSwitchRow", "EtaClickableRow", "EtaSegmentedDropdownRow",
+            "EtaSegmentedCheckboxRow", "EtaSegmentedRadioRow", "EtaConnectedGroupRow",
+            "SwitchPref", "SwitchPreference", "ArrowPreference",
+        )
+        // 组件定义体会画行首图标的那些名字，供自定义行组件回溯。
+        val iconBearing = mainSources.flatMap { (_, text) ->
+            FunDef.findAll(text).mapNotNull { m ->
+                val body = blockAfterCall(text, m.range.last) ?: return@mapNotNull null
+                val snippet = text.substring(body.first, body.last + 1)
+                val drawsIcon = snippet.contains("PreferenceIcon(") ||
+                    IconArgument.containsMatchIn(snippet)
+                if (drawsIcon) m.groupValues[1] else null
+            }.toList()
+        }.toSet()
+
+        val hits = mainSources.flatMap { (path, text) ->
+            val out = mutableListOf<String>()
+            for (group in SettingsGroupCall.findAll(text)) {
+                val body = blockAfterCall(text, group.range.last) ?: continue
+                val groupText = text.substring(body.first, body.last + 1)
+                val rows = mutableListOf<String>()
+                var cursor = 0
+                while (cursor < groupText.length) {
+                    val match = RowCall.find(groupText, cursor) ?: break
+                    var brace = match.range.last
+                    if (groupText[brace] == '(') {
+                        brace = skipWhitespace(groupText, matching(groupText, brace) + 1)
+                    }
+                    if (brace < groupText.length && groupText[brace] == '{') {
+                        val end = matching(groupText, brace)
+                        rows += groupText.substring(brace, end + 1)
+                        cursor = end + 1
+                    } else {
+                        cursor = match.range.last + 1
+                    }
+                }
+                if (rows.size < 2) continue
+                val flags = rows.map { row -> rowHasLeadingIcon(row, iconBearing, baseRows) }
+                if (flags.any { it } && !flags.all { it }) {
+                    val line = text.substring(0, body.first).count { it == '\n' } + 1
+                    val missing = flags.count { !it }
+                    out += "$path:$line（$missing/${flags.size} 行缺行首图标）"
+                }
+            }
+            out
+        }
+        assertTrue(
+            "同一 settingsGroup 内的行首图标必须全有或全无（RULES §2.15 / R7）：" +
+                "整组要么每行都传 leading（`PreferenceIcon(...)`）/ `icon = ...`，" +
+                "要么整组都不传；补图标请先确认该组属于「导航入口 / 实体选择器 / 混排行类型」：" +
+                "\n" + hits.joinToString("\n"),
+            hits.isEmpty(),
+        )
+    }
+
+    /** 行块是否画了行首图标：直接图标 → `icon =` 参数 → 自定义行组件回溯。 */
+    private fun rowHasLeadingIcon(
+        row: String,
+        iconBearing: Set<String>,
+        baseRows: Set<String>,
+    ): Boolean {
+        if (row.contains("PreferenceIcon(")) return true
+        if (IconArgument.containsMatchIn(row)) return true
+        val firstCall = CapitalCallOrDef.find(row) ?: return false
+        val name = firstCall.groupValues[1]
+        return name in iconBearing && name !in baseRows
+    }
+
+    /** 从 `(` 或 `{` 起配平，返回对应的闭合下标（无匹配时回退到末尾）。 */
+    private fun matching(text: String, openIndex: Int): Int {
+        val open = text[openIndex]
+        val close = when (open) {
+            '(' -> ')'
+            '{' -> '}'
+            else -> return openIndex
+        }
+        var depth = 0
+        var i = openIndex
+        while (i < text.length) {
+            when (text[i]) {
+                open -> depth++
+                close -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return text.length - 1
+    }
+
+    private fun skipWhitespace(text: String, from: Int): Int {
+        var i = from
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
+    }
+
+    /** `call(` 之后紧跟的 `{ … }` 区间；没有尾随 lambda 时返回 null。 */
+    private fun blockAfterCall(text: String, parenIndex: Int): IntRange? {
+        val close = matching(text, parenIndex)
+        val brace = skipWhitespace(text, close + 1)
+        if (brace >= text.length || text[brace] != '{') return null
+        return brace..matching(text, brace)
+    }
+
+    private val FunDef = Regex("""(?<![\w.])fun\s+([A-Z]\w+)\s*\(""")
+    private val SettingsGroupCall = Regex("""(?<![\w.])settingsGroup\s*\(""")
+    private val RowCall = Regex("""(?<![\w.])row\s*[({]""")
+    private val CapitalCallOrDef = Regex("""(?<![\w.])([A-Z]\w+)\s*\(""")
+    private val IconArgument = Regex("""(?<![\w.])icon\s*=""")
+
     /** 调用点向前配平花括号：逐层候选包裹块的块头符号是 `EtaSegmentedItemContainer` 即合规。 */
     private fun insideSegmentedContainer(text: String, callStart: Int): Boolean {
         var depth = 0
