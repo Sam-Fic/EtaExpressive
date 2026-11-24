@@ -317,7 +317,7 @@
   <string name="folders_page_group_remote_devices">远程设备 · %1$d</string>
   <string name="folders_page_remote_summary">已连接 %1$d / 共 %2$d</string>
   <string name="folders_page_empty_open_remote_agents">管理远程智能体</string>
-  <string name="folders_page_batch_delete_message">删除已选的 %1$d 个分类？其中的对话会移回「聊天」</string>
+  <string name="manage_page_group_select_all">勾选「%1$s」中的全部对话</string>
   <string name="folders_page_delete_message">「%1$s」中的对话会移回「聊天」，分类将被删除</string>
   <plurals name="folders_page_conversation_count">
     <item quantity="other">%d 个对话</item>

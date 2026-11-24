@@ -426,7 +426,7 @@
   <string name="folders_page_group_remote_devices">遠端裝置 · %1$d</string>
   <string name="folders_page_remote_summary">已連線 %1$d / 共 %2$d</string>
   <string name="folders_page_empty_open_remote_agents">管理遠端智慧體</string>
-  <string name="folders_page_batch_delete_message">刪除已選的 %1$d 個分類？其中的對話會移回「聊天」</string>
+  <string name="manage_page_group_select_all">勾選「%1$s」中的全部對話</string>
   <string name="folders_page_delete_message">「%1$s」中的對話會移回「聊天」，分類將被刪除</string>
   <plurals name="folders_page_conversation_count">
     <item quantity="other">%d 個對話</item>

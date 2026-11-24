@@ -288,7 +288,7 @@
   <string name="folders_page_group_remote_devices">Remote devices · %1$d</string>
   <string name="folders_page_remote_summary">Connected %1$d of %2$d</string>
   <string name="folders_page_empty_open_remote_agents">Manage remote agents</string>
-  <string name="folders_page_batch_delete_message">Delete the %1$d selected categories? Conversations in them will be moved back to Chats</string>
+  <string name="manage_page_group_select_all">Select all conversations in “%1$s”</string>
   <string name="folders_page_delete_message">Conversations in “%1$s” will be moved back to Chats. The category will be deleted</string>
   <plurals name="folders_page_conversation_count">
     <item quantity="one">%d conversation</item>

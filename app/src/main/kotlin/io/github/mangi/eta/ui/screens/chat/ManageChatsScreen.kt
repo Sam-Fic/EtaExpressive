@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -45,8 +46,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,8 +105,37 @@ internal fun stableManageChatOrder(
     return current.filter { it !in keptSet } + kept
 }
 
-/** 多选目标：会话（跨折叠组勾选）或分类（父行勾选、批量删除）。两组互斥进入。 */
-private enum class ManageSelectionTarget { Chats, Folders }
+/**
+ * 文件夹父行的整组勾选状态：组内会话**全部**已选 → [ToggleableState.On]；
+ * 部分已选 → [ToggleableState.Indeterminate]（官方父子勾选的中间态）；一个未选 → Off。
+ *
+ * 返回 null 表示该组没有可勾选会话（空文件夹），调用方据此不挂勾选框。
+ * 作用域是整组会话，与折叠态无关：收起组里的会话同样计入。
+ */
+internal fun folderSelectionState(
+    memberIds: List<String>,
+    selectedIds: Set<String>,
+): ToggleableState? {
+    if (memberIds.isEmpty()) return null
+    val selectedCount = memberIds.count { it in selectedIds }
+    return when (selectedCount) {
+        0 -> ToggleableState.Off
+        memberIds.size -> ToggleableState.On
+        else -> ToggleableState.Indeterminate
+    }
+}
+
+/**
+ * 文件夹父行整组勾选的点击口径（官方父子勾选惯例）：
+ * 已全选 → 整组取消；未选 / 半选 → 整组补齐（半选不做「补齐到全选再点取消」的两段式）。
+ */
+internal fun toggleFolderSelection(
+    memberIds: List<String>,
+    selectedIds: Set<String>,
+): Set<String> = when (folderSelectionState(memberIds, selectedIds)) {
+    ToggleableState.On -> selectedIds - memberIds.toSet()
+    else -> selectedIds + memberIds
+}
 
 /**
  * 管理页折叠卡渲染模型：[folder] 为 null 表示「无分类」卡，[members] 组内行序已钉住。
@@ -132,9 +164,11 @@ private data class ManageChatSection(
  * 导出 / 导出分析 / 移动到分类 / 移入回收站；调度台只保留前三项。菜单只从三点按钮开，
  * 长按行固定进入多选；置顶状态用行尾静态 [PushPin] 指示（同抽屉行尾）。
  *
- * 多选：顶栏入口（Checklist→Close 原位切换）或长按行进入；`selectionTarget` 区分
- * 会话/分类两组勾选（互斥进入，进入时清空旧勾选）。会话组跨折叠组勾选（调度台除外），
- * 分类组勾选父行批量删除。多选期间折叠仍可操作，收起组内已勾选的行保持勾选、批量照常生效。
+ * 多选：顶栏入口（Checklist→Close 原位切换）或长按会话行进入；勾选目标**只有会话**，
+ * 跨折叠组勾选（调度台除外）。文件夹不再作为勾选对象：多选态父行行尾挂官方三态勾选框
+ * （[TriStateCheckbox]），一键勾选/取消该文件夹下的全部会话（含已收起的会话），与单行
+ * 勾选共用同一份勾选集合，底部计数与批量动作天然一致。文件夹的批量删除已随目标收敛退场，
+ * 重命名 / 删除仍走父行三点菜单。多选期间折叠仍可操作，父行点击始终是展开/收起。
  * 返回键优先退出多选。
  *
  * 空态：会话、分类与远程设备全空时才显示整页状态页（附直达远程智能体管理页的动作）；
@@ -168,14 +202,13 @@ internal fun ManageChatsScreen(
     val view = LocalView.current
     val listState = rememberLazyListState()
     val fabExpanded by rememberFabExpandedState(listState)
-    // 批量删除确认弹窗（会话与分类共用开关，按 selectionTarget 取不同文案与执行口径）。
+    // 批量删除确认弹窗（只针对勾选的会话）。
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
     // 对话框存活期间父级回调可能重建，确认时始终取最新的一份。
     val currentOnDelete by rememberUpdatedState(onDeleteConversation)
-    // 多选态与勾选集合：入口在顶栏（Checklist→Close 原位切换）或长按行，
-    // selectionTarget 区分会话/分类两组互斥勾选。
+    // 多选态与勾选集合：入口在顶栏（Checklist→Close 原位切换）或长按会话行。
+    // 勾选对象只有会话：文件夹父行的勾选框最终也只是往这个集合里加/减组内会话。
     var selectionMode by remember { mutableStateOf(false) }
-    var selectionTarget by remember { mutableStateOf(ManageSelectionTarget.Chats) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     // 折叠态：默认全收起，rememberSaveable 记住（旋转 / 进程重建不丢）。
     var expandedSectionKeys by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -223,13 +256,8 @@ internal fun ManageChatsScreen(
                 ?.let { ManageChatSection("uncategorized", null, it) },
         )
     }
-    val allSelected = when (selectionTarget) {
-        ManageSelectionTarget.Chats ->
-            selectableIds.isNotEmpty() && selectedIds.containsAll(selectableIds)
-        ManageSelectionTarget.Folders ->
-            folders.isNotEmpty() && selectedIds.containsAll(folders.map { it.id })
-    }
-    // 置顶动作口径=勾选集：全部已置顶 → 动作变「取消置顶」（仅会话组提供）。
+    val allSelected = selectableIds.isNotEmpty() && selectedIds.containsAll(selectableIds)
+    // 置顶动作口径=勾选集：全部已置顶 → 动作变「取消置顶」。
     val allPinned = selectedIds.isNotEmpty() && selectedIds.all { id -> byId[id]?.isPinned == true }
 
     fun exitSelection() {
@@ -237,11 +265,9 @@ internal fun ManageChatsScreen(
         selectedIds = emptySet()
     }
 
-    fun enterSelection(target: ManageSelectionTarget, id: String?) {
-        // 互斥进入：切换目标即清空旧勾选。
+    fun enterSelection(initialIds: Set<String> = emptySet()) {
         selectionMode = true
-        selectionTarget = target
-        selectedIds = if (id != null) setOf(id) else emptySet()
+        selectedIds = initialIds
     }
 
     fun toggleExpand(sectionKey: String) {
@@ -258,6 +284,13 @@ internal fun ManageChatsScreen(
         } else {
             selectedIds + conversation.id
         }
+    }
+
+    // 勾选集合剪枝：会话被删 / 被过滤后，批次计数与动作不能再带上不存在的 id。
+    // 只在集合真被改小时写回，避免每帧都触发状态失效。
+    SideEffect {
+        val pruned = selectedIds.intersect(selectableIds)
+        if (pruned.size != selectedIds.size) selectedIds = pruned
     }
 
     // 返回键优先退出多选，不退页面。
@@ -305,14 +338,14 @@ internal fun ManageChatsScreen(
                 onClick = { onOpenSearchHistory() },
                 shapes = IconButtonDefaults.shapes(),
             )
-            // 多选入口原位切换：Checklist→Close，退出并清空勾选。空闲时进入会话组。
+            // 多选入口原位切换：Checklist→Close，退出并清空勾选。空闲时进入会话多选（不预勾）。
             EtaSelectionTopBarAction(
                 selectionMode = selectionMode,
                 onToggle = {
                     TouchHaptics.click(view)
-                    if (selectionMode) exitSelection() else enterSelection(ManageSelectionTarget.Chats, null)
+                    if (selectionMode) exitSelection() else enterSelection()
                 },
-                enabled = selectionMode || ordered.isNotEmpty(),
+                enabled = selectionMode || selectableIds.isNotEmpty(),
             )
         },
         titleContent = {
@@ -351,7 +384,6 @@ internal fun ManageChatsScreen(
                                 ManageChatRow(
                                     conversation = entry,
                                     selectionMode = selectionMode,
-                                    checkable = selectionTarget == ManageSelectionTarget.Chats,
                                     checked = false,
                                     checkEnabled = false,
                                     menuEnabled = !selectionMode,
@@ -360,7 +392,7 @@ internal fun ManageChatsScreen(
                                     },
                                     // 调度台不参与勾选：长按只进入多选态、不勾中任何行（旧行为）。
                                     onLongClick = {
-                                        if (!selectionMode) enterSelection(ManageSelectionTarget.Chats, null)
+                                        if (!selectionMode) enterSelection()
                                     },
                                     onTogglePin = { onTogglePin(entry.id) },
                                     onDeleteRequest = { onRequestDeleteConversation(entry) },
@@ -378,6 +410,8 @@ internal fun ManageChatsScreen(
                 sections.forEach { section ->
                     item(key = section.key, contentType = "folder-card") {
                         val sectionExpanded = section.key in expandedSectionKeys
+                        // 组勾选的作用域：本卡全部会话（与折叠态无关，收起组同样计入）。
+                        val sectionMemberIds = section.members.map { it.id }
                         EtaSegmentedColumn(modifier = groupModifier) {
                             item(key = "${section.key}-header") {
                                 ManageFolderHeaderRow(
@@ -386,25 +420,13 @@ internal fun ManageChatsScreen(
                                     memberCount = section.members.size,
                                     expanded = sectionExpanded,
                                     selectionMode = selectionMode,
-                                    inFolderSelection = selectionTarget == ManageSelectionTarget.Folders,
-                                    // 「未分类」不是真实分类：不参与分类多选（无勾选框）。
-                                    checkable = section.folder != null,
-                                    checked = section.folder?.let { it.id in selectedIds } == true,
+                                    // 组勾选状态由该卡全部会话算出：全选 / 半选 / 未选；
+                                    // 空卡片返回 null，父行不挂勾选框。
+                                    selectionState = folderSelectionState(sectionMemberIds, selectedIds),
                                     onToggleExpand = { toggleExpand(section.key) },
-                                    // 长按进入分类多选并勾中该分类；「未分类」不可勾选，长按不响应。
-                                    onEnterSelection = {
-                                        section.folder?.let { folder ->
-                                            enterSelection(ManageSelectionTarget.Folders, folder.id)
-                                        }
-                                    },
-                                    onToggleSelected = {
-                                        section.folder?.let { folder ->
-                                            selectedIds = if (folder.id in selectedIds) {
-                                                selectedIds - folder.id
-                                            } else {
-                                                selectedIds + folder.id
-                                            }
-                                        }
+                                    onToggleGroupSelected = {
+                                        TouchHaptics.click(view)
+                                        selectedIds = toggleFolderSelection(sectionMemberIds, selectedIds)
                                     },
                                     onRename = {
                                         section.folder?.let { folder -> renameTarget = folder }
@@ -420,22 +442,20 @@ internal fun ManageChatsScreen(
                                     ManageChatRow(
                                         conversation = conversation,
                                         selectionMode = selectionMode,
-                                        checkable = selectionTarget == ManageSelectionTarget.Chats,
                                         checked = conversation.id in selectedIds,
-                                        checkEnabled = !conversation.isDispatchConsole,
+                                        // 卡片内都是可选会话（调度台不在分组里），勾选框恒可用。
+                                        checkEnabled = true,
                                         menuEnabled = !selectionMode,
                                         onClick = {
-                                            when {
-                                                selectionMode &&
-                                                    selectionTarget == ManageSelectionTarget.Chats ->
-                                                    toggleChatSelection(conversation)
-                                                selectionMode -> {}
-                                                else -> onOpenConversation(conversation.id)
+                                            if (selectionMode) {
+                                                toggleChatSelection(conversation)
+                                            } else {
+                                                onOpenConversation(conversation.id)
                                             }
                                         },
                                         onLongClick = {
                                             if (!selectionMode) {
-                                                enterSelection(ManageSelectionTarget.Chats, conversation.id)
+                                                enterSelection(setOf(conversation.id))
                                             }
                                         },
                                         onTogglePin = { onTogglePin(conversation.id) },
@@ -495,36 +515,27 @@ internal fun ManageChatsScreen(
                 allSelected = allSelected,
                 onSelectAll = {
                     TouchHaptics.click(view)
-                    selectedIds = if (allSelected) {
-                        emptySet()
-                    } else {
-                        when (selectionTarget) {
-                            ManageSelectionTarget.Chats -> selectableIds.toSet()
-                            ManageSelectionTarget.Folders -> folders.map { it.id }.toSet()
-                        }
-                    }
+                    selectedIds = if (allSelected) emptySet() else selectableIds
                 },
                 actions = buildList {
-                    if (selectionTarget == ManageSelectionTarget.Chats) {
-                        // 置顶 / 取消置顶：按当前勾选集合的状态自适应图标（有未置顶 → 全部置顶）。
-                        add(
-                            EtaSelectionAction(
-                                icon = if (allPinned) Icons.Rounded.LabelOff else Icons.Rounded.PushPin,
-                                contentDescription = stringResource(
-                                    if (allPinned) R.string.conversation_unpin else R.string.conversation_pin,
-                                ),
-                                onClick = {
-                                    TouchHaptics.click(view)
-                                    // 以第一个选中项的目标状态为准：有未置顶 → 全部置顶；否则全部取消置顶。
-                                    val pin = selectedIds.any { id -> byId[id]?.isPinned == false }
-                                    selectedIds.forEach { id ->
-                                        val current = byId[id]?.isPinned ?: return@forEach
-                                        if (current != pin) onTogglePin(id)
-                                    }
-                                },
+                    // 置顶 / 取消置顶：按当前勾选集合的状态自适应图标（有未置顶 → 全部置顶）。
+                    add(
+                        EtaSelectionAction(
+                            icon = if (allPinned) Icons.Rounded.LabelOff else Icons.Rounded.PushPin,
+                            contentDescription = stringResource(
+                                if (allPinned) R.string.conversation_unpin else R.string.conversation_pin,
                             ),
-                        )
-                    }
+                            onClick = {
+                                TouchHaptics.click(view)
+                                // 以第一个选中项的目标状态为准：有未置顶 → 全部置顶；否则全部取消置顶。
+                                val pin = selectedIds.any { id -> byId[id]?.isPinned == false }
+                                selectedIds.forEach { id ->
+                                    val current = byId[id]?.isPinned ?: return@forEach
+                                    if (current != pin) onTogglePin(id)
+                                }
+                            },
+                        ),
+                    )
                     // 删除是破坏性操作：error 色图标区分，执行前另有确认弹窗。
                     add(
                         EtaSelectionAction(
@@ -542,20 +553,12 @@ internal fun ManageChatsScreen(
         }
     }
 
-    // 批量删除二次确认：会话组文案与旧「清空全部」同口径（移入回收站，可恢复）；
-    // 分类组口径与单条删除一致（分类里的会话移回「聊天」）。
+    // 批量删除二次确认：勾选目标只有会话，口径与旧「清空全部」一致（移入回收站，可恢复）。
     if (showBatchDeleteDialog) {
-        val chatsTarget = selectionTarget == ManageSelectionTarget.Chats
         EtaDialog(
             show = true,
-            title = stringResource(
-                if (chatsTarget) R.string.history_page_delete_all_title else R.string.drawer_delete_folder_title,
-            ),
-            summary = stringResource(
-                if (chatsTarget) R.string.history_page_delete_all_message
-                else R.string.folders_page_batch_delete_message,
-                selectedIds.size,
-            ),
+            title = stringResource(R.string.history_page_delete_all_title),
+            summary = stringResource(R.string.history_page_delete_all_message),
             onDismissRequest = { showBatchDeleteDialog = false },
             actions = {
                 EtaDialogActions(
@@ -563,11 +566,7 @@ internal fun ManageChatsScreen(
                     destructive = true,
                     onCancel = { showBatchDeleteDialog = false },
                     onConfirm = {
-                        when (selectionTarget) {
-                            ManageSelectionTarget.Chats ->
-                                selectedIds.forEach { id -> byId[id]?.let(currentOnDelete) }
-                            ManageSelectionTarget.Folders -> selectedIds.forEach(onDeleteFolder)
-                        }
+                        selectedIds.forEach { id -> byId[id]?.let(currentOnDelete) }
                         showBatchDeleteDialog = false
                         exitSelection()
                     },
@@ -626,10 +625,14 @@ internal fun ManageChatsScreen(
 /**
  * 折叠卡父行：M3 expand & collapse 的父条目（判例 = 工具页 ToolCapabilityHeaderRow）。
  *
- * 整行点击切换展开/收起（分类多选态改为勾选切换）；行尾三点菜单承载重命名 / 删除，
- * 菜单按钮在箭头右侧（与工具页「箭头在左、功能尾槽在右」的尾槽顺序一致）。
+ * 整行点击**始终**是展开/收起（多选态也一样，不再兼作勾选开关）；行尾三点菜单承载
+ * 重命名 / 删除，菜单按钮在箭头右侧（与工具页「箭头在左、功能尾槽在右」的尾槽顺序一致）。
+ * 多选态行尾在箭头右侧换成官方三态勾选框（[TriStateCheckbox]），一键勾选/取消本卡全部会话；
+ * 三态由 [selectionState] 承载（全选 On / 半选 Indeterminate / 未选 Off），空卡片为 null
+ * 时不挂勾选框（没有可选会话）。
  * 空分类（memberCount == 0）不可展开、不挂箭头，stateDescription 也不播报。
- * 无障碍：行播报展开/收起状态（stateDescription），三点按钮带独立 contentDescription。
+ * 无障碍：行播报展开/收起状态（stateDescription），三点按钮带独立 contentDescription，
+ * 组勾选框播报「勾选本卡全部会话」的语义（含文件夹名）。
  */
 @Composable
 private fun ManageFolderHeaderRow(
@@ -637,12 +640,9 @@ private fun ManageFolderHeaderRow(
     memberCount: Int,
     expanded: Boolean,
     selectionMode: Boolean,
-    inFolderSelection: Boolean,
-    checkable: Boolean,
-    checked: Boolean,
+    selectionState: ToggleableState?,
     onToggleExpand: () -> Unit,
-    onEnterSelection: () -> Unit,
-    onToggleSelected: () -> Unit,
+    onToggleGroupSelected: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -658,20 +658,12 @@ private fun ManageFolderHeaderRow(
         memberCount,
     )
     val menuLabel = stringResource(R.string.action_more)
+    // 组勾选框的无障碍文案：单读「全选」在多个文件夹行之间没有区分度，带上文件夹名。
+    val groupSelectLabel = stringResource(R.string.manage_page_group_select_all, title)
     var menuVisible by remember { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxWidth()) {
         EtaSegmentedRow(
-            onClick = {
-                when {
-                    // 分类多选态只有真实分类可勾选；「未分类」卡点按仍是展开/收起。
-                    selectionMode && inFolderSelection && checkable -> onToggleSelected()
-                    else -> onToggleExpand()
-                }
-            },
-            onLongClick = {
-                if (!selectionMode) onEnterSelection()
-            },
-            onLongClickLabel = stringResource(R.string.action_enter_selection),
+            onClick = onToggleExpand,
             modifier = if (expandable) {
                 Modifier.semantics { stateDescription = stateText }
             } else {
@@ -694,19 +686,22 @@ private fun ManageFolderHeaderRow(
                 )
             },
             trailingContent = {
-                if (selectionMode && inFolderSelection && checkable) {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = { onToggleSelected() },
-                    )
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(EtaDimens.TrailingElementGap),
-                    ) {
-                        if (expandable) {
-                            EtaExpandChevron(expanded = expanded)
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(EtaDimens.TrailingElementGap),
+                ) {
+                    if (expandable) {
+                        EtaExpandChevron(expanded = expanded)
+                    }
+                    // 多选态：行尾换组勾选框；空卡片（selectionState == null）不挂。
+                    // 勾选框自己消费点击，行级 onClick 只负责展开/收起，两者不串扰。
+                    if (selectionMode && selectionState != null) {
+                        TriStateCheckbox(
+                            state = selectionState,
+                            onClick = onToggleGroupSelected,
+                            modifier = Modifier.semantics { contentDescription = groupSelectLabel },
+                        )
+                    } else {
                         Box {
                             EtaTooltip(text = menuLabel) {
                                 IconButton(
@@ -756,14 +751,12 @@ private fun ManageFolderHeaderRow(
  * 行尾三点菜单（[EtaTextMenu]）条目与侧栏长按菜单完全对齐：重命名 / 置顶·取消置顶 /
  * 导出 / 导出分析 / 移动到分类 / 移入回收站；调度台是系统条目，只保留前三项。
  * 置顶状态用行尾静态 PushPin 指示（同抽屉行尾），切换动作收进菜单。
- * 多选态尾部换官方 Checkbox，点按/长按行都是勾选切换（非本组目标时保持常规尾槽、
- * 菜单禁用）；长按也用于从常规态直接进入多选（勾中该行）。
+ * 多选态尾部换官方 Checkbox（勾选切换）；长按用于从常规态直接进入多选（勾中该行）。
  */
 @Composable
 private fun ManageChatRow(
     conversation: ConversationSummaryUi,
     selectionMode: Boolean,
-    checkable: Boolean,
     checked: Boolean,
     checkEnabled: Boolean,
     menuEnabled: Boolean,
@@ -821,8 +814,8 @@ private fun ManageChatRow(
                 )
             },
             trailingContent = {
-                if (selectionMode && checkable) {
-                    // 多选态：官方 Checkbox。调度台是系统条目，不参与勾选。
+                if (selectionMode) {
+                    // 多选态：官方 Checkbox。调度台是系统条目，勾选框置灰（checkEnabled=false）。
                     Checkbox(
                         checked = checked,
                         onCheckedChange = { onClick() },

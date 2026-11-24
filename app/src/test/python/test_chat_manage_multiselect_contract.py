@@ -9,14 +9,17 @@
   菜单只从三点按钮开，长按行固定进入多选；置顶状态用行尾静态 PushPin 指示；
 - 单条菜单动作走宿主共享弹窗/导出流程（与抽屉长按菜单同一条链路），页面不复制 busy 守卫；
 - 顶栏只剩「搜索 + 多选」两个图标入口；多选入口原位切换 Checklist→Close，退出并清空勾选；
-- 长按行进入多选并勾中该行；多选态点按/长按都是勾选切换，行尾换官方 Checkbox；
-  selectionTarget 区分会话/分类两组互斥勾选（会话跨折叠组，分类勾父行批量删除）；
+- 多选目标**只有会话**：没有 selectionTarget 双目标，文件夹不再是勾选对象、不再支持批量删除；
+- 长按会话行进入多选并勾中该行；多选态点按行是勾选切换，行尾换官方 Checkbox；
+- 文件夹父行在多选态新增行尾三态勾选框（官方 TriStateCheckbox）：全选 On / 半选
+  Indeterminate / 未选 Off，点击整组勾选或取消，作用域为整卡会话（含已收起）。
+  「未分类」卡同样挂勾选框；空卡片（无会话）不挂。父行点击始终是展开/收起；
 - 「已选 n 项」计数并入标题行（点号隔开），不另立计数行；
 - 批量操作栏是共享多选套件（ui/adaptive/EtaSelectionKit.kt）的官方 M3E 浮动图标药丸
   （底部居中悬浮；套件装配由 test_selection_kit_contract.py 锁死）：
-  管理页会话组 = 全选 + 置顶/取消置顶 + 删除；分类组 = 全选 + 删除；
-  回收站 = 全选 + 恢复 + 彻底删除；删除执行前另有确认弹窗；
-- 全选以可操作列表为全集：会话组不含调度台系统条目，分类组以全部分类为全集；
+  管理页 = 全选 + 置顶/取消置顶 + 删除；回收站 = 全选 + 恢复 + 彻底删除；
+  删除执行前另有确认弹窗；
+- 全选以可操作列表为全集（不含调度台系统条目）；
 - 管理页多选态隐藏远程设备组与新建分类 FAB（多选不管理远程设备）；折叠期间仍可操作；
 - 返回键退出多选不退页面。
 """
@@ -157,6 +160,45 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
         # 空分类不可展开、不挂箭头。
         self.assertIn('val expandable = memberCount > 0', header)
 
+    def test_folder_header_group_selection_checkbox(self):
+        # 文件夹父行行尾在多选态换官方三态勾选框：整组勾选/取消本卡全部会话。
+        header = self.chats.split('private fun ManageFolderHeaderRow', 1)[1].split('private fun ManageChatRow', 1)[0]
+        self.assertIn('selectionState: ToggleableState?', header)
+        self.assertIn('TriStateCheckbox(', header)
+        self.assertIn('state = selectionState,', header)
+        self.assertIn('onClick = onToggleGroupSelected,', header)
+        # 空卡片（selectionState == null）不挂勾选框；勾选框与三点菜单互斥占位。
+        self.assertIn('if (selectionMode && selectionState != null) {', header)
+        # 父行点击始终是展开/收起：勾选只从行尾勾选框进，长按不再进入分类多选。
+        self.assertIn('onClick = onToggleExpand,', header)
+        self.assertNotIn('onEnterSelection', header)
+        self.assertNotIn('inFolderSelection', header)
+        self.assertNotIn('onLongClick', header)
+        # 组勾选的作用域是整卡会话（含已收起），与单行勾选共用一份勾选集合。
+        self.assertIn('val sectionMemberIds = section.members.map { it.id }', self.chats)
+        self.assertIn('folderSelectionState(sectionMemberIds, selectedIds)', self.chats)
+        self.assertIn('toggleFolderSelection(sectionMemberIds, selectedIds)', self.chats)
+        # 「未分类」卡与真实分类一致：不再有「只有真实分类可勾选」的分支。
+        self.assertNotIn('section.folder != null', self.chats)
+
+    def test_group_selection_state_machine(self):
+        # 纯函数三态口径：未选 Off / 部分 Indeterminate / 全选 On / 空组 null。
+        for needle in (
+            'internal fun folderSelectionState(',
+            'if (memberIds.isEmpty()) return null',
+            '0 -> ToggleableState.Off',
+            'memberIds.size -> ToggleableState.On',
+            'else -> ToggleableState.Indeterminate',
+            'internal fun toggleFolderSelection(',
+            'ToggleableState.On -> selectedIds - memberIds.toSet()',
+            'else -> selectedIds + memberIds',
+        ):
+            self.assertIn(needle, self.chats, f'组勾选纯函数缺 {needle}')
+
+    def test_selection_prunes_deleted_conversations(self):
+        # 会话被删/被过滤后，勾选集合与会话全集求交，标题计数不残留。
+        self.assertIn('val pruned = selectedIds.intersect(selectableIds)', self.chats)
+
     # ---- 多选交互：两页统一 ----
 
     def test_row_selection_semantics(self):
@@ -183,10 +225,10 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
                 self.assertIn('EtaSelectionBar(', source)
                 self.assertIn('EtaSelectionBarOverlay(', source)
 
-    def test_bar_actions_per_target(self):
-        # 管理页会话组：全选 + 置顶/取消置顶 + 删除；分类组：全选 + 删除（没有置顶）。
+    def test_bar_actions(self):
+        # 管理页：全选 + 置顶/取消置顶 + 删除（没有分类组分支）。
         bar = self.chats.split('EtaSelectionBar(', 1)[1]
-        self.assertIn('if (selectionTarget == ManageSelectionTarget.Chats) {', bar)
+        self.assertNotIn('selectionTarget', bar)
         self.assertIn('if (allPinned) Icons.Rounded.LabelOff else Icons.Rounded.PushPin', bar)
         self.assertIn('Icons.Rounded.Delete', bar)
         # 回收站：全选 + 恢复 + 彻底删除。
@@ -198,10 +240,10 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
         self.assertIn('showBatchPurgeDialog = true', self.trash)
 
     def test_select_all_scoped_correctly(self):
-        # 管理页会话组全选不含调度台系统条目；分类组以全部分类为全集。
+        # 管理页全选以会话全集为准（不含调度台系统条目），没有分类全集分支。
         self.assertIn('conversations.filter { !it.isDispatchConsole }', self.chats)
-        self.assertIn('ManageSelectionTarget.Chats -> selectableIds.toSet()', self.chats)
-        self.assertIn('ManageSelectionTarget.Folders -> folders.map { it.id }.toSet()', self.chats)
+        self.assertIn('selectedIds = if (allSelected) emptySet() else selectableIds', self.chats)
+        self.assertNotIn('ManageSelectionTarget', self.chats)
         # 回收站全选以整表为全集。
         self.assertIn('trash.map { it.id }.toSet()', self.trash)
 
@@ -230,8 +272,9 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
         keys = (
             'media_selected_count', 'media_action_multiselect', 'media_action_select_all',
             'media_action_deselect_all', 'action_enter_selection', 'action_cancel',
-            'drawer_trash_batch_purge_message', 'folders_page_batch_delete_message',
+            'drawer_trash_batch_purge_message',
             'manage_page_title', 'manage_page_group_uncategorized',
+            'manage_page_group_select_all',
         )
         for locale in ('values', 'values-b+zh+Hans', 'values-b+zh+Hant'):
             text = (RES / locale / 'strings.xml').read_text(encoding='utf-8')
@@ -243,7 +286,7 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
         removed = (
             'drawer_manage_chats', 'drawer_manage_folders', 'folders_page_title',
             'folders_page_group_categories', 'folders_page_empty',
-            'history_page_title', 'history_page_delete_all',
+            'history_page_title', 'history_page_delete_all', 'folders_page_batch_delete_message',
         )
         for locale in ('values', 'values-b+zh+Hans', 'values-b+zh+Hant'):
             text = (RES / locale / 'strings.xml').read_text(encoding='utf-8')
