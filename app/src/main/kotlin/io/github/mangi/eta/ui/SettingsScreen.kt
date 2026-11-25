@@ -37,6 +37,7 @@ import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionClient
 import io.github.mangi.eta.agent.device.AgentTaskSurface
 import io.github.mangi.eta.config.PowerAssistantTarget
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.ui.model.ToolCapabilities
 import io.github.mangi.eta.core.AppFileLogger
 import io.github.mangi.eta.data.datastore.SettingsDataStore
@@ -373,6 +374,9 @@ internal fun SettingsScreen(
                         // 避免同组两行同一图标（RULES §2.15 第 6 条）。
                         icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
                     )
+                }
+                row(key = SettingsKeys.THINKING_EFFORT) {
+                    DefaultReasoningEffortRow(prefs = agentPrefs)
                 }
             }
 
@@ -1315,6 +1319,51 @@ private fun ToolLoadingModeRow(
         },
         summary = effects[selectedIndex],
         itemSummaries = hints,
+    )
+}
+
+// ── 新草稿默认思考深度 ─────────────────────────────────────────────────────
+
+/** 全局档位固定展示全部非 OFF 选项，避免当前模型能力改变已保存默认值的显示位置。 */
+@Composable
+private fun DefaultReasoningEffortRow(prefs: SharedPreferences?) {
+    val options = ReasoningEffort.entries.filter { it != ReasoningEffort.OFF }
+    val labels = options.map { stringResource(it.labelRes) }
+    val enabledDefault = Prefs.Keys.BOOLEAN_DEFAULTS[Prefs.Keys.AGENT_THINKING_ENABLED] ?: true
+    var selected by remember(prefs) { mutableStateOf(Prefs.defaultReasoningEffort(prefs)) }
+    var enabled by remember(prefs) {
+        mutableStateOf(prefs != null && prefs.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, enabledDefault))
+    }
+    DisposableEffect(prefs) {
+        val target = prefs ?: return@DisposableEffect onDispose {}
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
+            when (key) {
+                null, Prefs.Keys.AGENT_THINKING_ENABLED -> {
+                    enabled = changed.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, enabledDefault)
+                    selected = Prefs.defaultReasoningEffort(changed)
+                }
+                Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT -> selected = Prefs.defaultReasoningEffort(changed)
+            }
+        }
+        target.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    EtaSegmentedDropdownRow(
+        title = stringResource(R.string.settings_default_reasoning_effort),
+        icon = SettingsIcons.of(SettingsKeys.THINKING_EFFORT),
+        items = labels,
+        selectedIndex = options.indexOf(selected).coerceAtLeast(0),
+        enabled = enabled,
+        onItemSelected = { index ->
+            val target = prefs ?: return@EtaSegmentedDropdownRow
+            val effort = options.getOrNull(index) ?: return@EtaSegmentedDropdownRow
+            if (effort != selected && putStringSync(
+                    target, Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT, effort.wireValue,
+                )
+            ) {
+                selected = effort
+            }
+        },
     )
 }
 

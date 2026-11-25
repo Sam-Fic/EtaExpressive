@@ -67,6 +67,17 @@ class RuntimeConfigRepositoryTest {
     }
 
     @Test
+    fun defaultEffortKeepsProviderDefaultEvenWhenReasoningCanBeDisabled() {
+        val capabilities = ModelReasoningCapabilities(
+            supportedEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.HIGH),
+            canDisable = true,
+        )
+
+        assertEquals(ReasoningEffort.DEFAULT, capabilities.normalize(ReasoningEffort.DEFAULT))
+        assertEquals(ReasoningEffort.OFF, capabilities.normalize(ReasoningEffort.OFF))
+    }
+
+    @Test
     fun buildRuntimeConfigUsesModelPreferredReasoningEffort() {
         val provider = OpenAiCompatibleProviderSetting(
             id = "p1",

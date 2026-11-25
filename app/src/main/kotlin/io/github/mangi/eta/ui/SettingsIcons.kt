@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Window
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -109,6 +110,7 @@ internal object SettingsIcons {
         SettingsKeys.SYSTEM_ENHANCE -> Icons.Rounded.Bolt
         SettingsKeys.SYSTEM_TAKEOVER -> Icons.Rounded.PowerSettingsNew
         SettingsKeys.THINKING_DEFAULT -> Icons.Rounded.Lightbulb
+        SettingsKeys.THINKING_EFFORT -> Icons.Rounded.Tune
         SettingsKeys.TITLE_MODEL -> Icons.Rounded.AutoAwesome
         SettingsKeys.TOOLS -> Icons.Rounded.Dashboard
         SettingsKeys.TOOL_CONFIRM_DANGEROUS -> Icons.Rounded.Security

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import io.github.libxposed.service.XposedService
 import io.github.mangi.eta.agent.capture.AssistantScreenshotBackend
 import io.github.mangi.eta.agent.device.AgentTaskSurface
+import io.github.mangi.eta.data.model.ReasoningEffort
 
 /**
  * 模块配置中枢。
@@ -250,6 +251,8 @@ internal object Prefs {
          */
         const val AGENT_CONFIRM_DANGEROUS_TOOLS = "agent_confirm_dangerous_tools"
         const val AGENT_THINKING_ENABLED = "agent_thinking_enabled"
+        /** 新草稿的默认思考深度；不参与既有会话的运行授权裁决。 */
+        const val AGENT_DEFAULT_REASONING_EFFORT = "agent_default_reasoning_effort"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_AUTO_COMPRESS_ENABLED = "agent_auto_compress_enabled"
         const val AGENT_COMPRESS_MODEL_PROVIDER_ID = "agent_compress_model_provider_id"
@@ -547,6 +550,17 @@ internal object Prefs {
         return preferences?.getBoolean(key, default) ?: default
     }
 
+
+    /** 默认深度只接受非 OFF 档；关闭新草稿推理由 AGENT_THINKING_ENABLED 单独表达。 */
+    fun defaultReasoningEffort(): ReasoningEffort = defaultReasoningEffort(localAgent ?: remote)
+
+    fun defaultReasoningEffort(preferences: SharedPreferences?): ReasoningEffort {
+        val raw = runCatching {
+            preferences?.getString(Keys.AGENT_DEFAULT_REASONING_EFFORT, null)
+        }.getOrNull()
+        return ReasoningEffort.fromWireValue(raw)?.takeUnless { it == ReasoningEffort.OFF }
+            ?: ReasoningEffort.DEFAULT
+    }
 
     /**
      * 系统助手唤起方式。只由 App 进程的入口浮窗消费，读取本地 Agent 配置；

@@ -70,7 +70,7 @@ internal class AgentSelfSettingsTools {
             Prefs.Keys.AGENT_VOICE_CONVERSATION_MODE, "语音对话引擎", Kind.CHOICE,
             Area.SPEECH, listOf("cloud", "system"),
         ),
-        EtaSetting(Prefs.Keys.AGENT_THINKING_ENABLED, "思考模式", Kind.SWITCH, Area.CHAT),
+        EtaSetting(Prefs.Keys.AGENT_THINKING_ENABLED, "新草稿默认推理", Kind.SWITCH, Area.CHAT),
         EtaSetting(Prefs.Keys.AGENT_AUTO_COMPRESS_ENABLED, "上下文自动压缩", Kind.SWITCH, Area.CHAT),
         EtaSetting(
             Prefs.Keys.AGENT_COMPRESS_CUSTOM_MODEL_ENABLED, "压缩使用独立模型", Kind.SWITCH, Area.CHAT,

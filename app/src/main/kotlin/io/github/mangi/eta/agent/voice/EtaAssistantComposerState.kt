@@ -424,11 +424,7 @@ internal class EtaAssistantComposerState(
         val base = runCatching {
             RuntimeConfigRepository.buildRuntimeConfig(provider, model, assistantProfile())
         }.getOrNull() ?: return null
-        val permitted = if (Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED)) {
-            base.reasoningCapabilities?.normalize(reasoningEffort) ?: reasoningEffort
-        } else {
-            ReasoningEffort.OFF
-        }
+        val permitted = base.reasoningCapabilities?.normalize(reasoningEffort) ?: reasoningEffort
         return GptSpeedModePolicy.snapshot(
             base,
             gptSpeedMode,

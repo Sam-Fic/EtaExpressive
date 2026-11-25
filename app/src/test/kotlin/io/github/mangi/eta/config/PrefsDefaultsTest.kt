@@ -1,5 +1,8 @@
 package io.github.mangi.eta.config
 
+import android.content.SharedPreferences
+import io.github.mangi.eta.data.model.ReasoningEffort
+import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -136,4 +139,36 @@ class PrefsDefaultsTest {
             Prefs.Keys.LOCAL_AGENT_KEYS,
         )
     }
+
+    @Test
+    fun defaultReasoningEffortUsesOnlyValidNonOffValues() {
+        assertEquals(ReasoningEffort.DEFAULT, Prefs.defaultReasoningEffort(null))
+        listOf(null, "", "off", "none", "unknown").forEach { raw ->
+            assertEquals(raw, ReasoningEffort.DEFAULT, Prefs.defaultReasoningEffort(stringPreferences(raw)))
+        }
+        listOf(
+            "low" to ReasoningEffort.LOW,
+            " HIGH " to ReasoningEffort.HIGH,
+            "x-high" to ReasoningEffort.XHIGH,
+            "max" to ReasoningEffort.MAX,
+        ).forEach { (raw, expected) ->
+            assertEquals(raw, expected, Prefs.defaultReasoningEffort(stringPreferences(raw)))
+        }
+        assertFalse(Prefs.Keys.BOOLEAN_DEFAULTS.containsKey(Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT))
+        assertFalse(Prefs.Keys.LOCAL_AGENT_KEYS.contains(Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT))
+    }
+
+    private fun stringPreferences(value: String?): SharedPreferences =
+        Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(SharedPreferences::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "getString" -> value
+                "equals" -> proxy === arguments?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "StringSharedPreferences"
+                else -> error("Unexpected SharedPreferences method: ${method.name}")
+            }
+        } as SharedPreferences
 }

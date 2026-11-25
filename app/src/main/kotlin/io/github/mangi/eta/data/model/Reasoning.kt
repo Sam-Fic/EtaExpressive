@@ -96,9 +96,11 @@ data class ModelReasoningCapabilities(
         }
 
     fun normalize(requested: ReasoningEffort): ReasoningEffort {
+        // DEFAULT 表示沿用提供商默认档位，不能被“允许关闭”误归一化成 OFF。
+        if (requested == ReasoningEffort.DEFAULT) return ReasoningEffort.DEFAULT
         val selectable = selectableEfforts
         if (requested in selectable) return requested
-        if (requested == ReasoningEffort.OFF || requested == ReasoningEffort.DEFAULT) {
+        if (requested == ReasoningEffort.OFF) {
             return when {
                 canDisable && !mandatory -> ReasoningEffort.OFF
                 supportedEfforts.isEmpty() && mandatory -> ReasoningEffort.DEFAULT

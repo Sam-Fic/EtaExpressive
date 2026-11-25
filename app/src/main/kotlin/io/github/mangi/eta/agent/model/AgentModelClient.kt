@@ -37,12 +37,7 @@ internal object AgentModelClient {
             runCatching {
                 json.decodeFromString<ModelConfig>(runtimeJson)
             }.getOrNull()?.let { runtime ->
-                val thinkingAllowed = Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED)
-                val effort = if (thinkingAllowed) {
-                    runtime.effectiveReasoningEffort
-                } else {
-                    ReasoningEffort.OFF
-                }
+                val effort = runtime.effectiveReasoningEffort
                 return runtime.copy(
                     terminalTools = Prefs.isEnabled(Prefs.Keys.AGENT_TERMINAL_TOOLS),
                     browserTools = Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS),
@@ -53,6 +48,11 @@ internal object AgentModelClient {
                     reasoningEffort = effort,
                 )
             }
+        }
+        val defaultEffort = if (Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED)) {
+            Prefs.defaultReasoningEffort()
+        } else {
+            ReasoningEffort.OFF
         }
         return ModelConfig(
             providerId = "builtin-openai",
@@ -73,10 +73,8 @@ internal object AgentModelClient {
             screenTools = Prefs.isEnabled(Prefs.Keys.AGENT_SCREEN_TOOLS),
             deviceTools = Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_TOOLS),
             personalTools = Prefs.isEnabled(Prefs.Keys.AGENT_PERSONAL_TOOLS),
-            thinkingEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED),
-            reasoningEffort = ReasoningEffort.fromLegacy(
-                Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED)
-            ),
+            thinkingEnabled = defaultEffort.enablesReasoning,
+            reasoningEffort = defaultEffort,
         )
     }
 

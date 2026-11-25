@@ -31,6 +31,7 @@ internal object SettingsKeys {
     const val WEB_TOOLS_SETTINGS = "web_tools_settings"
     const val MIJIA_SETTINGS = "mijia_settings"
     const val THINKING_DEFAULT = "thinking_default"
+    const val THINKING_EFFORT = "thinking_effort"
 
     // 扩展
     const val ASSISTANTS = "assistants"
@@ -250,9 +251,20 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.THINKING_DEFAULT,
                 title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
                 summary = null,
-                keywords = "thinking reasoning 深度思考 推理 思维链 慢思考 允许 总开关",
+                keywords = "thinking reasoning 深度思考 推理 思维链 慢思考 新草稿 默认",
                 // 与设置主页同一行保持一致：灯泡表示「默认思考」，Psychology 归决策模型。
                 icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
+                group = groupModelFeatures,
+                destination = SettingsDestination.Inline,
+            ),
+        )
+        add(
+            SettingsEntry(
+                key = SettingsKeys.THINKING_EFFORT,
+                title = stringResource(R.string.settings_default_reasoning_effort),
+                summary = null,
+                keywords = "thinking reasoning effort 深度思考 推理 思维链 默认 最小 低 中 高 超高 极高",
+                icon = SettingsIcons.of(SettingsKeys.THINKING_EFFORT),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Inline,
             ),
