@@ -1268,27 +1268,21 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             if (!sessions.remove(session)) return@post
             updateKeepScreenOn()
             synchronized(supplementsLock) { supplementsByRunId.remove(session.runId) }
-            // 完成横幅先于浮层早退分支发布：后台 run / 副屏 run 不进浮层投影，也要能收到终态通知。
+            // 终态提醒唯一入口（岛优先、横幅兜底，见 AgentCompletionNotifier.notifyTerminal）：
+            // 仍先于浮层早退分支发布——后台 run / 副屏 run 不进浮层投影，也要能收到终态通知。
+            // 与下方浮层终态同口径：错误文案「已停止」即用户主动停止。
+            val terminalKind = when {
+                result.ok -> AgentCompletionNotifier.TerminalKind.COMPLETED
+                result.error == "已停止" -> AgentCompletionNotifier.TerminalKind.STOPPED
+                else -> AgentCompletionNotifier.TerminalKind.FAILED
+            }
             AgentCompletionNotifier.notifyTerminal(
                 this@AgentRuntimeService,
                 conversationId = conversationId,
-                kind = when {
-                    result.ok -> AgentCompletionNotifier.TerminalKind.COMPLETED
-                    // 与下方浮层终态同口径：错误文案「已停止」即用户主动停止。
-                    result.error == "已停止" -> AgentCompletionNotifier.TerminalKind.STOPPED
-                    else -> AgentCompletionNotifier.TerminalKind.FAILED
-                },
-                summary = (if (result.ok) result.content else result.error.orEmpty()).take(60),
+                kind = terminalKind,
+                // 摘要截断已下沉到 notifier（横幅 take(60)、岛取首行），这里交全量。
+                summary = if (result.ok) result.content else result.error.orEmpty(),
             )
-            // 岛终态（小米私有）：成功才上岛展开，失败/停止在执行卡安静收尾（Number444 fork 真机定稿）。
-            if (result.ok) {
-                AgentCompletionNotifier.notifyIslandTerminal(
-                    this@AgentRuntimeService,
-                    AgentCompletionNotifier.TerminalKind.COMPLETED,
-                    conversationId = conversationId,
-                    summary = result.content,
-                )
-            }
             // 思维流随整机 run 收尾一并清空（与 updateRunStatus 的 null 口径一致）。
             if (sessions.activeRunIds().isEmpty()) {
                 streamTracker.reset()

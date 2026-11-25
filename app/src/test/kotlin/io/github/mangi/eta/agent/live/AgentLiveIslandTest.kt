@@ -15,6 +15,7 @@ import io.github.mangi.eta.agent.runtime.AgentRuntimeService
 import io.github.mangi.eta.config.LiveActivityStyle
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.ui.MainActivity
+import io.github.mangi.eta.ui.haptics.AppForeground
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,13 +54,20 @@ class AgentLiveIslandTest {
         ShadowBuild.reset()
         ShadowBuild.setBrand("Xiaomi")
         ShadowBuild.setManufacturer("Xiaomi")
+        // 每个用例都回到「未 install」的单测默认态，避免 forceAppBackground 的残留跨用例泄漏。
+        setForegroundState(installed = false)
         setExecutionState(null, null)
         AgentCompletionNotifier.cancelIslandTerminal(context)
-        context.getSystemService(NotificationManager::class.java).cancelAll()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        // 单测里系统级「通知总开关」默认关闭，通知链路的 areNotificationsEnabled() 门会静默
+        // return——显式开启，否则横幅用例断言的是一条根本没执行的路径。
+        shadowOf(manager).setNotificationsEnabled(true)
+        manager.cancelAll()
     }
 
     @After
     fun tearDown() {
+        setForegroundState(installed = false)
         setExecutionState(null, null)
         AgentCompletionNotifier.cancelIslandTerminal(context)
         context.getSystemService(NotificationManager::class.java).cancelAll()
@@ -364,17 +372,169 @@ class AgentLiveIslandTest {
     @Test
     fun completionFluidCloudUsesOnlyOfficialPromotedStyle() {
         Prefs.putLiveActivityStyle(LiveActivityStyle.COLOROS_FLUID)
-        AgentCompletionNotifier.notifyIslandTerminal(
-            context,
-            AgentCompletionNotifier.TerminalKind.COMPLETED,
-            "conversation",
-            "任务完成",
+        assertTrue(
+            AgentCompletionNotifier.notifyIslandTerminal(
+                context,
+                AgentCompletionNotifier.TerminalKind.COMPLETED,
+                "conversation",
+                "任务完成",
+            ),
         )
         val notification = requireNotNull(islandNotification())
         assertNull(notification.extras.getString("miui.focus.param"))
         assertFalse(notification.extras.containsKey("miui.focus.pics"))
         assertFalse(notification.extras.containsKey("miui.focus.actions"))
         assertNotNull(notification.shortCriticalText)
+    }
+
+    // ── 岛/横幅互斥与点击收尾 ──────────────────────────────────────────
+
+    @Test
+    fun islandTerminalReportsUnavailableAndPostsNothing() {
+        // 原生档：不上岛。
+        Prefs.putLiveActivityStyle(LiveActivityStyle.NATIVE)
+        assertFalse(postIsland("conversation"))
+        // 超级岛档但非小米：焦点协议判定不过，同样落回「没发出去」。
+        ShadowBuild.setBrand("google")
+        ShadowBuild.setManufacturer("Google")
+        Prefs.putLiveActivityStyle(LiveActivityStyle.XIAOMI_ISLAND)
+        assertFalse(postIsland("conversation"))
+        assertNull(islandNotification())
+    }
+
+    @Test
+    fun islandSuccessSuppressesCompletionBanner() {
+        // 真机复现过的双响场景：岛发成功就到此为止，不再叠一条普通横幅。
+        Prefs.putLiveActivityStyle(LiveActivityStyle.XIAOMI_ISLAND)
+        forceAppBackground()
+        AgentCompletionNotifier.notifyTerminal(
+            context,
+            "conversation",
+            AgentCompletionNotifier.TerminalKind.COMPLETED,
+            "任务完成",
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertNotNull(shadowOf(manager).getNotification(AgentCompletionNotifier.ISLAND_NOTIFICATION_ID))
+        assertNull(bannerNotification("conversation"))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test
+    fun nativeStyleStillPostsBannerOnly() {
+        Prefs.putLiveActivityStyle(LiveActivityStyle.NATIVE)
+        forceAppBackground()
+        AgentCompletionNotifier.notifyTerminal(
+            context,
+            "conversation",
+            AgentCompletionNotifier.TerminalKind.COMPLETED,
+            "任务完成",
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val banner = requireNotNull(bannerNotification("conversation"))
+        // autoCancel 没有公开 getter，只能查标志位（Notification.FLAG_AUTO_CANCEL）。
+        assertTrue(banner.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals(
+            "conversation",
+            shadowOf(requireNotNull(banner.contentIntent)).savedIntent
+                .getStringExtra(AgentCompletionNotifier.EXTRA_CONVERSATION_ID),
+        )
+        assertNull(shadowOf(manager).getNotification(AgentCompletionNotifier.ISLAND_NOTIFICATION_ID))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test
+    fun failedAndStoppedNeverPostIsland() {
+        // 岛只接 COMPLETED：失败/停止必须仍有横幅，否则终态彻底静默。
+        Prefs.putLiveActivityStyle(LiveActivityStyle.XIAOMI_ISLAND)
+        forceAppBackground()
+        listOf(
+            AgentCompletionNotifier.TerminalKind.FAILED,
+            AgentCompletionNotifier.TerminalKind.STOPPED,
+        ).forEach { kind ->
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.cancelAll()
+            AgentCompletionNotifier.notifyTerminal(context, "conversation-$kind", kind, "收尾")
+            assertNotNull(kind.toString(), bannerNotification("conversation-$kind"))
+            assertNull(kind.toString(), shadowOf(manager).getNotification(AgentCompletionNotifier.ISLAND_NOTIFICATION_ID))
+        }
+    }
+
+    @Test
+    fun notificationTapDismissesIslandAndOwnConversationBanner() {
+        // 点岛/点横幅进会话：本轮的岛与横幅一起收掉（抵达路径只有 updateNotificationTarget）。
+        Prefs.putLiveActivityStyle(LiveActivityStyle.XIAOMI_ISLAND)
+        forceAppBackground()
+        AgentCompletionNotifier.notifyTerminal(context, "conversation", AgentCompletionNotifier.TerminalKind.COMPLETED, "任务完成")
+        // 旁支：另一个会话还挂着「等你回答」横幅，不该被这一次点击顺带抹掉。
+        AgentCompletionNotifier.notifyQuestionWaiting(context, "other", "在等回答")
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertEquals(2, shadowOf(manager).allNotifications.size)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        val update = MainActivity::class.java.getDeclaredMethod("updateNotificationTarget", Intent::class.java)
+            .apply { isAccessible = true }
+        val conversationTarget = MainActivity::class.java.getDeclaredMethod("getLiveTargetConversationId")
+            .apply { isAccessible = true }
+        val tap = Intent().putExtra(AgentCompletionNotifier.EXTRA_CONVERSATION_ID, "conversation")
+        update.invoke(activity, tap)
+
+        assertFalse(tap.hasExtra(AgentCompletionNotifier.EXTRA_CONVERSATION_ID))
+        assertEquals("conversation", conversationTarget.invoke(activity))
+        // 岛是固定单槽：无条件撤；横幅按派生 id 精确撤，别的会话的原样留着。
+        assertNull(shadowOf(manager).getNotification(AgentCompletionNotifier.ISLAND_NOTIFICATION_ID))
+        assertNull(bannerNotification("conversation"))
+        assertNotNull(bannerNotification("other"))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+    }
+
+    @Test
+    fun questionWaitingBannerIsNotSubjectToIslandSuppression() {
+        // 等待横幅没有岛分身，不吃去重门：岛可用时它也照常出。
+        Prefs.putLiveActivityStyle(LiveActivityStyle.XIAOMI_ISLAND)
+        forceAppBackground()
+        AgentCompletionNotifier.notifyQuestionWaiting(context, "conversation", "在等回答")
+        assertNotNull(bannerNotification("conversation"))
+    }
+
+    /**
+     * 按 tag+id 取完成/等待横幅。
+     *
+     * Robolectric 把带 tag 的通知单独存键，`getNotification(id)`（null tag）取不到，
+     * 早先的断言因此恒为 null——看着像「横幅没发」，其实是断言查错了抽屉。
+     */
+    private fun bannerNotification(conversationId: String): Notification? =
+        context.getSystemService(NotificationManager::class.java)
+            .let { shadowOf(it).getNotification(AgentCompletionNotifier.NOTIFICATION_TAG, bannerId(conversationId)) }
+
+    /** 岛终态首发（COMPLETED），返回是否真正上岛。 */
+    private fun postIsland(conversationId: String): Boolean =
+        AgentCompletionNotifier.notifyIslandTerminal(
+            context,
+            AgentCompletionNotifier.TerminalKind.COMPLETED,
+            conversationId,
+            "任务完成",
+        )
+
+    /** 完成横幅的派生 id（与 AgentCompletionNotifier.notificationId 同式）。 */
+    private fun bannerId(conversationId: String): Int =
+        20000 + (conversationId.hashCode() and Int.MAX_VALUE) % 10000
+
+    /**
+     * 强制「Eta 在后台」：[AppForeground] 未 install 时 isForeground 恒 true，
+     * 横幅链路会在前台早退上静默返回，测试就会断言到一条空路径。
+     * installed 置真 + visible 清空即为后台；只碰字段，不注册真实的生命周期回调。
+     */
+    private fun forceAppBackground() {
+        setForegroundState(installed = true)
+    }
+
+    private fun setForegroundState(installed: Boolean) {
+        AppForeground::class.java.getDeclaredField("installed")
+            .apply { isAccessible = true }.setBoolean(AppForeground, installed)
+        @Suppress("UNCHECKED_CAST")
+        val visible = AppForeground::class.java.getDeclaredField("visible")
+            .apply { isAccessible = true }.get(AppForeground) as MutableSet<Int>
+        visible.clear()
     }
 
     private fun assertNativeExecution(notification: Notification) {

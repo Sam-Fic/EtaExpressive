@@ -249,7 +249,13 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         val conversationId = intent.getStringExtra(AgentCompletionNotifier.EXTRA_CONVERSATION_ID)
         intent.removeExtra(AgentCompletionNotifier.EXTRA_CONVERSATION_ID)
-        if (!conversationId.isNullOrBlank()) liveTargetConversationId = conversationId
+        if (!conversationId.isNullOrBlank()) {
+            liveTargetConversationId = conversationId
+            // 点击回跳即收尾：岛终态是 ongoing、滑不掉，也没有定时撤销，抵达就必须清掉，
+            // 否则它会一直挂在胶囊位上。这里是通知点击的唯一收口（onCreate + onNewIntent 双入口），
+            // 手动进会话或单纯回到前台都不经过，正好符合「只有点通知才清」的口径。
+            AgentCompletionNotifier.dismissOnConversationOpened(this, conversationId)
+        }
 
         val openPickupCodes = intent.getBooleanExtra(PickupCodeNotifier.EXTRA_OPEN_PICKUP_CODES, false)
         intent.removeExtra(PickupCodeNotifier.EXTRA_OPEN_PICKUP_CODES)
