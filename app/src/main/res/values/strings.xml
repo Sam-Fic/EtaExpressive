@@ -1984,9 +1984,9 @@
   <string name="mcp_refreshed">Tool list refreshed · %1$d tools</string>
   <string name="mcp_refreshed_truncated">Tool list refreshed · %1$d imported (truncated)</string>
   <string name="mcp_tools_truncated_title">Tool catalog truncated (%1$d imported)</string>
-  <string name="mcp_tools_truncated_tool_limit">The server catalog exceeded the 128-tool per-server limit; remaining tools were not imported.</string>
-  <string name="mcp_tools_truncated_page_limit">Pagination exceeded the 8-page limit; remaining tools were not imported.</string>
-  <string name="mcp_tools_truncated_size_limit">The serialized tool catalog exceeded the 256 KiB safety budget; remaining tools were not imported.</string>
+  <string name="mcp_tools_truncated_tool_limit">The server catalog exceeded the 2,048-tool per-server limit; remaining tools were not imported.</string>
+  <string name="mcp_tools_truncated_page_limit">Pagination exceeded the 64-page limit; remaining tools were not imported.</string>
+  <string name="mcp_tools_truncated_size_limit">The serialized tool catalog exceeded the 2,000,000-character safety budget; remaining tools were not imported.</string>
   <string name="mcp_tools_truncated_cursor_loop">The server returned a duplicate pagination cursor; discovery stopped early.</string>
   <string name="mcp_refresh_failed">Could not refresh the tool list</string>
   <string name="mcp_refresh_tools">Refresh tools</string>

@@ -1995,9 +1995,9 @@
   <string name="mcp_refreshed">工具列表已刷新 · %1$d 个</string>
   <string name="mcp_refreshed_truncated">工具列表已刷新 · 已导入 %1$d 个（目录已截断）</string>
   <string name="mcp_tools_truncated_title">工具目录已截断（已导入 %1$d 个）</string>
-  <string name="mcp_tools_truncated_tool_limit">服务器工具目录超过单台 128 个工具的上限，其余工具未导入。</string>
-  <string name="mcp_tools_truncated_page_limit">工具分页超过 8 页上限，其余工具未导入。</string>
-  <string name="mcp_tools_truncated_size_limit">序列化工具目录超过 256 KiB 安全上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_tool_limit">服务器工具目录超过单台 2,048 个工具的上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_page_limit">工具分页超过 64 页上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_size_limit">序列化工具目录超过 200 万字符的安全上限，其余工具未导入。</string>
   <string name="mcp_tools_truncated_cursor_loop">服务器返回了重复的分页游标，发现已提前停止。</string>
   <string name="mcp_refresh_failed">无法刷新工具列表</string>
   <string name="mcp_refresh_tools">刷新工具</string>

@@ -16,14 +16,19 @@ import io.github.mangi.eta.data.db.ConversationContextCheckpointEntity
 import io.github.mangi.eta.data.db.ConversationEntity
 import io.github.mangi.eta.data.db.ConversationMessageEntity
 import io.github.mangi.eta.data.db.ConversationStateEntity
+import io.github.mangi.eta.data.db.CHUNKED_TOOLS_JSON
 import io.github.mangi.eta.data.db.EtaDatabase
 import io.github.mangi.eta.data.db.toEntity
+import io.github.mangi.eta.data.model.McpDiscoveryTruncation
+import io.github.mangi.eta.data.model.McpServerSetting
+import io.github.mangi.eta.data.model.McpToolDefinition
 import io.github.mangi.eta.data.model.ModelSource
 import io.github.mangi.eta.data.model.withApiKey
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
@@ -337,6 +342,68 @@ class EtaBackupRepositoryTest {
         McpServerRepository.delete(server.id)
         EtaBackupRepository.import(context, ByteArrayInputStream(withKeys.toByteArray()))
         assertEquals("sk-mcp-secret", McpServerRepository.bearerToken(server.id))
+    }
+
+    @Test
+    fun chunkedMcpCatalogExportsPlaintextAndRestoresFromCurrentAndLegacyBackups() = runBlocking {
+        val description = buildString { repeat(50_000) { append("中😀") } }
+        val original = McpServerRepository.add(
+            McpServerSetting(
+                id = "mcp-large-backup",
+                name = "大目录",
+                url = "https://mcp.example.com",
+                tools = listOf(
+                    McpToolDefinition(
+                        name = "search",
+                        description = description,
+                        inputSchemaJson = """{"type":"object","description":"$description"}""",
+                        alwaysLoad = true,
+                        searchHint = "大目录检索",
+                    ),
+                ),
+                enabledToolNames = setOf("search"),
+                alwaysLoad = true,
+                lastRefreshedAt = 7,
+                lastProtocolVersion = io.github.mangi.eta.data.model.McpProtocolMode.LATEST,
+                toolsExpireAt = 99,
+                toolsTruncationReason = McpDiscoveryTruncation.SIZE_LIMIT,
+            ),
+            bearerToken = "",
+        )
+        val plaintext = original.toEntity().toolsJson
+        assertTrue(plaintext.length > io.github.mangi.eta.data.db.MCP_INLINE_TOOLS_LIMIT_CHARS)
+        val stored = requireNotNull(
+            EtaDatabase.get(context).mcpServerDao().serverWithChunksById(original.id),
+        )
+        assertEquals(CHUNKED_TOOLS_JSON, stored.server.toolsJson)
+        assertTrue(stored.toolChunks.size > 1)
+
+        val output = ByteArrayOutputStream()
+        EtaBackupRepository.export(context, output)
+        val manifest = backupManifest(output)
+        assertEquals(plaintext, manifest.mcpServers.single().toolsJson)
+        assertFalse(manifest.mcpServers.single().toolsJson.contains(CHUNKED_TOOLS_JSON))
+
+        McpServerRepository.delete(original.id)
+        EtaBackupRepository.import(context, ByteArrayInputStream(output.toByteArray()))
+        assertEquals(original, McpServerRepository.serverById(original.id))
+        assertTrue(EtaDatabase.get(context).mcpServerDao().toolChunks(original.id).size > 1)
+
+        McpServerRepository.delete(original.id)
+        val legacy = manifest.copy(schemaVersion = 8, mcpServers = manifest.mcpServers)
+        val legacyOutput = ByteArrayOutputStream()
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            explicitNulls = true
+        }
+        ZipOutputStream(legacyOutput).use { zip ->
+            zip.putNextEntry(ZipEntry(EtaBackupDocument.MANIFEST_NAME))
+            zip.write(json.encodeToString(EtaBackupDocument.serializer(), legacy).toByteArray())
+            zip.closeEntry()
+        }
+        EtaBackupRepository.import(context, ByteArrayInputStream(legacyOutput.toByteArray()))
+        assertEquals(original, McpServerRepository.serverById(original.id))
+        assertEquals(plaintext, EtaDatabase.get(context).mcpServerDao().serverById(original.id)!!.toolsJson)
     }
 
     /**

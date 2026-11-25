@@ -214,6 +214,70 @@ class EtaDatabaseMigrationTest {
     }
 
     @Test
+    fun migration43To44AddsChunkTableWithoutChangingMcpRows() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val databaseName = "migration-43-44-${UUID.randomUUID()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(databaseName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(43) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            db.execSQL(
+                                "CREATE TABLE mcp_servers (" +
+                                    "id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, " +
+                                    "enabled INTEGER NOT NULL, protocol_mode TEXT NOT NULL, " +
+                                    "authorization_type TEXT NOT NULL, tools_json TEXT NOT NULL, " +
+                                    "enabled_tool_names_json TEXT NOT NULL, always_load INTEGER NOT NULL, " +
+                                    "created_at INTEGER NOT NULL, sort_order INTEGER NOT NULL, " +
+                                    "last_refreshed_at INTEGER, last_protocol_version TEXT, tools_expire_at INTEGER, " +
+                                    "tools_truncation_reason TEXT)",
+                            )
+                            db.execSQL(
+                                "INSERT INTO mcp_servers (id, name, url, enabled, protocol_mode, " +
+                                    "authorization_type, tools_json, enabled_tool_names_json, always_load, " +
+                                    "created_at, sort_order, last_refreshed_at, last_protocol_version, " +
+                                    "tools_expire_at, tools_truncation_reason) VALUES " +
+                                    "('mcp-keep', '保留的服务器', 'https://example.com/mcp', 1, 'auto', " +
+                                    "'none', '[{\"name\":\"search\"}]', '[\"search\"]', 1, 7, 3, 11, " +
+                                    "'2026-07-28', 99, 'cursor_loop')",
+                            )
+                        }
+
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    },
+                )
+                .build(),
+        )
+        try {
+            val db = helper.writableDatabase
+            db.execSQL("PRAGMA foreign_keys = ON")
+            EtaDatabase.MIGRATION_43_44.migrate(db)
+            EtaDatabase.MIGRATION_43_44.migrate(db)
+            db.query(
+                "SELECT name, tools_json, tools_truncation_reason FROM mcp_servers WHERE id = 'mcp-keep'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("保留的服务器", cursor.getString(0))
+                assertEquals("[{\"name\":\"search\"}]", cursor.getString(1))
+                assertEquals("cursor_loop", cursor.getString(2))
+            }
+            db.execSQL(
+                "INSERT INTO mcp_server_tool_chunks (server_id, chunk_index, content) " +
+                    "VALUES ('mcp-keep', 0, 'chunk')",
+            )
+            db.execSQL("DELETE FROM mcp_servers WHERE id = 'mcp-keep'")
+            db.query("SELECT COUNT(*) FROM mcp_server_tool_chunks").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migration32To33BoundsOversizedInFlightEventRows() {
         val context = RuntimeEnvironment.getApplication() as Context
         val databaseName = "migration-32-33-${UUID.randomUUID()}.db"

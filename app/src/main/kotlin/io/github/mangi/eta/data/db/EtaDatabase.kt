@@ -10,7 +10,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** schema 版本唯一声明处：@Database 与迁移测试断言都引用它，升版本只改这一行。 */
-internal const val ETA_SCHEMA_VERSION = 43
+internal const val ETA_SCHEMA_VERSION = 44
 
 @Database(
     entities = [
@@ -28,6 +28,7 @@ internal const val ETA_SCHEMA_VERSION = 43
         RuntimeInFlightEventEntity::class,
         SkillRegistryEntity::class,
         McpServerEntity::class,
+        McpServerToolChunkEntity::class,
         MediaIndexEntity::class,
         MediaSourceEntity::class,
         DispatchClaimEntity::class,
@@ -422,6 +423,20 @@ internal abstract class EtaDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_43_44 = Migration(43, 44) { database ->
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS mcp_server_tool_chunks (" +
+                    "server_id TEXT NOT NULL, chunk_index INTEGER NOT NULL, content TEXT NOT NULL, " +
+                    "PRIMARY KEY(server_id, chunk_index), " +
+                    "FOREIGN KEY(server_id) REFERENCES mcp_servers(id) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE)",
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_mcp_server_tool_chunks_server_id " +
+                    "ON mcp_server_tool_chunks(server_id)",
+            )
+        }
+
         internal val MIGRATION_30_31 = Migration(30, 31) { database ->
             database.execSQL(
                 "ALTER TABLE model_providers ADD COLUMN session_gateway_json TEXT NOT NULL DEFAULT ''"
@@ -696,6 +711,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
             MIGRATION_40_41,
             MIGRATION_41_42,
             MIGRATION_42_43,
+            MIGRATION_43_44,
         )
     }
 }

@@ -574,7 +574,7 @@ data: "id":1,"result":{"resultType":"complete","ttlMs":1000,"tools":[]}}
     }
 
     @Test
-    fun discoveryReportsPageLimitAfterEightPages() {
+    fun discoveryReportsPageLimitAfterSixtyFourPages() {
         val pageCalls = AtomicInteger()
         val server = localServer { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
@@ -640,16 +640,22 @@ data: "id":1,"result":{"resultType":"complete","ttlMs":1000,"tools":[]}}
     }
 
     @Test
-    fun discoveryReportsSizeLimitBeforeToolLimit() {
-        val toolCount = 40
+    fun discoveryReportsSizeLimitBeforeToolLimitWithSubMegabytePages() {
+        val toolCount = 80
+        val pageSize = 16
+        val schemaChars = 32_768
+        val pageCalls = AtomicInteger()
         val server = localServer { exchange ->
             val body = JSONObject(exchange.requestBody.bufferedReader().use { it.readText() })
-            exchange.respondTools(
-                body,
-                JSONObject()
-                    .put("resultType", "complete")
-                    .put("tools", toolsArray(start = 0, count = toolCount, schemaChars = 16_384)),
-            )
+            val start = body.getJSONObject("params").optString("cursor", "0").toInt()
+            val end = minOf(start + pageSize, toolCount)
+            pageCalls.incrementAndGet()
+            val result = JSONObject()
+                .put("resultType", "complete")
+                .put("tools", toolsArray(start = start, count = end - start, schemaChars = schemaChars))
+            if (end < toolCount) result.put("nextCursor", end.toString())
+            assertTrue(result.toString().toByteArray().size <= McpHttpClient.MAX_RESPONSE_BYTES)
+            exchange.respondTools(body, result)
         }
         try {
             val configured = McpServerSetting(id = "size", name = "Size", url = server.url())
@@ -657,7 +663,8 @@ data: "id":1,"result":{"resultType":"complete","ttlMs":1000,"tools":[]}}
 
             assertEquals(McpDiscoveryTruncation.SIZE_LIMIT, discovery.truncation)
             assertTrue(discovery.tools.size in 1 until toolCount)
-            assertTrue(discovery.tools.all { it.inputSchemaJson.length > 16_000 })
+            assertTrue(discovery.tools.all { it.inputSchemaJson.length > schemaChars })
+            assertTrue(pageCalls.get() > 1)
         } finally {
             server.stop(0)
         }

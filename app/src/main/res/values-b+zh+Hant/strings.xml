@@ -2104,9 +2104,9 @@
   <string name="mcp_refreshed">工具清單已重新整理 · %1$d 個</string>
   <string name="mcp_refreshed_truncated">工具清單已重新整理 · 已匯入 %1$d 個（目錄已截斷）</string>
   <string name="mcp_tools_truncated_title">工具目錄已截斷（已匯入 %1$d 個）</string>
-  <string name="mcp_tools_truncated_tool_limit">伺服器工具目錄超過單台 128 個工具的上限，其餘工具未匯入。</string>
-  <string name="mcp_tools_truncated_page_limit">工具分頁超過 8 頁上限，其餘工具未匯入。</string>
-  <string name="mcp_tools_truncated_size_limit">序列化工具目錄超過 256 KiB 安全上限，其餘工具未匯入。</string>
+  <string name="mcp_tools_truncated_tool_limit">伺服器工具目錄超過單台 2,048 個工具的上限，其餘工具未匯入。</string>
+  <string name="mcp_tools_truncated_page_limit">工具分頁超過 64 頁上限，其餘工具未匯入。</string>
+  <string name="mcp_tools_truncated_size_limit">序列化工具目錄超過 200 萬字元的安全上限，其餘工具未匯入。</string>
   <string name="mcp_tools_truncated_cursor_loop">伺服器傳回了重複的分頁游標，探索已提前停止。</string>
   <string name="mcp_refresh_failed">無法重新整理工具清單</string>
   <string name="mcp_refresh_tools">重新整理工具</string>

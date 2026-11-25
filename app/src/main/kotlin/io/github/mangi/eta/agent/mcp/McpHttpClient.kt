@@ -535,10 +535,9 @@ internal class McpHttpClient(
         /** ZCode 兼容：工具 `_meta` 中的常驻与检索扩展键。 */
         const val META_ALWAYS_LOAD = "anthropic/alwaysLoad"
         const val META_SEARCH_HINT = "anthropic/searchHint"
-        const val MAX_DISCOVERED_TOOLS = 128
-        const val MAX_LIST_PAGES = 8
-        // 限制累计序列化规模，避免异常 schema 撑爆旧版单行存储；分块存储可单独提高此预算。
-        const val MAX_CATALOG_CHARS = 256 * 1024L
+        const val MAX_DISCOVERED_TOOLS = 2_048
+        const val MAX_LIST_PAGES = 64
+        const val MAX_CATALOG_CHARS = 2_000_000L
         val SUPPORTED_LEGACY_PROTOCOL_VERSIONS = setOf(
             "2024-11-05",
             "2025-03-26",
