@@ -301,7 +301,11 @@ internal class AgentModelFailure(
                 type in setOf("context_length_exceeded", "context_window_exceeded", "prompt_too_long")) return true
             val message = error.optString("message").lowercase()
             return message.contains("maximum context length") || message.contains("prompt is too long") ||
-                message.contains("context window exceeded")
+                message.contains("context window exceeded") || message.contains("exceeds the context window") ||
+                message.contains("too many tokens") || message.contains("request payload size exceeds") ||
+                ((message.contains("input token count") || message.contains("total token count") ||
+                    message.contains("prompt token")) && message.contains("exceed")) ||
+                (message.contains("exceeds the maximum") && message.contains("input tokens"))
         }
 
         private fun isPermanent(error: JSONObject?, body: String): Boolean =

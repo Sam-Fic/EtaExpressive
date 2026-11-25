@@ -406,17 +406,24 @@ class AgentCompressionBoundaryTest {
     }
 
     @Test fun providerOverflowDoesNotBlindlyRetryAnUnchangedRequest() {
-        var calls = 0
-        val controller = AgentRunController()
-        val source = JSONArray().put(AgentConversationCodec.userTextMessage("active"))
-        val loop = AgentLoop(config(9000), source, JSONArray(), provider {
-            calls++
-            throw AgentModelFailure("CONTEXT_WINDOW_EXCEEDED", false, "too large")
-        }, AgentModelClient.ToolExecutor { error("No tools") }, controller, AgentTraceFormatter(),
-            onEvent = { if (it is AgentEvent.ContextCompacted && it.blocked) controller.cancel() })
-        assertThrows(AgentRunCancelledException::class.java) { loop.run() }
-        assertEquals(1, calls)
-        assertEquals("active", source.getJSONObject(0).getString("content"))
+        val failures = listOf(
+            AgentModelFailure("CONTEXT_WINDOW_EXCEEDED", false, "too large"),
+            AgentModelFailure.http(400, """{"error":{"message":"Too many tokens in the request."}}"""),
+            AgentModelFailure.http(413, """{"error":{"message":"Request payload size exceeds the limit."}}"""),
+        )
+        for (failure in failures) {
+            var calls = 0
+            val controller = AgentRunController()
+            val source = JSONArray().put(AgentConversationCodec.userTextMessage("active"))
+            val loop = AgentLoop(config(9000), source, JSONArray(), provider {
+                calls++
+                throw failure
+            }, AgentModelClient.ToolExecutor { error("No tools") }, controller, AgentTraceFormatter(),
+                onEvent = { if (it is AgentEvent.ContextCompacted && it.blocked) controller.cancel() })
+            assertThrows(AgentRunCancelledException::class.java) { loop.run() }
+            assertEquals(1, calls)
+            assertEquals("active", source.getJSONObject(0).getString("content"))
+        }
     }
 
     @Test fun largeWindowDoesNotPauseAtHalfCapacityJustBecauseHistoryIsLong() {

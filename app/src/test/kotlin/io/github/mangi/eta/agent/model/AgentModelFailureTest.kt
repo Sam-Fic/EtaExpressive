@@ -1,10 +1,46 @@
 package io.github.mangi.eta.agent.model
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentModelFailureTest {
+    @Test
+    fun classifiesTokenAndPayloadOverflowMessages() {
+        val messages = listOf(
+            "The input token count (123) exceeds the maximum number of tokens allowed (100).",
+            "Total token count (1500000) exceeds the maximum allowed (1048576).",
+            "Prompt token count exceeds the configured limit.",
+            "The request exceeds the maximum allowed input tokens.",
+            "This request exceeds the context window.",
+            "Too many tokens in the request.",
+            "Request payload size exceeds the limit: 20971520 bytes.",
+        )
+        for (status in listOf(400, 413)) {
+            for (message in messages) {
+                val body = JSONObject().put("error", JSONObject().put("message", message)).toString()
+                val failure = AgentModelFailure.http(status, body)
+                assertEquals("$status: $message", "CONTEXT_WINDOW_EXCEEDED", failure.code)
+                assertFalse(failure.retryable)
+            }
+        }
+    }
+
+    @Test
+    fun outputTokenLimitRemainsAnOrdinaryBadRequest() {
+        for (message in listOf(
+            "max_output_tokens exceeds the allowed limit",
+            "Output token count exceeds the maximum allowed output tokens.",
+        )) {
+            val body = JSONObject().put("error", JSONObject().put("message", message)).toString()
+            val failure = AgentModelFailure.http(400, body)
+            assertEquals(message, "HTTP_400", failure.code)
+            assertFalse(failure.retryable)
+        }
+    }
+
     @Test
     fun extractsGoogleValidationUrlFrom403() {
         val body = """{"error":{"code":403,"message":"Verify your account to continue.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/signin/continue?sarp=1&plt=token"}}]}}"""
