@@ -11,8 +11,8 @@
     <string name="live_activity_notify_style_native">原生通知</string>
     <string name="live_activity_notify_style_island">小米超級島</string>
     <string name="live_activity_notify_style_fluid">ColorOS 流體雲</string>
-    <string name="live_completion_enable_title">任務完成橫幅</string>
-    <string name="live_completion_enable_summary">任務結束時響鈴提醒，點擊直達對應會話</string>
+    <string name="live_completion_enable_title">任務結束提醒</string>
+    <string name="live_completion_enable_summary">任務完成、失敗或在等回答時提醒，優先上島，島不可用時發橫幅</string>
     <string name="live_suppress_enable_title">前景收起執行卡</string>
     <string name="live_suppress_enable_summary">Eta 在前景時撤下常駐執行通知，回到背景後恢復</string>
     <string name="live_completion_done">任務已完成</string>

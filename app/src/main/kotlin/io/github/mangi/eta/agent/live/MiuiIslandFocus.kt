@@ -238,9 +238,18 @@ internal object MiuiIslandFocus {
         Icon.createWithBitmap(bitmap)
     }.getOrNull()
 
-    /** 任务过程/完成岛共用的 AI 语义图，按运行/完成态换色，不退回桌面应用图标。 */
-    fun taskTileIcon(context: Context, palette: IslandPalette): Icon? =
-        typeTileIcon(context, R.drawable.ic_task_type_agent, palette)
+    /**
+     * 任务岛内容图：语义色圆砖 + 状态字形，按状态换字形，不退回桌面应用图标。
+     *
+     * 运行中沿用 AI 字形 [R.drawable.ic_task_type_agent]；终态与等待换成对勾/感叹号/方块/问号
+     * （见 AgentCompletionNotifier 的 glyphRes 映射）——收起态胶囊只露这颗小图，砖色在暗壁纸上
+     * 差不开「失败」和「又跑完一单」，形状才是可靠的那一层差分。
+     */
+    fun taskTileIcon(
+        context: Context,
+        palette: IslandPalette,
+        glyphRes: Int = R.drawable.ic_task_type_agent,
+    ): Icon? = typeTileIcon(context, glyphRes, palette)
 
     /**
      * 模板 16 的 miui.focus.actions：hintInfo 岛面主按钮（ACT_HINT_V2）。

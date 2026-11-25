@@ -14,6 +14,7 @@ import io.github.mangi.eta.ui.components.LocalAssistantFocusConsumed
 import io.github.mangi.eta.ui.components.LocalAssistantFocusRequest
 import io.github.mangi.eta.ui.MainActivity
 import io.github.mangi.eta.ui.remote.ChatTarget
+import io.github.mangi.eta.ui.haptics.ViewedConversation
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -336,6 +337,15 @@ fun AgentAppRoot(
             cachedReported = it.cached > 0 || shellHomeState.tokenUsage.cachedReported,
         )
     } ?: shellHomeState.tokenUsage
+
+    // 正在查看的会话登记：终态与提问提醒的「按会话前台抑制」依据（见 ViewedConversation）。
+    // 对话面板只挂在 Home 路由上，其它路由（设置、调度台、媒体…）看着的并不是这一路会话，
+    // 必须复位成 null——否则后台 run 完成的通知会被静默吞掉。
+    DisposableEffect(currentRoute, agentState.conversationPaneState.selectedConversationId) {
+        ViewedConversation.conversationId =
+            if (currentRoute is AppRoute.Home) agentState.conversationPaneState.selectedConversationId else null
+        onDispose { ViewedConversation.conversationId = null }
+    }
 
     DisposableEffect(currentRoute, agentState.conversationPaneState.selectedConversationId) {
         onDispose { io.github.mangi.eta.agent.voice.tts.SpeechPlayback.stopUiBound("route_change") }

@@ -42,7 +42,7 @@ internal data class IslandPalette(
             contentDarkArgb = 0xFF9CD67D.toInt(),
         )
 
-        /** Agent 失败：Material 错误红，仅用于持久终态横幅。 */
+        /** Agent 失败：Material 错误红，终态横幅与岛共用（[AgentCompletionNotifier.TerminalKind.FAILED]）。 */
         val AgentFailed = IslandPalette(
             accentArgb = 0xFFBA1A1A.toInt(),
             containerArgb = 0xFF3B1010.toInt(),
@@ -56,6 +56,17 @@ internal data class IslandPalette(
             containerArgb = 0xFF1D1B20.toInt(),
             contentLightArgb = 0xFFBDB8C2.toInt(),
             contentDarkArgb = 0xFFCAC4D0.toInt(),
+        )
+
+        /**
+         * 等待用户操作：Material 琥珀，与「运行中蓝 / 完成绿 / 失败红」错开，
+         * 专供「等你回答」——它是唯一需要用户回去处理的常驻提醒。
+         */
+        val AgentWaiting = IslandPalette(
+            accentArgb = 0xFF7A5000.toInt(),
+            containerArgb = 0xFF332400.toInt(),
+            contentLightArgb = 0xFFFFC04B.toInt(),
+            contentDarkArgb = 0xFFFFD983.toInt(),
         )
 
         /** 餐食：暖橙色，与原有餐食提醒的琥珀识别一致。 */

@@ -10,5 +10,6 @@
     <string name="island_terminal_done">Done</string>
     <string name="island_terminal_failed">Failed</string>
     <string name="island_terminal_stopped">Stopped</string>
+    <string name="island_question_title">Needs your answer</string>
     <string name="island_action_view">View</string>
 </resources>

@@ -28,7 +28,8 @@ import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 
 /**
  * 实时活动设置：运行状态上岛（执行通知卡提升为 Live Update，由各厂商桥接成岛）、
- * 提醒呈现方式（原生 / 小米超级岛 / ColorOS 流体云）与任务完成横幅、前台抑制。
+ * 提醒呈现方式（原生 / 小米超级岛 / ColorOS 流体云）、任务结束提醒与前台抑制。
+ * 任务结束提醒是整族总闸（岛终态 + 完成/失败/停止横幅 + 等待回答横幅），关闭后一条都不发。
  * 全部走本地 Agent 配置（[Prefs.Keys.LOCAL_AGENT_KEYS] 同库），消费方在通知链路上
  * 各自尊重总开关与呈现方式。
  */

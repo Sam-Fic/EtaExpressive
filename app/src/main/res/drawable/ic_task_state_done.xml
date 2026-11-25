@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 岛终态图形（完成）：对勾。
+     与 ic_task_type_agent / ic_pickup_type_* 不同，本组四颗（done/failed/stopped/waiting）
+     的 pathData 是手写几何，不是 material-icons 逐字移植——目的是让四种终态在收起态胶囊的
+     小尺寸下靠形状就能分开，而不是只靠圆砖底色。描边宽度 2.4（24 视口）、端点与折角圆头，
+     与 Rounded 系列观感一致；实际颜色由 MiuiIslandFocus.typeTileIcon 按色板 setTint 覆盖。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M5.5,12.5 L10,17 L18.5,7.5"
+        android:strokeColor="#FFC44D"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

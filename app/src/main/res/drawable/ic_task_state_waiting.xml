@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 岛终态图形（等你回答）：问号（钩形描边 + 点）。
+     手写几何，来源说明见 ic_task_state_done.xml。钩形用大弧顺时针绕顶再落竖笔，
+     与「需要用户操作」的琥珀色板 AgentWaiting 配套。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M8.9,8 A3.6,3.6 0 1,1 12.3,12.7 L12.3,15"
+        android:strokeColor="#FFC44D"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFC44D"
+        android:pathData="M12.3,16.8 A1.4,1.4 0 1,0 12.3,19.6 A1.4,1.4 0 1,0 12.3,16.8 Z" />
+</vector>

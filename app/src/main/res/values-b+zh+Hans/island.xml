@@ -10,5 +10,6 @@
     <string name="island_terminal_done">已完成</string>
     <string name="island_terminal_failed">已失败</string>
     <string name="island_terminal_stopped">已停止</string>
+    <string name="island_question_title">等你回答</string>
     <string name="island_action_view">查看</string>
 </resources>

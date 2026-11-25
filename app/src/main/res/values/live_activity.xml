@@ -11,8 +11,8 @@
     <string name="live_activity_notify_style_native">Native notification</string>
     <string name="live_activity_notify_style_island">Xiaomi Super Island</string>
     <string name="live_activity_notify_style_fluid">ColorOS Fluid Cloud</string>
-    <string name="live_completion_enable_title">Completion banners</string>
-    <string name="live_completion_enable_summary">Ring a notification when a task finishes; tap it to jump back to the conversation</string>
+    <string name="live_completion_enable_title">Task-end alerts</string>
+    <string name="live_completion_enable_summary">Alerts when a task completes, fails, or waits for your answer; shown on the island when supported, otherwise as a banner</string>
     <string name="live_suppress_enable_title">Hide the running card in app</string>
     <string name="live_suppress_enable_summary">While Eta is on screen, remove the persistent running notification; it comes back when you leave</string>
     <string name="live_completion_done">Task completed</string>

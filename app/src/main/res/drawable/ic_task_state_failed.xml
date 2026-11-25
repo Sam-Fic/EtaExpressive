@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 岛终态图形（失败）：感叹号（竖条 + 点）。
+     手写几何，来源说明见 ic_task_state_done.xml。点用双圆弧闭合成实心圆，
+     不用零长度描边——空描边在部分版本的 VectorDrawable 上不落笔。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,5.4 L12,13.6"
+        android:strokeColor="#FFC44D"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFC44D"
+        android:pathData="M12,16.2 A1.4,1.4 0 1,0 12,19 A1.4,1.4 0 1,0 12,16.2 Z" />
+</vector>
