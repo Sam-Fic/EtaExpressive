@@ -15,7 +15,9 @@ import org.intellij.markdown.parser.LinkMap
  * 尾部块，前面的段落、表格与代码块既不重新生成 AnnotatedString，组合期也因实例相同
  * 而跳过。行内样式变化时缓存整体失效；链接表变化仅保守失效含方括号的块。
  */
-internal class MarkdownDocumentBuilder {
+internal class MarkdownDocumentBuilder(
+    private val mathCache: MarkdownMathLayoutCache = markdownMathLayoutCache,
+) {
     private var cache = emptyMap<Int, CachedBlock>()
     private var cacheStyle: MarkdownInlineStyle? = null
     private var cacheLinks: LinkMap? = null
@@ -23,6 +25,7 @@ internal class MarkdownDocumentBuilder {
     fun build(
         root: ASTNode,
         source: String,
+        originalSource: String = source,
         links: LinkMap?,
         style: MarkdownInlineStyle,
     ): MarkdownDocument {
@@ -32,17 +35,20 @@ internal class MarkdownDocumentBuilder {
             cacheStyle = style
         }
         cacheLinks = links
-        val converter = BlockConverter(source, links, style)
+        val converter = BlockConverter(source, originalSource, links, style, mathCache)
         val nextCache = HashMap<Int, CachedBlock>()
         val blocks = root.children.mapNotNull { node ->
             val slice = source.substring(node.startOffset, node.endOffset)
+            val originalSlice = originalSource.originalSlice(node)
             val previous = cache[node.startOffset]
-            val reused = previous?.takeIf { it.source == slice && (!linksChanged || !it.dependsOnLinkMap) }?.block
+            val reused = previous?.takeIf {
+                it.source == slice && it.originalSource == originalSlice && (!linksChanged || !it.dependsOnLinkMap)
+            }?.block
             val fresh = reused ?: converter.convert(node) ?: return@mapNotNull null
             val block = if (reused == null && !linksChanged && previous != null) {
                 reuseUnchanged(previous.block, fresh)
             } else fresh
-            nextCache[node.startOffset] = CachedBlock(slice, block)
+            nextCache[node.startOffset] = CachedBlock(slice, originalSlice, block)
             block
         }
         cache = nextCache
@@ -79,7 +85,7 @@ internal class MarkdownDocumentBuilder {
         }
     }
 
-    private class CachedBlock(val source: String, val block: MarkdownBlock) {
+    private class CachedBlock(val source: String, val originalSource: String, val block: MarkdownBlock) {
         // Reference links and images require '['. Conservatively refresh every
         // bracket-bearing block, including literal brackets and inline links.
         val dependsOnLinkMap: Boolean = '[' in source
@@ -88,8 +94,10 @@ internal class MarkdownDocumentBuilder {
 
 private class BlockConverter(
     private val source: String,
+    private val originalSource: String,
     private val links: LinkMap?,
     private val style: MarkdownInlineStyle,
+    private val mathCache: MarkdownMathLayoutCache,
 ) {
     fun convert(node: ASTNode): MarkdownBlock? = when (node.type) {
         MarkdownTokenTypes.EOL,
@@ -99,6 +107,7 @@ private class BlockConverter(
         -> null
 
         MarkdownElementTypes.PARAGRAPH -> paragraph(node)
+        GFMElementTypes.BLOCK_MATH -> blockMath(node)
         MarkdownElementTypes.ATX_1 -> heading(node, 1, MarkdownTokenTypes.ATX_CONTENT)
         MarkdownElementTypes.ATX_2 -> heading(node, 2, MarkdownTokenTypes.ATX_CONTENT)
         MarkdownElementTypes.ATX_3 -> heading(node, 3, MarkdownTokenTypes.ATX_CONTENT)
@@ -123,22 +132,20 @@ private class BlockConverter(
 
     private fun paragraph(node: ASTNode): MarkdownBlock? {
         val meaningful = node.children.filterNot { it.isWhitespaceLike() }
-        val math = meaningful.singleOrNull()?.takeIf { it.type == GFMElementTypes.BLOCK_MATH }
-        if (math != null) {
-            return MarkdownCode(
-                offset = node.startOffset,
-                language = MATH_LANGUAGE,
-                text = AnnotatedString(mathSource(math)),
-                isMath = true,
-            )
+        val math = meaningful.singleOrNull()?.takeIf {
+            it.type == GFMElementTypes.BLOCK_MATH && !isInlineParenthesisMath(it)
         }
-        val text = inline(node.children)
-        return if (text.isEmpty()) null else MarkdownParagraph(node.startOffset, text)
+        if (math != null) {
+            return blockMath(math, blockOffset = node.startOffset)
+        }
+        val content = inline(node.children)
+        return if (content.text.isEmpty()) null else MarkdownParagraph(node.startOffset, content.text, content.inlineMath)
     }
 
     private fun heading(node: ASTNode, level: Int, contentType: org.intellij.markdown.IElementType): MarkdownBlock {
-        val content = node.child(contentType)?.children.orEmpty()
-        return MarkdownHeading(node.startOffset, level, inline(content))
+        val nodes = node.child(contentType)?.children.orEmpty()
+        val content = inline(nodes)
+        return MarkdownHeading(node.startOffset, level, content.text, content.inlineMath)
     }
 
     /**
@@ -236,22 +243,68 @@ private class BlockConverter(
 
     private fun ASTNode.cells(): List<MarkdownTableCell> = children
         .filter { it.type == GFMTokenTypes.CELL }
-        .map { cell -> MarkdownTableCell(cell.startOffset, inline(cell.children)) }
+        .map { cell ->
+            val content = inline(cell.children)
+            MarkdownTableCell(cell.startOffset, content.text, content.inlineMath)
+        }
 
     private fun raw(node: ASTNode): MarkdownBlock? {
         val text = node.text().trim()
         return if (text.isEmpty()) null else MarkdownParagraph(node.startOffset, AnnotatedString(text))
     }
 
-    private fun inline(nodes: List<ASTNode>): AnnotatedString = inlineText(nodes, source, links, style)
+    private fun inline(nodes: List<ASTNode>): MarkdownInlineContent = inlineContent(
+        nodes, source, originalSource, links, style, mathCache,
+    )
 
-    private fun mathSource(node: ASTNode): String {
-        val children = node.children
-        if (children.size < 2) return node.text()
-        return source.substring(children.first().endOffset, children.last().startOffset).trim('\n', ' ')
+    private fun blockMath(node: ASTNode, blockOffset: Int = node.startOffset): MarkdownBlock? {
+        val extracted = extractBlockMath(node) ?: return null
+        return MarkdownMath(
+            offset = blockOffset,
+            latex = extracted.latex,
+            rawSource = extracted.rawSource,
+            displayList = mathCache.layout(extracted.latex, displayMode = true),
+        )
+    }
+
+    private fun isInlineParenthesisMath(node: ASTNode): Boolean {
+        val open = node.children.firstOrNull { it.type == GFMTokenTypes.DOLLAR } ?: return false
+        return open.startOffset + 2 <= originalSource.length && originalSource.startsWith("\\(", open.startOffset)
+    }
+
+    private data class ExtractedMath(val latex: String, val rawSource: String)
+
+    private fun extractBlockMath(node: ASTNode): ExtractedMath? {
+        val openIdx = node.children.indexOfFirst { it.type == GFMTokenTypes.DOLLAR }
+        val closeIdx = node.children.indexOfLast { it.type == GFMTokenTypes.DOLLAR }
+        if (openIdx < 0 || closeIdx <= openIdx) {
+            val raw = node.originalText().trim()
+            return raw.takeIf(String::isNotEmpty)?.let { ExtractedMath(it, it) }
+        }
+        val body = buildString {
+            for (index in (openIdx + 1) until closeIdx) {
+                val child = node.children[index]
+                when (child.type) {
+                    MarkdownTokenTypes.BLOCK_QUOTE,
+                    MarkdownTokenTypes.LIST_BULLET,
+                    MarkdownTokenTypes.LIST_NUMBER,
+                    GFMTokenTypes.CHECK_BOX,
+                    -> Unit
+                    MarkdownTokenTypes.EOL -> append('\n')
+                    else -> append(child.originalText())
+                }
+            }
+        }
+        val latex = body.trim('\n', '\r', ' ', '\t')
+        if (latex.isEmpty()) return null
+        val rawSource = node.children[openIdx].originalText() + body + node.children[closeIdx].originalText()
+        return ExtractedMath(latex, rawSource)
     }
 
     private fun ASTNode.text(): String = source.substring(startOffset, endOffset)
+
+    private fun ASTNode.originalText(): String = originalSource.originalSlice(this)
+
 
     /**
      * 两个连续 EOL 即源码中的空行；出现在列表项之间或列表项内部时，该列表为松散列表。
@@ -267,9 +320,11 @@ private class BlockConverter(
     private fun ASTNode.isWhitespaceLike(): Boolean =
         type == MarkdownTokenTypes.WHITE_SPACE || type == MarkdownTokenTypes.EOL
 
-    private companion object {
-        const val MATH_LANGUAGE = "LaTeX"
-    }
+}
+
+private fun String.originalSlice(node: ASTNode): String {
+    if (node.startOffset >= length) return ""
+    return substring(node.startOffset, minOf(node.endOffset, length))
 }
 
 private fun String.parseAlignments(columns: Int): List<MarkdownColumnAlign> {
@@ -307,6 +362,7 @@ internal fun List<MarkdownBlock>.revealKeys(): Set<RevealBlockKey> = buildSet {
             is MarkdownList -> block.items.forEach { item -> item.blocks.forEach(::collect) }
             is MarkdownTable -> (block.header + block.rows.flatten()).forEach(::collect)
             is MarkdownRule -> Unit
+            is MarkdownMath -> add(block.revealKey)
         }
     }
     this@revealKeys.forEach(::collect)
@@ -322,6 +378,7 @@ private fun List<MarkdownBlock>.firstRevealKey(): RevealBlockKey? = asSequence()
             is MarkdownList -> block.items.firstOrNull()?.markerRevealKey
             is MarkdownTable -> block.header.firstOrNull { it.text.isNotEmpty() }?.revealKey
             is MarkdownRule -> null
+            is MarkdownMath -> block.revealKey
         }
     }
     .firstOrNull()
@@ -334,5 +391,6 @@ internal fun List<MarkdownBlock>.containsDocumentImage(): Boolean = any { block 
         is MarkdownList -> block.items.any { it.containsImage }
         is MarkdownTable -> (block.header + block.rows.flatten()).containsDocumentImage()
         is MarkdownRule -> false
+        is MarkdownMath -> false
     }
 }

@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.markdown
 
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -41,16 +42,27 @@ internal data class MarkdownInlineStyle(
  * 只处理聊天里实际出现的 GFM 行内语法；未识别的叶子按源码原样输出，确保任何内容
  * 都不会因为缺少渲染分支而凭空消失（数学公式就曾因此整段丢失）。
  */
+internal data class MarkdownInlineContent(
+    val text: AnnotatedString,
+    val inlineMath: List<InlineMathSpec> = emptyList(),
+)
+
 internal class MarkdownInlineBuilder(
     private val source: String,
+    private val originalSource: String = source,
     private val links: LinkMap?,
     private val style: MarkdownInlineStyle,
+    private val mathCache: MarkdownMathLayoutCache = markdownMathLayoutCache,
 ) {
-    fun build(nodes: List<ASTNode>): AnnotatedString {
+    private val inlineMathSpecs = ArrayList<InlineMathSpec>()
+
+    fun build(nodes: List<ASTNode>): MarkdownInlineContent {
+        inlineMathSpecs.clear()
         val builder = AnnotatedString.Builder()
         val state = LineState()
         builder.appendNodes(nodes, parent = null, state)
-        return builder.toAnnotatedString().trimTrailingWhitespace()
+        val trimmed = builder.toAnnotatedString().trimTrailingWhitespace()
+        return MarkdownInlineContent(trimmed, inlineMathSpecs.filter { it.rangeEnd <= trimmed.length })
     }
 
     /** 软换行后的缩进与引用前缀（`>`）属于块结构，不属于正文。 */
@@ -86,7 +98,7 @@ internal class MarkdownInlineBuilder(
                 appendChildren(node, state)
             }
             MarkdownElementTypes.CODE_SPAN -> appendCode(codeSpanText(node))
-            GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> appendCode(mathText(node))
+            GFMElementTypes.INLINE_MATH, GFMElementTypes.BLOCK_MATH -> appendMath(node)
             MarkdownElementTypes.INLINE_LINK -> appendInlineLink(node, state)
             MarkdownElementTypes.FULL_REFERENCE_LINK -> appendReferenceLink(
                 node = node,
@@ -379,10 +391,49 @@ internal class MarkdownInlineBuilder(
         }
     }
 
+    private fun AnnotatedString.Builder.appendMath(node: ASTNode) {
+        val latex = mathText(node)
+        val rawSource = originalMathSource(node)
+        val displayList = mathCache.layout(latex, displayMode = false)
+        if (displayList == null) {
+            append(rawSource)
+            return
+        }
+        val previous = toAnnotatedString().text.lastOrNull()
+        val next = peekNextVisibleCharAfter(node.endOffset)
+        val alternateText = rawSource.replace("\r\n", " ").replace('\n', ' ').ifEmpty { latex }
+        val id = "eta_inline_math_${inlineMathSpecs.size}"
+        val start = length
+        appendInlineContent(id, alternateText)
+        inlineMathSpecs += InlineMathSpec(
+            id = id,
+            latex = latex,
+            rawSource = rawSource,
+            displayList = displayList,
+            rangeStart = start,
+            rangeEnd = length,
+            leadingSpaceEm = if (previous.needsCjkMathKerning()) INLINE_CJK_MATH_GAP_EM else 0f,
+            trailingSpaceEm = if (next.needsCjkMathKerning()) INLINE_CJK_MATH_GAP_EM else 0f,
+        )
+    }
+
     private fun mathText(node: ASTNode): String {
         val children = node.children
         if (children.size < 2) return node.text()
         return source.substring(children.first().endOffset, children.last().startOffset).trim()
+    }
+
+    private fun originalMathSource(node: ASTNode): String =
+        if (node.endOffset <= originalSource.length) originalSource.substring(node.startOffset, node.endOffset) else node.text()
+
+    private fun peekNextVisibleCharAfter(offset: Int): Char {
+        var cursor = offset
+        while (cursor < source.length) {
+            val char = source[cursor]
+            if (char !in "*_~") return char
+            cursor += 1
+        }
+        return '\u0000'
     }
 
     private fun isDelimiterOf(type: IElementType, parent: ASTNode?): Boolean = when (parent?.type) {
@@ -394,6 +445,7 @@ internal class MarkdownInlineBuilder(
     private fun ASTNode.text(): String = source.substring(startOffset, endOffset)
 
     private companion object {
+        const val INLINE_CJK_MATH_GAP_EM = 0.11f
         val BR_TAG = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
         val KBD_OPEN = Regex("""<kbd\s*>""", RegexOption.IGNORE_CASE)
         val KBD_CLOSE = Regex("""</kbd\s*>""", RegexOption.IGNORE_CASE)
@@ -404,6 +456,18 @@ internal class MarkdownInlineBuilder(
             MarkdownElementTypes.EMPH,
             GFMElementTypes.STRIKETHROUGH,
         )
+    }
+}
+
+private fun Char?.needsCjkMathKerning(): Boolean {
+    if (this == null || this == '\u0000' || isWhitespace() || code < 0x2E80) return false
+    return when (Character.UnicodeScript.of(code)) {
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL,
+        -> true
+        else -> false
     }
 }
 
@@ -483,12 +547,21 @@ private fun AnnotatedString.trimTrailingWhitespace(): AnnotatedString {
 }
 
 /** 构建行内文本时只有这一个入口，保证段落、标题与表格单元格的规则一致。 */
+internal fun inlineContent(
+    nodes: List<ASTNode>,
+    source: String,
+    originalSource: String = source,
+    links: LinkMap?,
+    style: MarkdownInlineStyle,
+    mathCache: MarkdownMathLayoutCache = markdownMathLayoutCache,
+): MarkdownInlineContent = MarkdownInlineBuilder(source, originalSource, links, style, mathCache).build(nodes)
+
 internal fun inlineText(
     nodes: List<ASTNode>,
     source: String,
     links: LinkMap?,
     style: MarkdownInlineStyle,
-): AnnotatedString = MarkdownInlineBuilder(source, links, style).build(nodes)
+): AnnotatedString = inlineContent(nodes, source, links = links, style = style).text
 
 internal const val DOCUMENT_IMAGE_TAG = "eta.document.image"
 /** 与 ChatImageBytes 的可加载来源保持一致（含 minis:// 与工作区相对路径），

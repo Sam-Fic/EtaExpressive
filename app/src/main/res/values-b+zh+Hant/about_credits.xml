@@ -21,6 +21,8 @@
     <string name="credits_entry_libxposed">現代 Xposed API。</string>
     <string name="credits_entry_miuix">頁面切換轉場專用庫：NavDisplay 導航容器提供堆疊轉場動畫與系統螢幕圓角適配；介面元件本體為 Material Design 3 Expressive，不使用 miuix 元件。</string>
     <string name="credits_entry_markdown">聊天訊息與懸浮內容的 Markdown 渲染庫，提供 Compose 多平台渲染與 Material 3 樣式適配。</string>
+    <string name="credits_entry_ratex">聊天公式的原生 LaTeX 排版引擎，Android 原生程式庫隨套件分發（MIT）。</string>
+    <string name="credits_entry_katex_fonts">公式渲染使用的 KaTeX 字型素材，隨套件分發（SIL Open Font License 1.1）。</string>
     <string name="credits_entry_zafiro">使用者對話氣泡的樣式參考。其氣泡設計與 Google Material Design 3 Expressive 的示例氣泡高度相似，因此採用並適配到本專案。</string>
     <string name="credits_entry_m3">Google Material Design 3 Expressive 官方站點，本程式的介面設計語言與視覺風格均參考自其中的示例與規範。</string>
     <string name="credits_entry_kernelsu">本應用「外觀與主題」子設定頁面的設計參考。</string>

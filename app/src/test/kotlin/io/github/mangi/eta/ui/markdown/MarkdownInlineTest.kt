@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import io.ratex.DisplayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,8 +124,46 @@ class MarkdownInlineTest {
         assertTrue(styled.spanStyles.any { it.start <= start && it.end >= start + 2 && it.item.textDecoration == TextDecoration.Underline })
     }
 
+    @Test
+    fun inlineMathKeepsRawSourceWhenLinksAreStyled() {
+        val paragraph = paragraphOf("设\$x + 1\$，查看 [报告](/workspace/report.pdf)")
+        val inlineContentTag = "androidx.compose.foundation.text.inlineContent"
+
+        assertEquals("设\$x + 1\$，查看 报告", paragraph.text.text)
+        assertEquals("x + 1", paragraph.inlineMath.single().latex)
+        val mathId = paragraph.inlineMath.single().id
+        assertTrue(paragraph.text.getStringAnnotations(inlineContentTag, 0, paragraph.text.length).any { it.item == mathId })
+
+        val styled = selectableLinkText(paragraph.text)
+        assertTrue(styled.getStringAnnotations(inlineContentTag, 0, styled.length).any { it.item == mathId })
+        assertTrue(styled.spanStyles.any { it.item.textDecoration == TextDecoration.Underline })
+    }
+
+    @Test
+    fun boldAndInlineMathKeepIndependentStyles() {
+        val paragraph = paragraphOf("**设\$x\$ 成立**")
+
+        assertEquals("设\$x\$ 成立", paragraph.text.text)
+        assertEquals("x", paragraph.inlineMath.single().latex)
+        assertTrue(paragraph.text.hasSpanCovering("设\$x\$ 成立") { it.fontWeight == FontWeight.SemiBold })
+    }
+
+    @Test
+    fun streamingUnclosedInlineMathStaysLiteral() {
+        val paragraph = paragraphOf("设 \$x + 1", isComplete = false)
+
+        assertEquals("设 \$x + 1", paragraph.text.text)
+        assertTrue(paragraph.inlineMath.isEmpty())
+    }
+
+    private val mathCache = MarkdownMathLayoutCache(
+        engine = { _, _ ->
+            DisplayList(width = 1.0, height = 1.0, depth = 0.0, items = emptyList())
+        },
+    )
+
     private fun paragraphOf(source: String, isComplete: Boolean = true): MarkdownParagraph =
-        DocumentGfmParserSession().parse(
+        DocumentGfmParserSession(mathCache).parse(
             source,
             isComplete = isComplete,
             style = MarkdownInlineStyle(linkColor = Color.Red, codeBackground = Color.Gray),

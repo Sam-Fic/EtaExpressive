@@ -194,6 +194,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.markdown.renderer)
     implementation(libs.markdown.renderer.m3)
+    implementation(libs.ratex.android)
     // renderer 锁定的 org.jetbrains:markdown 0.7.5 把「价格 $4 和 $20」里的货币符号配对成
     // 行内公式，渲染成等宽公式样式；0.7.16 起 $ 的货币规则已修正（紧跟数字不开启公式）。
     constraints {

@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.markdown
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
+import io.ratex.DisplayList
 
 /**
  * 解析后的 Markdown 文档：后台线程从 GFM AST 构建，Compose 只负责绘制。
@@ -26,27 +27,52 @@ internal sealed interface MarkdownBlock {
 /** 承载一段富文本的叶子块；[revealKey] 即其源码偏移。 */
 internal sealed interface MarkdownTextBlock : MarkdownBlock {
     val text: AnnotatedString
+    val inlineMath: List<InlineMathSpec> get() = emptyList()
     val revealKey: RevealBlockKey get() = RevealBlockKey(offset)
 }
+
+/** 行内公式的预排版结果；[rawSource] 保留原始定界符供复制。 */
+@Immutable
+internal data class InlineMathSpec(
+    val id: String,
+    val latex: String,
+    val rawSource: String,
+    val displayList: DisplayList,
+    val rangeStart: Int,
+    val rangeEnd: Int,
+    val leadingSpaceEm: Float = 0f,
+    val trailingSpaceEm: Float = 0f,
+)
 
 internal data class MarkdownParagraph(
     override val offset: Int,
     override val text: AnnotatedString,
+    override val inlineMath: List<InlineMathSpec> = emptyList(),
 ) : MarkdownTextBlock
 
 internal data class MarkdownHeading(
     override val offset: Int,
     val level: Int,
     override val text: AnnotatedString,
+    override val inlineMath: List<InlineMathSpec> = emptyList(),
 ) : MarkdownTextBlock
 
 internal data class MarkdownCode(
     override val offset: Int,
     val language: String?,
     override val text: AnnotatedString,
-    /** 块级公式暂不排版，按原文以代码块样式显示，保证内容可见可复制。 */
-    val isMath: Boolean = false,
 ) : MarkdownTextBlock
+
+/** 块级公式；原生排版失败时由界面回退显示 [rawSource]。 */
+@Immutable
+internal data class MarkdownMath(
+    override val offset: Int,
+    val latex: String,
+    val rawSource: String,
+    val displayList: DisplayList?,
+) : MarkdownBlock {
+    val revealKey: RevealBlockKey get() = RevealBlockKey(offset)
+}
 
 internal data class MarkdownQuote(
     override val offset: Int,
@@ -91,6 +117,7 @@ internal data class MarkdownTable(
 internal data class MarkdownTableCell(
     override val offset: Int,
     override val text: AnnotatedString,
+    override val inlineMath: List<InlineMathSpec> = emptyList(),
 ) : MarkdownTextBlock
 
 internal enum class MarkdownColumnAlign { Start, Center, End }

@@ -101,6 +101,7 @@
 
 - 状态合并：`ui/app/AgentAppState.kt`；SSE 文本增量按 50ms 合并，思考与工具事件立即刷新。
 - 显现：`ui/markdown/SmoothTextReveal.kt` + `ui/components/SmoothTextReveal.kt`；`DrawModifierNode` 按字素裁剪已排版文本，自适应 48–240 字素/秒，稳定后恢复完整 Markdown 与选择。
+- 公式：`ui/markdown/MarkdownMathParser.kt` + `MarkdownMathEngine.kt` + `MarkdownMathContent.kt`；保留 original/rendered 双源码偏移，RaTeX 后台预排版并以透明色缓存，行内按基线对齐、块级居中滚动；未闭合显示原文，复制保留定界符，闭合公式按显现原子步处理。
 - 输入器：`ui/components/AgentChatInputBar.kt` + `ui/components/AgentChatComposerM3.kt`；state-based `TextFieldState` 在组件内持有编辑缓冲。
 - Turn 生命周期：turnId 与 provider round 分离；停止先取消资源再经 outbox 提交；失败为终态，Continue 换新 runId + turnId，修订失配即 fail-closed。
 - 用户气泡折叠：超过 6 行才折，`TextMeasurer(maxLines=7)` 在组合期预算；渐隐先 `compositeOver`；展开前释放跟底锚定，状态按消息 id 保存。

@@ -21,21 +21,23 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.LinkMap
 import org.intellij.markdown.parser.MarkdownParser
 
 /** Upstream 9de3a3f document pipeline: every annotated leaf is prepared off-main. */
-internal class DocumentGfmParserSession {
-    private val parser = MarkdownParser(GFMFlavourDescriptor())
-    private val builder = MarkdownDocumentBuilder()
+internal class DocumentGfmParserSession(
+    mathCache: MarkdownMathLayoutCache = markdownMathLayoutCache,
+) {
+    private val builder = MarkdownDocumentBuilder(mathCache)
     fun parse(source: String, isComplete: Boolean,
               style: MarkdownInlineStyle): DocumentSnapshot {
         val clean = NumericCitationMarkup.strip(source)
         val rendered = StreamingGfmProjection.project(TexMathDelimiters.normalize(clean), isComplete)
+        val parser = MarkdownParser(ChatGfmFlavourDescriptor(clean))
         val root = parser.buildMarkdownTreeFromString(rendered)
         val links = if (isComplete) LinkMap.buildLinkMap(root, rendered) else null
-        return DocumentSnapshot(clean, rendered, isComplete, builder.build(root, rendered, links, style))
+        return DocumentSnapshot(clean, rendered, isComplete,
+            builder.build(root, rendered, originalSource = clean, links = links, style = style))
     }
 }
 

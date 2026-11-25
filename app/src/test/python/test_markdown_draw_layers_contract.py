@@ -26,6 +26,13 @@ class MarkdownDrawLayersContractTest(unittest.TestCase):
         self.assertNotIn("smoothTextReveal(revealState).graphicsLayer", self.content)
         self.assertIn("if (isAttached) invalidateDraw()", self.cull)
 
+    def test_inline_math_keeps_container_width_and_image_slice_ranges(self):
+        self.assertIn("maxInlineWidthDp: Dp? = null", self.content)
+        self.assertIn("maxInlineWidthDp = TableMaxColumnWidth - TableCellHorizontalPadding * 2", self.content)
+        self.assertIn("rangeStart = spec.rangeStart - part.start", self.content)
+        self.assertIn("rangeEnd = spec.rangeEnd - part.start", self.content)
+        self.assertIn("block.text.subSequence(part.start, part.end), inlineMath", self.content)
+
     def test_layer_cache_does_not_change_composition_placement_or_semantics(self):
         code = "\n".join(line for line in self.layers.splitlines()
                          if not line.lstrip().startswith(("*", "/**")))
@@ -33,7 +40,7 @@ class MarkdownDrawLayersContractTest(unittest.TestCase):
                           "clearAndSetSemantics", "layout {", "LaunchedEffect", "mutableStateOf"):
             self.assertNotIn(forbidden, code)
         self.assertIn("rememberSmoothTextRevealState(block.revealKey, reveal)", self.content)
-        self.assertIn("onTextLayout = { layout -> revealState.onTextLayout(block.text.text, layout) }", self.content)
+        self.assertIn("onTextLayout = { layout -> revealState.onTextLayout(block.text.text, layout, atomicSpans) }", self.content)
 
 
 if __name__ == "__main__":

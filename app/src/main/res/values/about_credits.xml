@@ -21,6 +21,8 @@
     <string name="credits_entry_libxposed">Modern Xposed API.</string>
     <string name="credits_entry_miuix">Navigation-only page-transition library: the NavDisplay container provides stack transitions and system display-corner adaptation; the UI components themselves are Material Design 3 Expressive, not miuix widgets.</string>
     <string name="credits_entry_markdown">Markdown rendering library for chat messages and overlay content, with Compose multiplatform rendering and Material 3 styling.</string>
+    <string name="credits_entry_ratex">Native LaTeX layout engine for chat formulas, bundled with its Android native library (MIT).</string>
+    <string name="credits_entry_katex_fonts">Bundled KaTeX font assets used by the formula renderer (SIL Open Font License 1.1).</string>
     <string name="credits_entry_zafiro">Style reference for the user chat bubbles. Its bubble design closely resembles the sample bubbles in Google Material Design 3 Expressive, so it was adopted and adapted for this project.</string>
     <string name="credits_entry_m3">The official Google Material Design 3 Expressive site. This app\'s design language and visual style reference its examples and specifications.</string>
     <string name="credits_entry_kernelsu">Design reference for the app\'s Appearance &amp; theme settings sub-pages.</string>

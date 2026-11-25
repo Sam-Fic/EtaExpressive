@@ -12,5 +12,7 @@
     <string name="licenses_entry_onnxruntime_summary">MIT 授權 · ONNX Runtime，隨 sherpa-onnx 引擎以 libonnxruntime.so 分發</string>
     <string name="licenses_entry_ncnn_summary">BSD 3-Clause · Tencent ncnn 推理框架，隨 sherpa-ncnn 引擎以 libncnn.so 分發</string>
     <string name="licenses_entry_jsoup_summary">MIT 授權 · jsoup HTML 解析庫，Maven 相依性隨應用程式分發</string>
+    <string name="licenses_entry_ratex_summary">MIT 授權 · 原生 LaTeX 排版引擎與 Android 原生程式庫</string>
+    <string name="licenses_entry_katex_fonts_summary">SIL OFL 1.1 · 隨公式引擎分發的 KaTeX 字型素材</string>
     <string name="licenses_load_failed">授權條款檔案讀取失敗。</string>
 </resources>

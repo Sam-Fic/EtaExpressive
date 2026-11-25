@@ -152,6 +152,8 @@ Dedicated retrieval for contacts, SMS, and calendars currently still requires Ro
 - [libxposed API](https://github.com/libxposed/api): Modern Xposed API.
 - [miuix](https://github.com/compose-miuix-ui/miuix): Page transition dedicated library — NavDisplay navigation container provides stack transition animations and system screen corner adaptation; the UI components themselves are Material Design 3 Expressive, not using miuix components.
 - [multiplatform-markdown-renderer](https://github.com/mikepenz/multiplatform-markdown-renderer): Markdown rendering library for chat messages and overlay content, with Compose multiplatform rendering and Material 3 styling.
+- [erweixin/RaTeX](https://github.com/erweixin/RaTeX): native LaTeX layout engine for chat formulas, with its Android native library bundled (MIT).
+- [KaTeX fonts](https://github.com/KaTeX/KaTeX): font assets used by the formula renderer and bundled under the SIL Open Font License 1.1.
 - [Zafiro](https://github.com/niki914/zafiro): Style reference for user conversation bubbles. Its bubble design is highly similar to Google Material Design 3 Expressive example bubbles, hence adopted and adapted into this project.
 - [Material Design 3 Expressive](https://m3.material.io): Official Google Material Design 3 Expressive site; the program's interface design language and visual style are referenced from its examples and specifications.
 - [KernelSU](https://github.com/tiann/KernelSU): Design reference for this app's "Appearance and Theme" sub-settings page.

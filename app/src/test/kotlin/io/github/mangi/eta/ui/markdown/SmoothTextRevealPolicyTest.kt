@@ -164,6 +164,24 @@ class SmoothTextRevealPolicyTest {
         assertTrue(listMarkerVisible(revealActive = false, markerKey = RevealBlockKey(10), started = emptySet()))
     }
 
+    @Test
+    fun atomicFormulaIsOneRevealStepAndKeepsFollowingText() {
+        val text = "设 \$a_1 + b_1\$ 成立"
+        val start = text.indexOf('$')
+        val end = text.lastIndexOf('$') + 1
+        val boundaries = graphemeBoundariesWithAtomicSpans(
+            text,
+            listOf(RevealAtomicSpan(start, end)),
+        )
+
+        assertArrayEquals(
+            intArrayOf(0, 1, 2, end, end + 1, end + 2, end + 3),
+            boundaries,
+        )
+        assertEquals(1.4f, mapProgressAcrossAtomicChange(boundaries, 1, 0.4f), 0.001f)
+        assertEquals(3f, mapProgressAcrossAtomicChange(boundaries, 6, 0.7f), 0.001f)
+    }
+
     private fun assertReplacementFallsBackToCompleteScan(previous: String, replacement: String) {
         assertArrayEquals(
             graphemeBoundaries(replacement),

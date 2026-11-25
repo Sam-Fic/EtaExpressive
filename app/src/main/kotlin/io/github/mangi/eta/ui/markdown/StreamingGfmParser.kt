@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.markdown
 
 import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
 import com.mikepenz.markdown.model.State
-import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.MarkdownParser
 
 /**
@@ -14,8 +13,6 @@ import org.intellij.markdown.parser.MarkdownParser
  * 不会写回消息，也不会进入最终快照。
  */
 internal class StreamingGfmParserSession {
-    private val flavour = GFMFlavourDescriptor()
-    private val parser = MarkdownParser(flavour)
     private val referenceLinkHandler = ReferenceLinkHandlerImpl()
     private var acceptedSource = ""
     private val preparedSession = PreparedMarkdownSession()
@@ -38,7 +35,7 @@ internal class StreamingGfmParserSession {
             source = source,
             isComplete = isComplete,
         )
-        val root = parser.buildMarkdownTreeFromString(renderedSource)
+        val root = MarkdownParser(ChatGfmFlavourDescriptor(source)).buildMarkdownTreeFromString(renderedSource)
         return StreamingGfmSnapshot(
             originalSource = source,
             renderedSource = renderedSource,
@@ -114,6 +111,7 @@ internal object StreamingGfmProjection {
     }
 
     private fun ambiguousTableStart(source: String): Int? {
+        if (hasOpenDisplayMathBlock(source)) return null
         val lines = source.toLineSlices()
         if (lines.isEmpty()) return null
 
@@ -173,6 +171,7 @@ internal object StreamingGfmProjection {
         var index = 0
 
         while (index < source.length) {
+            if (source.isUnclosedTexMathTailAt(index)) break
             if (source[index] == '\\') {
                 index += 2
                 continue
@@ -190,6 +189,14 @@ internal object StreamingGfmProjection {
             if (inlineCodeTicks != 0) {
                 index += 1
                 continue
+            }
+            if (source[index] == '$' && openLinkStart == null) {
+                val mathEnd = source.consumeMathSpanOrTailAt(index)
+                if (mathEnd < 0) break
+                if (mathEnd > index) {
+                    index = mathEnd
+                    continue
+                }
             }
 
             val char = source[index]
@@ -233,6 +240,7 @@ internal object StreamingGfmProjection {
         var index = 0
 
         while (index < source.length) {
+            if (source.isUnclosedTexMathTailAt(index)) break
             if (source[index] == '\\') {
                 index += 2
                 continue
@@ -251,6 +259,14 @@ internal object StreamingGfmProjection {
             if (inlineCodeTicks != 0) {
                 index += 1
                 continue
+            }
+            if (source[index] == '$') {
+                val mathEnd = source.consumeMathSpanOrTailAt(index)
+                if (mathEnd < 0) break
+                if (mathEnd > index) {
+                    index = mathEnd
+                    continue
+                }
             }
 
             val delimiter = source.delimiterAt(index)
@@ -281,6 +297,156 @@ internal object StreamingGfmProjection {
             delimiterStack.reversed().forEach(::append)
         }
     }
+
+    private fun hasOpenDisplayMathBlock(source: String): Boolean {
+        var openFence: Fence? = null
+        var displayCloser: String? = null
+        for (line in source.toLineSlices()) {
+            val marker = line.fenceMarker()
+            if (marker != null) {
+                val current = openFence
+                if (current == null && displayCloser == null) {
+                    openFence = marker
+                    continue
+                } else if (current != null && marker.marker == current.marker &&
+                    marker.length >= current.length && marker.isClosing) {
+                    openFence = null
+                    continue
+                }
+            }
+            if (openFence != null) continue
+            val trimmedStart = line.text.trimStart(' ')
+            val indent = line.text.length - trimmedStart.length
+            if (displayCloser == null) {
+                if (indent <= 3 && trimmedStart.startsWith("\\[") &&
+                    !trimmedStart.substring(2).endsWithUnescapedTexCloser("\\]")) {
+                    displayCloser = "\\]"
+                }
+                if (indent <= 3 && trimmedStart.startsWith("$$") && !trimmedStart.startsWith("$$$")) {
+                    if (!trimmedStart.substring(2).endsWithUnescapedDoubleDollar()) displayCloser = "$$"
+                }
+            } else if (displayCloser == "$$" && line.text.endsWithUnescapedDoubleDollar()) {
+                displayCloser = null
+            } else if (displayCloser == "\\]" && line.text.trimEnd(' ', '\t', '\r').endsWithUnescapedTexCloser("\\]")) {
+                displayCloser = null
+            }
+        }
+        return displayCloser != null
+    }
+
+    private fun String.isUnclosedTexMathTailAt(index: Int): Boolean {
+        if (!startsWith("\\(", index) && !startsWith("\\[", index)) return false
+        if (index > 0 && this[index - 1] == '\\') return false
+        if (startsWith("\\[", index)) {
+            val lineStart = lastIndexOf('\n', index - 1) + 1
+            if (substring(lineStart, index).isNotBlank()) return false
+            var cursor = index + 2
+            while (cursor < length) {
+                if (this[cursor] == '\\') {
+                    if (cursor + 1 < length && this[cursor + 1] == ']') {
+                        val lineEnd = indexOf('\n', cursor + 2).let { if (it < 0) length else it }
+                        if (substring(cursor + 2, lineEnd).isBlank()) return false
+                    }
+                    cursor += 2
+                } else {
+                    if (this[cursor] == '\n') {
+                        val nextStart = cursor + 1
+                        val nextEnd = indexOf('\n', nextStart).let { if (it < 0) length else it }
+                        if (substring(nextStart, nextEnd).fenceMarker() != null) return false
+                    }
+                    cursor += 1
+                }
+            }
+            return true
+        }
+        var cursor = index + 2
+        while (cursor < length) {
+            if (this[cursor] == '\\') {
+                if (cursor + 1 < length && this[cursor + 1] == ')') return false
+                cursor += 2
+            } else {
+                if (this[cursor] == '\n') {
+                    val nextEnd = indexOf('\n', cursor + 1).let { if (it < 0) length else it }
+                    if (substring(cursor + 1, nextEnd).isBlank()) return false
+                }
+                cursor += 1
+            }
+        }
+        return true
+    }
+
+    /** 返回已闭合公式后的下标；末尾未闭合公式返回 -1。 */
+    private fun String.consumeMathSpanOrTailAt(index: Int): Int {
+        val run = runLengthAt(index, '$')
+        if (run > 2) return index + run
+        if (run == 2) {
+            var cursor = index + 2
+            while (cursor + 1 < length) {
+                if (this[cursor] == '\\') {
+                    cursor += 2
+                    continue
+                }
+                if (this[cursor] == '$' && this[cursor + 1] == '$' && getOrNull(cursor + 2) != '$') {
+                    return if (substring(index + 2, cursor).isNotBlank()) cursor + 2 else index + 2
+                }
+                cursor += 1
+            }
+            return -1
+        }
+        val prev = getOrNull(index - 1)
+        val next = getOrNull(index + 1)
+        if (next == null || next.isWhitespace() || prev.isAsciiWordOrDollar()) return index + 1
+        var cursor = index + 1
+        while (cursor < length) {
+            if (this[cursor] == '\\') {
+                cursor += 2
+                continue
+            }
+            if (this[cursor] == '\n') {
+                val nextEnd = indexOf('\n', cursor + 1).let { if (it < 0) length else it }
+                if (substring(cursor + 1, nextEnd).isBlank()) return index + 1
+            }
+            if (this[cursor] == '$') {
+                val closeRun = runLengthAt(cursor, '$')
+                if (closeRun != 1) return index + 1
+                val canClose = getOrNull(cursor - 1)?.isWhitespace() == false &&
+                    !getOrNull(cursor + 1).isAsciiWordOrDollar()
+                return if (canClose && substring(index + 1, cursor).isNotBlank()) cursor + 1 else index + 1
+            }
+            cursor += 1
+        }
+        val tail = substring(index + 1)
+        val looksLikeStreamingFormula = '\n' !in tail && tail.any {
+            it == '\\' || it == '^' || it == '_' || it == '{' || it == '[' || it == '='
+        }
+        return if (looksLikeStreamingFormula) -1 else index + 1
+    }
+
+    private fun String.endsWithUnescapedTexCloser(closer: String): Boolean {
+        if (!endsWith(closer)) return false
+        var backslashes = 0
+        var cursor = length - closer.length
+        while (cursor >= 0 && this[cursor] == '\\') {
+            backslashes += 1
+            cursor -= 1
+        }
+        return backslashes % 2 == 1
+    }
+
+    private fun String.endsWithUnescapedDoubleDollar(): Boolean {
+        val trimmed = trimEnd(' ', '\t', '\r')
+        if (trimmed.length < 2 || !trimmed.endsWith("$$") || trimmed.endsWith("$$$")) return false
+        var backslashes = 0
+        var cursor = trimmed.length - 3
+        while (cursor >= 0 && trimmed[cursor] == '\\') {
+            backslashes += 1
+            cursor -= 1
+        }
+        return backslashes % 2 == 0
+    }
+
+    private fun Char?.isAsciiWordOrDollar(): Boolean =
+        this != null && (this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9' || this == '_' || this == '$')
 
     private fun String.delimiterAt(index: Int): String? = when {
         startsWith("**", index) -> "**"
@@ -337,14 +503,16 @@ internal object StreamingGfmProjection {
         return result
     }
 
-    private fun LineSlice.fenceMarker(): Fence? {
+    private fun LineSlice.fenceMarker(): Fence? = text.fenceMarker()
+
+    private fun String.fenceMarker(): Fence? {
         var index = 0
-        while (index < text.length && index < 4 && text[index] == ' ') index += 1
+        while (index < length && index < 4 && this[index] == ' ') index += 1
         if (index > 3) return null
-        val marker = text.getOrNull(index)?.takeIf { it == '`' || it == '~' } ?: return null
-        val runLength = text.runLengthAt(index, marker)
+        val marker = getOrNull(index)?.takeIf { it == '`' || it == '~' } ?: return null
+        val runLength = runLengthAt(index, marker)
         if (runLength < 3) return null
-        val suffix = text.substring(index + runLength)
+        val suffix = substring(index + runLength)
         return Fence(
             marker = marker,
             length = runLength,

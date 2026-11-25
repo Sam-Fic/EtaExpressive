@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.markdown
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -131,11 +132,12 @@ internal class SmoothTextRevealCoordinator {
         node: SmoothTextRevealNode,
         text: String?,
         layoutResult: TextLayoutResult?,
+        atomicSpans: List<RevealAtomicSpan> = emptyList(),
     ) {
         val record = records.getOrPut(key) { RevealRecord(key) }
         record.node = node
         if (text != null && layoutResult != null) {
-            updateRecord(record, text, layoutResult)
+            updateRecord(record, text, layoutResult, atomicSpans)
         }
         wakeups.trySend(Unit)
     }
@@ -155,10 +157,11 @@ internal class SmoothTextRevealCoordinator {
         node: SmoothTextRevealNode?,
         text: String,
         layoutResult: TextLayoutResult,
+        atomicSpans: List<RevealAtomicSpan> = emptyList(),
     ) {
         val record = records.getOrPut(key) { RevealRecord(key) }
         if (node != null) record.node = node
-        updateRecord(record, text, layoutResult)
+        updateRecord(record, text, layoutResult, atomicSpans)
         wakeups.trySend(Unit)
     }
 
@@ -219,24 +222,28 @@ internal class SmoothTextRevealCoordinator {
         record: RevealRecord,
         text: String,
         layoutResult: TextLayoutResult,
+        atomicSpans: List<RevealAtomicSpan>,
     ) {
-        if (record.text == text && record.layoutResult === layoutResult) return
+        if (record.text == text && record.layoutResult === layoutResult && record.atomicSpans == atomicSpans) return
         val restoredFirstLayout = !record.hasReceivedLayout && record.key.sourceOffset < restoredSourceLength
-        if (text != record.text) {
-            // 流式文本只追加不修改，但行内语法闭合（**粗体**、`code`、链接折叠等）会让
-            // 渲染文本丢掉标记字符而变短或错位。此时进度只能保持单调前进：一旦回退，
-            // 已显现的文字会消失并重新打字，表现为输出反复闪烁。
+        if (text != record.text || atomicSpans != record.atomicSpans) {
+            val spansChanged = atomicSpans != record.atomicSpans
             val appended = text.startsWith(record.text)
-            record.boundaries = updateGraphemeBoundaries(
-                previousText = record.text,
-                previousBoundaries = record.boundaries,
-                text = text,
-            )
+            val oldFullIndex = floor(record.progress).toInt().coerceIn(0, record.boundaries.lastIndex)
+            val oldCharOffset = record.boundaries[oldFullIndex]
+            val oldFraction = (record.progress - oldFullIndex).coerceIn(0f, 1f)
+            record.boundaries = if (spansChanged || atomicSpans.isNotEmpty()) {
+                graphemeBoundariesWithAtomicSpans(text, atomicSpans)
+            } else {
+                updateGraphemeBoundaries(record.text, record.boundaries, text)
+            }
             record.text = text
+            record.atomicSpans = atomicSpans
             record.targetCount = record.boundaries.lastIndex.toFloat()
-            record.progress = record.progress.coerceAtMost(record.targetCount)
-            // 非追加重写会让字素下标错位，旧的淡入时间戳必须作废。
-            if (!appended) record.clearFade()
+            record.progress = if (spansChanged) {
+                mapProgressAcrossAtomicChange(record.boundaries, oldCharOffset, oldFraction)
+            } else record.progress.coerceAtMost(record.targetCount)
+            if (!appended || spansChanged) record.clearFade()
         }
         if (record.layoutResult !== layoutResult) {
             record.layoutResult = layoutResult
@@ -274,6 +281,9 @@ internal class SmoothTextRevealCoordinator {
     }
 }
 
+@Immutable
+internal data class RevealAtomicSpan(val start: Int, val end: Int)
+
 @JvmInline
 internal value class RevealBlockKey(val sourceOffset: Int) : Comparable<RevealBlockKey> {
     override fun compareTo(other: RevealBlockKey): Int = sourceOffset.compareTo(other.sourceOffset)
@@ -287,16 +297,22 @@ internal class SmoothTextRevealState(
     private var node: SmoothTextRevealNode? = null
     private var text: String? = null
     private var layoutResult: TextLayoutResult? = null
+    private var atomicSpans: List<RevealAtomicSpan> = emptyList()
 
-    fun onTextLayout(text: String, layoutResult: TextLayoutResult) {
+    fun onTextLayout(
+        text: String,
+        layoutResult: TextLayoutResult,
+        atomicSpans: List<RevealAtomicSpan> = emptyList(),
+    ) {
         this.text = text
         this.layoutResult = layoutResult
-        coordinator.updateLayout(key, node, text, layoutResult)
+        this.atomicSpans = atomicSpans
+        coordinator.updateLayout(key, node, text, layoutResult, atomicSpans)
     }
 
     internal fun attach(node: SmoothTextRevealNode) {
         this.node = node
-        coordinator.attach(key, node, text, layoutResult)
+        coordinator.attach(key, node, text, layoutResult, atomicSpans)
     }
 
     internal fun detach(node: SmoothTextRevealNode) {
@@ -600,6 +616,7 @@ internal class RevealRecord(
     var node: SmoothTextRevealNode? = null
     var hasReceivedLayout = false
     var text: String = ""
+    var atomicSpans: List<RevealAtomicSpan> = emptyList()
     var layoutResult: TextLayoutResult? = null
     var boundaries: IntArray = intArrayOf(0)
     var progress: Float = 0f
@@ -686,6 +703,38 @@ internal fun graphemeBoundaries(text: String): IntArray {
     }
     if (result.lastOrNull() != text.length) result += text.length
     return result.toIntArray()
+}
+
+/** 删除严格位于原子区间内部的字素边界，使整条公式只占一个显现步。 */
+internal fun graphemeBoundariesWithAtomicSpans(text: String, atomicSpans: List<RevealAtomicSpan>): IntArray {
+    if (atomicSpans.isEmpty() || text.isEmpty()) return graphemeBoundaries(text)
+    val spans = atomicSpans.mapNotNull { span ->
+        val start = span.start.coerceIn(0, text.length)
+        val end = span.end.coerceIn(0, text.length)
+        if (start < end) RevealAtomicSpan(start, end) else null
+    }.sortedBy { it.start }
+    if (spans.isEmpty()) return graphemeBoundaries(text)
+    val points = sortedSetOf(0, text.length)
+    graphemeBoundaries(text).forEach { boundary ->
+        if (spans.none { boundary > it.start && boundary < it.end }) points += boundary
+    }
+    spans.forEach { points += it.start; points += it.end }
+    return points.toIntArray()
+}
+
+/** 公式闭合折叠时按已显现字符偏移保序映射，公式后的新字不跳过。 */
+internal fun mapProgressAcrossAtomicChange(
+    newBoundaries: IntArray,
+    oldCharOffset: Int,
+    oldFraction: Float,
+): Float {
+    val targetCount = newBoundaries.lastIndex.toFloat()
+    if (targetCount <= 0f || oldCharOffset <= 0) return oldFraction.coerceIn(0f, targetCount)
+    val mappedIndex = newBoundaries.indexOfFirst { it >= oldCharOffset }
+    if (mappedIndex < 0) return targetCount
+    return if (newBoundaries[mappedIndex] == oldCharOffset) {
+        (mappedIndex + oldFraction).coerceAtMost(targetCount)
+    } else mappedIndex.toFloat().coerceAtMost(targetCount)
 }
 
 /**

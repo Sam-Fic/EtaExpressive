@@ -358,6 +358,16 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             url = "https://github.com/mikepenz/multiplatform-markdown-renderer",
         ),
         CreditEntry(
+            name = "erweixin/RaTeX",
+            summary = stringResource(R.string.credits_entry_ratex),
+            url = "https://github.com/erweixin/RaTeX",
+        ),
+        CreditEntry(
+            name = "KaTeX fonts",
+            summary = stringResource(R.string.credits_entry_katex_fonts),
+            url = "https://github.com/KaTeX/KaTeX",
+        ),
+        CreditEntry(
             name = "niki914/zafiro",
             summary = stringResource(R.string.credits_entry_zafiro),
             url = "https://github.com/niki914/zafiro",

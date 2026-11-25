@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui.markdown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -17,10 +18,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import io.github.mangi.eta.R
 
-/** No clickable child overlays: SelectionContainer owns long press and dragging. */
+/**
+ * 选择容器独占长按、拖选与点击，不在文本内叠加可点击子组件。
+ *
+ * BasicText 签名取证：androidx.compose.foundation:foundation-android 1.13.0-alpha01
+ * AAR（gradle cache `foundation-android/1.13.0-alpha01/.../foundation.aar`）内
+ * `androidx.compose.foundation.text.BasicTextKt.BasicText-CL7eQgs`：
+ * AnnotatedString 重载含 `Map<String, InlineTextContent>`、`onTextLayout`、`softWrap`。
+ */
 @Composable
 internal fun ChatSelectableText(
     text: AnnotatedString,
@@ -28,6 +35,7 @@ internal fun ChatSelectableText(
     modifier: Modifier = Modifier,
     onTextLayout: (TextLayoutResult) -> Unit = {},
     softWrap: Boolean = true,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
 ) {
     val links = remember(text) { text.getLinkAnnotations(0, text.length) }
     val selectable = remember(text) { selectableLinkText(text) }
@@ -42,6 +50,7 @@ internal fun ChatSelectableText(
         text = selectable,
         style = style,
         softWrap = softWrap,
+        inlineContent = inlineContent,
         modifier = modifier.then(if (links.isEmpty()) Modifier else Modifier
             .semantics {
                 customActions = links.map { range ->
@@ -75,12 +84,15 @@ internal fun ChatSelectableText(
     )
 }
 
-internal fun selectableLinkText(text: AnnotatedString): AnnotatedString = buildAnnotatedString {
-    append(text.text)
-    text.spanStyles.forEach { addStyle(it.item, it.start, it.end) }
-    text.paragraphStyles.forEach { addStyle(it.item, it.start, it.end) }
-    text.getStringAnnotations(0, text.length).forEach { addStringAnnotation(it.tag, it.item, it.start, it.end) }
-    text.getLinkAnnotations(0, text.length).forEach { range ->
-        range.item.styles?.style?.let { addStyle(it, range.start, range.end) }
+internal fun selectableLinkText(text: AnnotatedString): AnnotatedString {
+    // SelectionContainer 独占长按、拖选与点击；移除 LinkAnnotation，避免 BasicText 再接管同一手势。
+    // 通过注解映射保留 inline-content 等附加注解，只把链接样式复制到普通 SpanStyle。
+    val selectableText = text.flatMapAnnotations { range ->
+        if (range.item is LinkAnnotation) emptyList() else listOf(range)
     }
+    val builder = AnnotatedString.Builder(selectableText)
+    text.getLinkAnnotations(0, text.length).forEach { range ->
+        range.item.styles?.style?.let { builder.addStyle(it, range.start, range.end) }
+    }
+    return builder.toAnnotatedString()
 }

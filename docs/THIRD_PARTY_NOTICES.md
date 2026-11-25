@@ -20,6 +20,12 @@ Eta 的功能图标使用 AndroidX Compose Material Icons 的 Rounded 系列，�
 
 聊天消息与悬浮内容的 Markdown 渲染使用 [multiplatform-markdown-renderer](https://github.com/mikepenz/multiplatform-markdown-renderer)（Maven 依赖 `com.mikepenz:multiplatform-markdown-renderer-android` 与 `com.mikepenz:multiplatform-markdown-renderer-m3-android`，版本由 `gradle/libs.versions.toml` 声明），采用 [Apache License 2.0](https://github.com/mikepenz/multiplatform-markdown-renderer/blob/develop/LICENSE)。该库的 markdown composer 部分基于 Erik Hellman 的 [MarkdownComposer](https://github.com/ErikHellman/MarkdownComposer)，采用 MIT License。
 
+## RaTeX 与 KaTeX 字体
+
+聊天公式使用 [erweixin/RaTeX](https://github.com/erweixin/RaTeX) 的原生 LaTeX 排版能力，Maven 依赖为 `io.github.erweixin:ratex-android:0.1.16`，采用 [MIT License](https://spdx.org/licenses/MIT.html)，版权归 erweixin。许可证全文见 `app/src/main/assets/licenses/ratex-MIT.txt`；随包形态为该 AAR 中的 `libratex_ffi.so`（Android `arm64-v8a`、`armeabi-v7a`、`x86_64`）。
+
+RaTeX Android 包同时包含 KaTeX 字体素材（`assets/fonts/`），用于原生数学排版。字体版权归 Design Science, Inc. 与 Khan Academy，采用 [SIL Open Font License 1.1](https://scripts.sil.org/OFL)，完整版权、保留字体名称与许可全文见 `app/src/main/assets/licenses/katex-fonts-OFL.txt`。字体许可证独立于 RaTeX 的 MIT 许可证。
+
 ## Lucide Atom
 
 思考图标使用 [Lucide Atom](https://github.com/lucide-icons/lucide/blob/main/icons/atom.svg)，以本地 VectorDrawable 资源保存，不依赖 Lucide 图标库。该图标采用 ISC License：

@@ -93,6 +93,18 @@ private fun licenseEntries(): List<LicenseEntry> = listOf(
         assetName = "licenses/ncnn-BSD-3-Clause.txt",
     ),
     LicenseEntry(
+        id = "ratex",
+        title = "RaTeX (MIT)",
+        summary = stringResource(R.string.licenses_entry_ratex_summary),
+        assetName = "licenses/ratex-MIT.txt",
+    ),
+    LicenseEntry(
+        id = "katex-fonts",
+        title = "KaTeX fonts (SIL OFL 1.1)",
+        summary = stringResource(R.string.licenses_entry_katex_fonts_summary),
+        assetName = "licenses/katex-fonts-OFL.txt",
+    ),
+    LicenseEntry(
         id = "jsoup",
         title = "jsoup (MIT)",
         summary = stringResource(R.string.licenses_entry_jsoup_summary),

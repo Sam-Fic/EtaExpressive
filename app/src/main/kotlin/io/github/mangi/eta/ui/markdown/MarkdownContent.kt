@@ -112,8 +112,9 @@ internal fun MarkdownContent(
 private class MarkdownRenderScope(
     val style: MarkdownStyle,
     val reveal: SmoothTextRevealCoordinator?,
+    val inQuote: Boolean = false,
 ) {
-    fun muted() = MarkdownRenderScope(style.muted(), reveal)
+    fun muted() = MarkdownRenderScope(style.muted(), reveal, inQuote = true)
 }
 
 /** 嵌套列表的层级只影响 marker 字形，用 CompositionLocal 传递，块组件不必逐层转发。 */
@@ -160,6 +161,7 @@ private fun MarkdownBlockView(block: MarkdownBlock, scope: MarkdownRenderScope) 
             modifier = Modifier.semantics { heading() },
         )
         is MarkdownCode -> MarkdownCodeBlock(block, scope)
+        is MarkdownMath -> MarkdownDisplayMathBlock(block, scope.style, scope.inQuote, scope.reveal)
         is MarkdownQuote -> MarkdownQuoteBlock(block, scope)
         is MarkdownAlert -> MarkdownAlertBlock(block, scope)
         is MarkdownList -> MarkdownListBlock(block, scope)
@@ -177,6 +179,7 @@ private fun MarkdownText(
     scope: MarkdownRenderScope,
     modifier: Modifier = Modifier,
     softWrap: Boolean = true,
+    maxInlineWidthDp: Dp? = null,
 ) {
     val reveal = scope.reveal
     val images = remember(block.text) {
@@ -197,9 +200,19 @@ private fun MarkdownText(
                 } else {
                     // Preserve the prior image-paragraph exception: captions remain selectable
                     // and do not create artificial reveal identities from rendered offsets.
+                    // 图片段拆分后同步平移公式范围，避免文本仍带 inline-content 注解却没有绘制规格。
+                    val inlineMath = block.inlineMath.mapNotNull { spec ->
+                        if (spec.rangeStart >= part.start && spec.rangeEnd <= part.end) {
+                            spec.copy(
+                                rangeStart = spec.rangeStart - part.start,
+                                rangeEnd = spec.rangeEnd - part.start,
+                            )
+                        } else null
+                    }
                     MarkdownText(MarkdownParagraph(block.offset + part.start,
-                        block.text.subSequence(part.start, part.end)), style,
-                        remember(scope) { MarkdownRenderScope(scope.style, null) }, softWrap = softWrap)
+                        block.text.subSequence(part.start, part.end), inlineMath), style,
+                        remember(scope) { MarkdownRenderScope(scope.style, null, scope.inQuote) },
+                        softWrap = softWrap, maxInlineWidthDp = maxInlineWidthDp)
                 }
             }
         }
@@ -208,9 +221,16 @@ private fun MarkdownText(
     // Text leaves need boundaries even inside code/table containers. The reveal clip is
     // inside this layer; fractional progress invalidates only this leaf's recording.
     val drawModifier = modifier.markdownBlockDrawLayer(scope.style.tone == MarkdownTone.Answer)
+    val inlineContent = rememberInlineMathContentMap(
+        block.text, block.inlineMath, style, scope.style.textColor, maxInlineWidthDp,
+    )
+    val atomicSpans = remember(block.inlineMath) {
+        block.inlineMath.map { RevealAtomicSpan(it.rangeStart, it.rangeEnd) }
+    }
     // 空单元格没有可显现的文字，也不占用显现协调器的 key。
     if (reveal == null || block.text.isEmpty()) {
-        DocumentText(text = block.text, style = style, softWrap = softWrap, modifier = drawModifier)
+        DocumentText(text = block.text, style = style, inlineContent = inlineContent,
+            softWrap = softWrap, modifier = drawModifier)
         return
     }
     val revealState = rememberSmoothTextRevealState(block.revealKey, reveal)
@@ -220,11 +240,10 @@ private fun MarkdownText(
         text = block.text,
         style = animatedStyle,
         softWrap = softWrap,
-        // Keep the reveal clip and its text in one recording. A separate child layer
-        // can escape the canvas clip on Android; the retained boundary belongs OUTSIDE
-        // smoothTextReveal, so it cannot expose the still-hidden target text.
+        inlineContent = inlineContent,
+        // 显现裁剪与文本保持同一绘制层，避免子图层越过 Android 画布裁剪暴露未显现文本。
         modifier = drawModifier.smoothTextReveal(revealState),
-        onTextLayout = { layout -> revealState.onTextLayout(block.text.text, layout) },
+        onTextLayout = { layout -> revealState.onTextLayout(block.text.text, layout, atomicSpans) },
     )
 }
 
@@ -232,11 +251,14 @@ private fun MarkdownText(
 @Composable
 private fun DocumentText(
     text: AnnotatedString, style: TextStyle, modifier: Modifier = Modifier,
-    softWrap: Boolean = true, onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
+    softWrap: Boolean = true,
+    inlineContent: Map<String, androidx.compose.foundation.text.InlineTextContent> = emptyMap(),
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
 ) {
     val hasLinks = remember(text) { text.getLinkAnnotations(0, text.length).isNotEmpty() }
-    if (hasLinks) ChatSelectableText(text, style, modifier, onTextLayout, softWrap)
-    else Text(text = text, style = style, modifier = modifier, softWrap = softWrap, onTextLayout = onTextLayout)
+    if (hasLinks) ChatSelectableText(text, style, modifier, onTextLayout, softWrap, inlineContent)
+    else Text(text = text, style = style, inlineContent = inlineContent,
+        modifier = modifier, softWrap = softWrap, onTextLayout = onTextLayout)
 }
 
 // ── 代码块 ──────────────────────────────────────────────────────────────
@@ -568,7 +590,9 @@ private fun MarkdownTableBlock(block: MarkdownTable, scope: MarkdownRenderScope)
                                 style = if (rowIndex == 0) headerStyles[column] else bodyStyles[column],
                                 scope = scope,
                                 // 单元格以固定宽度测量，不需要 fill；fill 会干扰列宽的固有尺寸查询。
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = TableCellHorizontalPadding, vertical = 8.dp),
+                                // 公式占位不得超过单元格净宽，否则固定列宽测量会把公式挤进相邻列。
+                                maxInlineWidthDp = TableMaxColumnWidth - TableCellHorizontalPadding * 2,
                             )
                         }
                     }
@@ -654,3 +678,4 @@ private val MarkdownColumnAlign.textAlign: TextAlign
 
 private val TableMinColumnWidth = 72.dp
 private val TableMaxColumnWidth = 260.dp
+private val TableCellHorizontalPadding = 12.dp
