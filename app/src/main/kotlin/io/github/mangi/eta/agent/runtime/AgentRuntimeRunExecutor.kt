@@ -10,6 +10,7 @@ import io.github.mangi.eta.config.InteractiveModePreference
 import io.github.mangi.eta.agent.delegation.*
 import io.github.mangi.eta.agent.decision.AgentDecisionMismatch
 import io.github.mangi.eta.agent.decision.AgentDecisionRouter
+import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.browser.ChildBrowserSession
 import io.github.mangi.eta.agent.dispatch.AgentDispatchPayload
 import io.github.mangi.eta.agent.dispatch.AgentDispatchRuntime
@@ -122,6 +123,12 @@ internal class AgentRuntimeRunExecutor(
             assistantTools, AssistantToolSwitches.PERSONAL, request.config.personalTools)
         val allowScreen = AssistantToolSwitches.allows(
             assistantTools, AssistantToolSwitches.SCREEN, request.config.screenTools)
+        if (allowTerminal || allowDevice) {
+            // 能力目录和工具硬闸门都必须看到同一次 Root 复检结果。
+            runController.throwIfCancelled()
+            RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
+            runController.throwIfCancelled()
+        }
         // 小米入口工具：只有带 replyTo 反向通道且入口探测到工具的 run 才参与下发与路由。
         // 三档风险映射对齐 AgentDeviceToolCatalog：direct/action=设备工具，read=个人数据。
         val enabledEntryTools = if (entryToolTarget == null) {

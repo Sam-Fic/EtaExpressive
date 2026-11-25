@@ -876,7 +876,7 @@ internal class AgentLocalTools(
             val route = selfSurface.route(
                 toolCall.name,
                 launchPackage = prepared?.app?.packageName?.takeIf {
-                    prepared?.intent?.component?.packageName == it
+                    prepared.intent?.component?.packageName == it
                 },
                 button = args.optString("button"),
                 waitPackage = args.optString("package_name").trim(),
@@ -1018,12 +1018,19 @@ internal class AgentLocalTools(
                 return@runCatching textResult(errorResult("ASSISTANT_DELETED", "任务所属助手已删除，工具未执行"))
             }
             val args = JSONObject(toolCall.argumentsJson.ifBlank { "{}" })
-            if (AgentToolRequirements.find(toolCall.name) != null &&
+            val rootRequirement = AgentToolRequirements.find(toolCall.name)
+            if (rootRequirement != null && AgentToolRequirements.rootDenied(toolCall.name, args, rootAvailable())) {
+                RootAccess.awaitOrRetryIfPreviouslyGranted(context)
+            }
+            if (rootRequirement != null &&
                 AgentToolRequirements.rootDenied(toolCall.name, args, rootAvailable())
             ) {
                 return@runCatching textResult(errorResult("ROOT_REQUIRED", "此操作需要 Root 授权，本次未执行"))
             }
             if (virtualRouted(toolCall.name, route, args)) {
+                if (!rootAvailable()) {
+                    RootAccess.awaitOrRetryIfPreviouslyGranted(context)
+                }
                 if (!rootAvailable()) return@runCatching textResult(errorResult("ROOT_REQUIRED", "后台副屏需要 Root"))
                 return@runCatching when(toolCall.name) {
                     "start_virtual_session" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.start(context,browserRunId).toString())
@@ -1999,6 +2006,9 @@ internal class AgentLocalTools(
                 .toString()
         }
 
+        if (virtualDisplayEnabled() && requestedDisplay != CanvasRoutingPolicy.RequestedDisplay.MAIN && !rootAvailable()) {
+            RootAccess.awaitOrRetryIfPreviouslyGranted(context)
+        }
         val mainForegroundPkg = AgentAccessibilityService.current()?.currentPackageName(Display.DEFAULT_DISPLAY)
         val targetCanvas = CanvasRoutingPolicy.decideLaunchTarget(
             virtualDisplayEnabled = virtualDisplayEnabled(),
@@ -2088,6 +2098,9 @@ internal class AgentLocalTools(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (!HookSupport.resolvesActivity(context, intent)) {
             return errorResult("NO_ACTIVITY", "没有应用可以处理该 URI")
+        }
+        if (virtualDisplayEnabled() && !rootAvailable()) {
+            RootAccess.awaitOrRetryIfPreviouslyGranted(context)
         }
         val resolvedPkg = context.packageManager.resolveActivity(intent, 0)?.activityInfo?.packageName
         val mainForegroundPkg = AgentAccessibilityService.current()?.currentPackageName(Display.DEFAULT_DISPLAY)
