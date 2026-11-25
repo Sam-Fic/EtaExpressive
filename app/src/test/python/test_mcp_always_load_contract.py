@@ -19,10 +19,62 @@ class McpAlwaysLoadContractTest(unittest.TestCase):
         entities = (BASE / "data/db/McpEntities.kt").read_text()
         self.assertIn('@ColumnInfo(name = "always_load")', entities)
         database = (BASE / "data/db/EtaDatabase.kt").read_text()
-        self.assertIn("internal const val ETA_SCHEMA_VERSION = 42", database)
+        self.assertIn("internal const val ETA_SCHEMA_VERSION = 43", database)
         self.assertIn("MIGRATION_41_42", database)
         self.assertIn("ADD COLUMN always_load INTEGER NOT NULL DEFAULT 0", database)
         self.assertIn("MIGRATION_41_42,", database)
+        self.assertIn('@ColumnInfo(name = "tools_truncation_reason")', entities)
+        self.assertIn("MIGRATION_42_43", database)
+        self.assertIn("ADD COLUMN tools_truncation_reason TEXT", database)
+        self.assertIn("MIGRATION_42_43,", database)
+
+    def test_discovery_tracks_opaque_cursors_and_structured_truncation(self):
+        client = (BASE / "agent/mcp/McpHttpClient.kt").read_text()
+        self.assertIn('import io.github.mangi.eta.data.model.McpDiscoveryTruncation', client)
+        self.assertIn('val seenCursors = hashSetOf<String>()', client)
+        self.assertIn('result.has("nextCursor") && !result.isNull("nextCursor")', client)
+        self.assertIn('if (!seenCursors.add(nextCursor))', client)
+        self.assertIn('const val MAX_DISCOVERED_TOOLS = 128', client)
+        self.assertIn('const val MAX_LIST_PAGES = 8', client)
+        for reason in ("TOOL_LIMIT", "PAGE_LIMIT", "SIZE_LIMIT", "CURSOR_LOOP"):
+            self.assertIn(f"McpDiscoveryTruncation.{reason}", client)
+        model = (BASE / "data/model/McpServer.kt").read_text()
+        self.assertIn("fun fromWireValue(value: String?): McpDiscoveryTruncation?", model)
+        self.assertIn('val toolsTruncationReason: McpDiscoveryTruncation? = null', model)
+        manager = (BASE / "agent/mcp/McpServerManager.kt").read_text()
+        self.assertIn("toolsTruncationReason = discovery.truncation", manager)
+
+    def test_truncation_is_visible_in_lists_details_and_toasts(self):
+        screen = (BASE / "ui/screens/mcp/McpServersScreen.kt").read_text()
+        add_screen = (BASE / "ui/screens/mcp/McpServerAddScreen.kt").read_text()
+        for name in (
+            "mcp_server_row_summary_truncated",
+            "mcp_refreshed_truncated",
+            "mcp_tools_truncated_title",
+        ):
+            self.assertIn(f"R.string.{name}", screen)
+        self.assertIn("R.string.mcp_server_added_truncated", add_screen)
+        self.assertIn("reason.summaryRes()", screen)
+        required = {
+            "mcp_server_row_summary_truncated",
+            "mcp_server_added_truncated",
+            "mcp_refreshed_truncated",
+            "mcp_tools_truncated_title",
+            "mcp_tools_truncated_tool_limit",
+            "mcp_tools_truncated_page_limit",
+            "mcp_tools_truncated_size_limit",
+            "mcp_tools_truncated_cursor_loop",
+        }
+        locales = sorted(
+            path
+            for path in (APP / "src/main/res").iterdir()
+            if (path / "strings.xml").exists()
+        )
+        self.assertGreaterEqual(len(locales), 3)
+        for directory in locales:
+            tree = ET.parse(directory / "strings.xml")
+            names = {node.attrib.get("name") for node in tree.getroot()}
+            self.assertTrue(required <= names, directory.name)
 
     def test_suffix_mode_renders_always_load_tools(self):
         model = (BASE / "agent/model/AgentModelClient.kt").read_text()

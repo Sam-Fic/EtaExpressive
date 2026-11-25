@@ -1977,12 +1977,14 @@
   <string name="mcp_configured_servers">服务器 · %1$d</string>
   <string name="mcp_empty_title">还没有 MCP 服务器</string>
   <string name="mcp_server_row_summary">已启用 %1$d/%2$d 个工具</string>
+  <string name="mcp_server_row_summary_truncated">已启用 %1$d/%2$d 个工具（目录已截断）</string>
   <string name="mcp_server_name">名称</string>
   <string name="mcp_server_url">服务器地址</string>
   <string name="mcp_bearer_optional">Bearer Token（可选）</string>
   <string name="mcp_connecting">正在连接……</string>
   <string name="mcp_name_required">请输入服务器名称</string>
   <string name="mcp_server_added">服务器已添加，发现 %1$d 个工具</string>
+  <string name="mcp_server_added_truncated">服务器已添加，已导入 %1$d 个工具（目录已截断）</string>
   <string name="mcp_connection_failed">无法连接 MCP 服务器</string>
   <string name="mcp_json_import_label">粘贴 JSON 自动填入</string>
   <string name="mcp_json_parsed">已解析并填入：%1$s</string>
@@ -1991,6 +1993,12 @@
   <string name="mcp_json_missing_url">配置片段缺少 url 字段</string>
   <string name="mcp_json_url_invalid">url 不是有效的服务端点</string>
   <string name="mcp_refreshed">工具列表已刷新 · %1$d 个</string>
+  <string name="mcp_refreshed_truncated">工具列表已刷新 · 已导入 %1$d 个（目录已截断）</string>
+  <string name="mcp_tools_truncated_title">工具目录已截断（已导入 %1$d 个）</string>
+  <string name="mcp_tools_truncated_tool_limit">服务器工具目录超过单台 128 个工具的上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_page_limit">工具分页超过 8 页上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_size_limit">序列化工具目录超过 256 KiB 安全上限，其余工具未导入。</string>
+  <string name="mcp_tools_truncated_cursor_loop">服务器返回了重复的分页游标，发现已提前停止。</string>
   <string name="mcp_refresh_failed">无法刷新工具列表</string>
   <string name="mcp_refresh_tools">刷新工具</string>
   <string name="mcp_server_missing">该 MCP 服务器已不存在</string>

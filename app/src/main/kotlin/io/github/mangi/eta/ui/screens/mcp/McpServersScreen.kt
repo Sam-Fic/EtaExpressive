@@ -42,6 +42,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.mcp.McpServerManager
 import io.github.mangi.eta.data.model.McpAuthorizationType
+import io.github.mangi.eta.data.model.McpDiscoveryTruncation
 import io.github.mangi.eta.data.model.McpToolDefinition
 import io.github.mangi.eta.data.repository.McpServerRepository
 import io.github.mangi.eta.ui.adaptive.EtaDialog
@@ -206,7 +207,11 @@ internal fun McpServersScreen(
                         McpServerRow(
                             serverName = server.name,
                             summary = stringResource(
-                                R.string.mcp_server_row_summary,
+                                if (server.toolsTruncationReason != null) {
+                                    R.string.mcp_server_row_summary_truncated
+                                } else {
+                                    R.string.mcp_server_row_summary
+                                },
                                 server.activeTools.size,
                                 server.tools.size,
                             ),
@@ -369,7 +374,16 @@ internal fun McpServerDetailScreen(
                         Toast.makeText(
                             context,
                             result.fold(
-                                onSuccess = { resources.getString(R.string.mcp_refreshed, it.tools.size) },
+                                onSuccess = {
+                                    resources.getString(
+                                        if (it.toolsTruncationReason != null) {
+                                            R.string.mcp_refreshed_truncated
+                                        } else {
+                                            R.string.mcp_refreshed
+                                        },
+                                        it.tools.size,
+                                    )
+                                },
                                 onFailure = { it.message ?: resources.getString(R.string.mcp_refresh_failed) },
                             ),
                             Toast.LENGTH_SHORT,
@@ -435,6 +449,15 @@ internal fun McpServerDetailScreen(
                         onClick = { showToken = true },
                     )
                 }
+            }
+        }
+        server.toolsTruncationReason?.let { reason ->
+            item(key = "tools-truncated") {
+                EtaNoticeText(
+                    title = stringResource(R.string.mcp_tools_truncated_title, server.tools.size),
+                    summary = stringResource(reason.summaryRes()),
+                    modifier = mcpGroupModifier(),
+                )
             }
         }
         item(key = "tools") {
@@ -672,4 +695,11 @@ internal fun McpTextField(
         keyboardOptions = keyboardOptions,
         visualTransformation = visualTransformation,
     )
+}
+
+private fun McpDiscoveryTruncation.summaryRes(): Int = when (this) {
+    McpDiscoveryTruncation.TOOL_LIMIT -> R.string.mcp_tools_truncated_tool_limit
+    McpDiscoveryTruncation.PAGE_LIMIT -> R.string.mcp_tools_truncated_page_limit
+    McpDiscoveryTruncation.SIZE_LIMIT -> R.string.mcp_tools_truncated_size_limit
+    McpDiscoveryTruncation.CURSOR_LOOP -> R.string.mcp_tools_truncated_cursor_loop
 }

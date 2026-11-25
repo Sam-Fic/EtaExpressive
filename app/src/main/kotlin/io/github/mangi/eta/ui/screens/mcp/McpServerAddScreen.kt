@@ -202,7 +202,14 @@ internal fun McpServerAddScreen(
             result.onSuccess {
                 Toast.makeText(
                     context,
-                    resources.getString(R.string.mcp_server_added, it.tools.size),
+                    resources.getString(
+                        if (it.toolsTruncationReason != null) {
+                            R.string.mcp_server_added_truncated
+                        } else {
+                            R.string.mcp_server_added
+                        },
+                        it.tools.size,
+                    ),
                     Toast.LENGTH_SHORT,
                 ).show()
                 onBack()
