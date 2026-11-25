@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,16 +35,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.adaptive.EtaTooltip
 import io.github.mangi.eta.ui.adaptive.rememberCopyToClipboard
-import io.github.mangi.eta.ui.adaptive.rememberEtaSheetState
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 import kotlinx.coroutines.delay
 
 /**
  * 只读摘要/诊断全文面板。
  *
- * 面板外壳、遮罩、拖拽把手、圆角、容器色与底部安全区全部来自官方 [ModalBottomSheet]；
+ * 面板外壳、遮罩、拖拽把手、圆角、容器色与底部安全区全部来自 [EtaModalBottomSheet]；
  * 顶部操作为官方 [IconButton]，分隔线为官方 [HorizontalDivider]，正文为官方可滚动可选择 [Text]。
  * 关闭走面板下拉 / 点遮罩 / 返回键，不在右上角放关闭按钮。
  */
@@ -74,9 +73,8 @@ internal fun ContextCompactedSummarySheet(
         }
     }
 
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberEtaSheetState(),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f),

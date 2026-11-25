@@ -56,7 +56,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -134,7 +133,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSlider
 import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextStyle
 import io.github.mangi.eta.ui.adaptive.EtaTooltip
-import io.github.mangi.eta.ui.adaptive.rememberEtaSheetState
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.components.ContainedMorphLoadingIndicator
 import io.github.mangi.eta.ui.components.EtaStatusPage
 import io.github.mangi.eta.ui.components.horizontalScrollEdgeFade
@@ -1261,7 +1260,7 @@ private fun MediaStreamingTail() {
 }
 
 /**
- * 搜索设置面板：官方 [ModalBottomSheet]（不进半展开态）承载 [MediaThresholdRow] 与
+ * 搜索设置面板：[EtaModalBottomSheet]（不进半展开态）承载 [MediaThresholdRow] 与
  * [MediaViewModeRow]，从「找到 X 项」行的设置按钮打开；关闭走下拉 / 点遮罩 / 返回键。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1275,9 +1274,8 @@ private fun MediaSearchSettingsSheet(
     onValueChangeFinished: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberEtaSheetState(),
     ) {
         MediaThresholdRow(
             minScore = minScore,

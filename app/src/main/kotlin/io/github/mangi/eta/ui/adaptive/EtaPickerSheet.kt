@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,7 +30,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 项目统一的底部面板状态：官方新版两态配方（Hidden ↔ Expanded，等价旧
- * skipPartiallyExpanded）的唯一出处。所有 [ModalBottomSheet] 一律从这里取状态，
+ * skipPartiallyExpanded）的唯一出处。所有 [EtaModalBottomSheet] 默认从这里取状态，
  * 不再各处内联重抄。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,10 +57,9 @@ internal fun EtaPickerSheet(
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        sheetState = rememberEtaSheetState(),
     ) {
         Column(
             Modifier

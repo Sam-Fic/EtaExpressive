@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,9 +19,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.ui.adaptive.EtaDialog
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextStyle
-import io.github.mangi.eta.ui.adaptive.rememberEtaSheetState
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton as M3TextButton
 
@@ -82,9 +81,8 @@ private fun ItemDescriptionSheet(
 ) {
     // 长说明按阅读面处理：整高面板 + 可选择正文，避免在 360dp 的弹窗里反复滚动。
     // 关闭走面板下拉 / 点遮罩 / 返回键，不放右上角关闭按钮。
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberEtaSheetState(),
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
             Column(

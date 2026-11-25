@@ -26,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -65,7 +64,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedTitleSpacing
 import io.github.mangi.eta.ui.adaptive.EtaTooltip
 import io.github.mangi.eta.ui.adaptive.EtaType
 import io.github.mangi.eta.ui.adaptive.etaTextStyle
-import io.github.mangi.eta.ui.adaptive.rememberEtaSheetState
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 import io.github.mangi.eta.ui.pages.providers.ProviderBalanceIndicator
@@ -78,11 +77,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 「模型与助手」二合一选择弹窗（官方 `ModalBottomSheet`，仅 Hidden↔Expanded 两态）。
+ * 「模型与助手」二合一选择弹窗（[EtaModalBottomSheet]，仅 Hidden↔Expanded 两态）。
  *
  * 结构：
  * 1. 标题行：标题 + 行尾配置图标按钮（随页签切换图标与目标：模型 / 助手）。
- *    （关闭走 ModalBottomSheet 的下拉 / 点遮罩，不放关闭按钮。）
+ *    （关闭走面板下拉 / 点遮罩 / 返回键，不放关闭按钮。）
  * 2. 连体 ToggleButton 页签：模型 / 助手（官方 M3E ButtonGroup connected 档——2dp 缝 +
  *    connected*Shapes，等分整行；选中态官方 morph 到 CornerFull，无选中 ✓）。
  *    - 模型页签：官方搜索框 + 服务商分类标题 + 分组内的官方分段单选行（全部平铺，不折叠）。
@@ -123,9 +122,8 @@ internal fun M3ComposerPickerSheet(
     val remoteAgentName = io.github.mangi.eta.ui.remote.LocalRemoteAgentName.current
     val assistantProfiles by AssistantRepository.profiles.collectAsState()
     val repositoryActiveId by AssistantRepository.activeId.collectAsState()
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberEtaSheetState(),
     ) {
         Column(
             modifier = Modifier

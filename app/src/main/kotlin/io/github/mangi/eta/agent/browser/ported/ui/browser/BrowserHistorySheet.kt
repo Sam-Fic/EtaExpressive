@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.browser.ported.browser.BrowserHistoryStore
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
@@ -50,7 +50,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 历史面板（M3 Expressive）：官方 [ModalBottomSheet] + [TopAppBar] 页头，
+ * 历史面板（M3 Expressive）：官方 [EtaModalBottomSheet] + [TopAppBar] 页头，
  * 列表走项目分段列表套件（[EtaSegmentedColumn] / [EtaSegmentedRow]），
  * 按天分组，组标题用官方 `titleSmallEmphasized` + primary。
  */
@@ -77,7 +77,7 @@ fun BrowserHistorySheet(
         else mapOf(resultsLabel to historyStore.search(searchQuery))
     }
 
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

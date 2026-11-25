@@ -271,6 +271,13 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 - Home 页固定 `swipeDismiss = None`。
 - 外观设置里的 `appearance_swipe_back_enabled` 开关走 DataStore，不得被 API 版本门槛包住（低版本也要能关）。
 
+### 3.3.2 底部面板与返回键
+
+- **全仓 `ModalBottomSheet` 一律经 `EtaModalBottomSheet`（`ui/adaptive`）打开**，调用点不得直接用 material3 `ModalBottomSheet`；由 `test_bottom_sheet_back_contract.py` 把关。
+- 原因（material3 1.5.0-alpha29 / activity 1.13.0 / navigationevent 1.1.2 / miuix-nav 0.9.4，均按 AAR `javap` 核对）：面板由 `ModalBottomSheetDialogWrapper`（继承 `ComponentDialog`）以独立窗口承载，`cancel()` 被重写为空；返回键靠内部 `PredictiveBackHandler`，它读 `LocalNavigationEventDispatcherOwner`。miuix `NavDisplay` 为每个 entry **显式**提供该 Local，对话框内容是以调用方 `CompositionContext` 建的子组合，会继承这个显式值，处理者就注册到 entry 上；系统返回只投给顶层对话框窗口，那里没有处理者，于是完全无响应。
+- 外壳因此在 content 内用 `LocalView.current.findViewTreeNavigationEventDispatcherOwner()` 取回对话框自己的分发器，`CompositionLocalProvider` 重绑后自带 `NavigationBackHandler`（先 `sheetState.hide()`，再**无条件** `onDismissRequest()`）。M3 内置处理在 content 外层，重绑影响不到它，这一层不能省。
+- 面板内有子状态（如原位删除确认）时用 `canDismissOnBack = { ... }` 直接拦住返回；不要「先 hide 再让宿主守卫拒绝」——那会留下已隐藏却未卸载、吞触摸的空窗口。
+
 ### 3.4 胶囊动画与窗口
 
 - 主轴 `CapsuleExpandDurationMillis = 320ms`，禁止弹簧长尾。豁免：窗沿 clearance 的 `defaultSpatialSpec`；外层入场 / 整窗退场 scale（一次性，非 morph 轴）；状态文字 `SizeTransform` 的 `snap()`；仅 alpha / 颜色的 effects spec 保持官方 `defaultEffectsSpec` / `fastEffectsSpec`。**不得表述为「所有轴一律 320ms」**。

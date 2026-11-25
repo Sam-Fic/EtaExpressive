@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import androidx.core.content.FileProvider
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.browser.ported.browser.BrowserTabPool
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
@@ -58,7 +58,7 @@ import io.github.mangi.eta.ui.components.EtaStatusPage
  * v3 semantics); in-flight rows stay. Opening the panel marks terminal
  * entries seen, which zeroes the toolbar badge.
  *
- * M3 Expressive：官方 [ModalBottomSheet] + [BrowserSheetTopBar] 页头，
+ * M3 Expressive：官方 [EtaModalBottomSheet] + [BrowserSheetTopBar] 页头，
  * 列表走项目分段列表套件（[EtaSegmentedColumn] / [EtaSegmentedRow]）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,7 +80,7 @@ fun BrowserDownloadsSheet(
 
     val hasFinished = downloads.any { it.state != BrowserTabPool.DownloadState.DOWNLOADING }
 
-    ModalBottomSheet(
+    EtaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

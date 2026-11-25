@@ -42,10 +42,10 @@ import io.github.mangi.eta.ui.adaptive.EtaDialogActions
 import io.github.mangi.eta.ui.adaptive.EtaMenuGroup
 import io.github.mangi.eta.ui.adaptive.EtaMenuItemShape
 import io.github.mangi.eta.ui.adaptive.EtaMenuPopup
+import io.github.mangi.eta.ui.adaptive.EtaModalBottomSheet
 import io.github.mangi.eta.ui.adaptive.EtaTooltip
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
-import io.github.mangi.eta.ui.adaptive.rememberEtaSheetState
 import io.github.mangi.eta.ui.components.AssistantAvatar
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +58,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text as M3Text
 
@@ -92,14 +91,15 @@ internal fun AssistantPickerDialog(
         }
     }
 
-    // Material 3：官方 ModalBottomSheet（布局复刻 KernelSU MultiSelectDialog：
+    // Material 3：[EtaModalBottomSheet]（布局复刻 KernelSU MultiSelectDialog：
     // 标题行 + 关闭按钮、搜索框、可滚动分段列表；仅 Hidden↔Expanded 两态，不进半展开）。
     if (show) {
-        ModalBottomSheet(
+        EtaModalBottomSheet(
             onDismissRequest = {
                 if (deleteProfile == null) onDismiss()
             },
-            sheetState = rememberEtaSheetState(),
+            // 删除确认在本面板内完成：确认打开时返回键不关闭面板。
+            canDismissOnBack = { deleteProfile == null },
         ) {
             val deleteTarget = deleteProfile
             if (deleteTarget != null) {
