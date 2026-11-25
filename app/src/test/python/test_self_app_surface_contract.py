@@ -10,7 +10,8 @@ class SelfAppSurfaceContractTest(unittest.TestCase):
         s = (BASE / "agent/tool/AgentLocalTools.kt").read_text()
         execute = s.split("override fun execute(", 1)[1].split("private fun resolveAskedSurface", 1)[0]
         self.assertLess(execute.index("prepareLaunchApp(args)"), execute.index("resolveAskedSurface("))
-        self.assertIn('prepared?.intent?.component?.packageName == it', execute)
+        self.assertIn('prepared?.app?.packageName?.takeIf {', execute)
+        self.assertIn('prepared.intent?.component?.packageName == it', execute)
         self.assertIn('route == AgentSelfAppSurface.Route.BASE &&', execute)
         self.assertIn('toolCall.copy(argumentsJson', execute)
         self.assertIn('"task_surface_scope", "self_app"', execute)
