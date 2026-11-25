@@ -284,20 +284,9 @@ internal fun ToolRecipesScreen(
             )
         },
     ) {
-        item(key = "summary") {
-            // 标题行与页题、分段头重复，已删除；只保留说明文字，直接排在页面背景上。
-            M3Text(
-                text = stringResource(R.string.recipe_page_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(
-                    start = EtaGroupHorizontalPadding,
-                    end = EtaGroupHorizontalPadding,
-                    bottom = EtaSegmentedGroupSpacing,
-                ),
-            )
-        }
         if (recipes.isEmpty()) {
+            // 空态占满整页，说明留在空态上方，否则会被挤到滚动区之外。
+            item(key = "summary") { RecipeSummaryNote() }
             // 空态升格为整页状态页（与搜索页官方 Empty state 同观感）；计数行在零态
             // 失去意义不再出。导入入口交给右下角 FAB，避免重复按钮。
             item(key = "recipes-empty") {
@@ -322,7 +311,7 @@ internal fun ToolRecipesScreen(
                     },
                     style = MaterialTheme.typography.titleSmallEmphasized,
                     color = MaterialTheme.colorScheme.primary,
-                    // 与上方说明文字的既有 bottom 间距衔接，不再叠加 top，避免双倍。
+                    // 标题下方直接接列表行；说明文字已移到列表之后。
                     modifier = Modifier.padding(
                         start = EtaGroupHorizontalPadding,
                         end = EtaGroupHorizontalPadding,
@@ -396,6 +385,8 @@ internal fun ToolRecipesScreen(
                     }
                 }
             }
+            // 与「网页搜索与读取」页一致：说明跟在配方列表（分组）下方。
+            item(key = "summary") { RecipeSummaryNote() }
         }
         item(key = "bottom_spacer", contentType = "spacer") {
             // 多选操作栏悬浮在底部时预留高度，避免遮挡最后一个列表项。
@@ -721,6 +712,21 @@ private fun RecipeSwitch(
             TouchHaptics.click(view)
             onToggle(enabled)
         },
+    )
+}
+
+/** 页面说明：配方是什么、何时生效；按「网页搜索与读取」页的节奏排在分组内容之后。 */
+@Composable
+private fun RecipeSummaryNote() {
+    M3Text(
+        text = stringResource(R.string.recipe_page_summary),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            start = EtaGroupHorizontalPadding,
+            end = EtaGroupHorizontalPadding,
+            bottom = EtaSegmentedGroupSpacing,
+        ),
     )
 }
 

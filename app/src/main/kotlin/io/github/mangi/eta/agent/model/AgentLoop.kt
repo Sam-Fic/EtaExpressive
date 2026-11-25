@@ -1278,6 +1278,9 @@ internal class AgentLoop(
         onEvent(AgentEvent.ContextCompactionStarted(round, config.modelDisplayName.ifBlank { config.model }))
         var savedCheckpoint: String? = null
         var compactionStage = "archive"
+        // 标记不拼进 rewritten：dropLast 只应裁掉保留尾，标记必须单独插在尾部之前。
+        var compactionMarker: String? = null
+        var compactionDocsMarker: String? = null
         runCatching { io.github.mangi.eta.core.AndroidAgentLogger.info(
             "运行中压缩开始：round=$round，选中=$cut，保留=${history.size - cut}，" +
                 "保留估算=${AgentCompressionBoundary.retainedTokens(history, cut)}/${AgentCompressionBoundary.retainedTokens(history, 0)}，" +
@@ -1337,9 +1340,16 @@ internal class AgentLoop(
                 AgentToolGroups.toolNamesFromToolCallsJson(durablePrefix.map { it.toolCallsJson }),
                 dynamicToolGroupsProvider(),
             )
-            AgentToolGroups.openedGroupsMarker(markerGroups)
-                ?.let { content -> withPointers + AgentModelClient.ConversationMessage(role = "system", content = content) }
-                ?: withPointers
+            compactionMarker = AgentToolGroups.openedGroupsMarker(markerGroups)
+            // 缓存优先档下工具 schema 只存在于工具结果里；压缩会把它摘要掉，
+            // 因此把前缀里出现过的 tool_docs 保留成一条 system 标记（保留尾已有的不重复）。
+            compactionDocsMarker = AgentToolDocsMarker.marker(
+                durablePrefix,
+                AgentToolDocsMarker.documentedNames(
+                    tail.flatMap { listOf(it.content, it.contentJson) },
+                ),
+            )
+            withPointers
         } catch (failure: Exception) {
             savedCheckpoint?.let { runCatching { compactionArchive?.record(it, "failed") } }
             if (runController.isCancelled || Thread.currentThread().isInterrupted || failure is InterruptedException ||
@@ -1360,6 +1370,15 @@ internal class AgentLoop(
         prefixJson.forEach(messages::put)
         newPrefix.forEach { messages.put(AgentConversationCodec.toJsonObject(it)) }
         keptJson.forEach(messages::put)
+        // 标记追加在保留尾之后（与 AgentAppState 同序）；旧实现把它拼在 rewritten 末尾，
+        // 被 dropLast 一并裁掉。放在尾部也避免插进 tool_call / tool_result 之间。
+        listOfNotNull(compactionMarker, compactionDocsMarker).forEach { content ->
+            messages.put(
+                AgentConversationCodec.toJsonObject(
+                    AgentModelClient.ConversationMessage(role = "system", content = content),
+                ),
+            )
+        }
         lastUsage = null
         requestBudget.contextReplaced()
         hasDisplayCloudReceipt = false

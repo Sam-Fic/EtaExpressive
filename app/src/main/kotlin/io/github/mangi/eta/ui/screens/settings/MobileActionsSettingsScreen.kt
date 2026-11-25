@@ -27,7 +27,6 @@ import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedDropdownRow
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
-import io.github.mangi.eta.ui.adaptive.EtaSegmentedTitleSpacing
 import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextField
 import io.github.mangi.eta.ui.navigation.AppRoute
@@ -69,18 +68,6 @@ internal fun MobileActionsSettingsScreen(
     )
 
     EtaScaffoldPage(title = stringResource(R.string.mobile_actions_settings_title), onBack = onBack) {
-        item(key = "mobile-actions-intro") {
-            EtaText(
-                text = stringResource(R.string.mobile_actions_intro),
-                secondary = true,
-                modifier = Modifier.padding(
-                    start = EtaGroupHorizontalPadding,
-                    end = EtaGroupHorizontalPadding,
-                    bottom = EtaSegmentedTitleSpacing,
-                ),
-            )
-        }
-
         item(key = "mobile-actions-model-group") {
             EtaSegmentedColumn(
                 title = stringResource(R.string.mobile_actions_group_model),

@@ -22,6 +22,8 @@ internal data class McpServerEntity(
     @ColumnInfo(name = "authorization_type") val authorizationType: String,
     @ColumnInfo(name = "tools_json") val toolsJson: String,
     @ColumnInfo(name = "enabled_tool_names_json") val enabledToolNamesJson: String,
+    /** 服务器级常驻加载；旧库由迁移补列并按 0 处理。 */
+    @ColumnInfo(name = "always_load") val alwaysLoad: Boolean = false,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "last_refreshed_at") val lastRefreshedAt: Long?,
@@ -43,6 +45,7 @@ internal fun McpServerSetting.toEntity(): McpServerEntity = McpServerEntity(
     authorizationType = authorizationType,
     toolsJson = mcpJson.encodeToString(ListSerializer(McpToolDefinition.serializer()), tools),
     enabledToolNamesJson = mcpJson.encodeToString(SetSerializer(String.serializer()), enabledToolNames),
+    alwaysLoad = alwaysLoad,
     createdAt = createdAt,
     sortOrder = sortOrder,
     lastRefreshedAt = lastRefreshedAt,
@@ -63,6 +66,7 @@ internal fun McpServerEntity.toDomain(): McpServerSetting = McpServerSetting(
     enabledToolNames = runCatching {
         mcpJson.decodeFromString(SetSerializer(String.serializer()), enabledToolNamesJson)
     }.getOrDefault(emptySet()),
+    alwaysLoad = alwaysLoad,
     createdAt = createdAt,
     sortOrder = sortOrder,
     lastRefreshedAt = lastRefreshedAt,

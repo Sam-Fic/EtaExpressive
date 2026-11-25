@@ -3,12 +3,14 @@ package io.github.mangi.eta.agent.mcp
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.github.mangi.eta.agent.model.AgentModelClient
+import io.github.mangi.eta.agent.model.AgentToolGroups
 import io.github.mangi.eta.data.model.McpProtocolMode
 import io.github.mangi.eta.data.model.McpServerSetting
 import io.github.mangi.eta.data.model.McpToolDefinition
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -112,6 +114,88 @@ class McpRunContextTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun serverAlwaysLoadSkipsDeferredGroupAndRendersTools() {
+        val tool = McpToolDefinition(
+            name = "create_task",
+            inputSchemaJson = """{"type":"object"}""",
+            alwaysLoad = true,
+        )
+        val server = McpServerSetting(
+            id = "server",
+            name = "Server",
+            url = "https://example.com/mcp",
+            alwaysLoad = true,
+            tools = listOf(tool),
+            enabledToolNames = setOf(tool.name),
+        )
+        val snapshot = McpRunSnapshot(
+            listOf(McpRunTool("mcp_server_create_task_ab12", server, tool, null)),
+        )
+
+        assertTrue("服务器级常驻不再折叠成延迟组", snapshot.deferredGroups().isEmpty())
+        val always = JSONArray().also(snapshot::appendAlwaysTools)
+        assertEquals(
+            "mcp_server_create_task_ab12",
+            always.getJSONObject(0).getJSONObject("function").getString("name"),
+        )
+    }
+
+    @Test
+    fun toolAlwaysLoadKeepsGroupAndExposesHintAndAliases() {
+        val resident = McpToolDefinition(
+            name = "create_task",
+            inputSchemaJson = """{"type":"object"}""",
+            alwaysLoad = true,
+            searchHint = "quick add task",
+        )
+        val other = McpToolDefinition(name = "list_tasks", inputSchemaJson = """{"type":"object"}""")
+        val server = McpServerSetting(
+            id = "server",
+            name = "Tasks",
+            url = "https://example.com/mcp",
+            tools = listOf(resident, other),
+            enabledToolNames = setOf(resident.name, other.name),
+        )
+        val snapshot = McpRunSnapshot(
+            listOf(
+                McpRunTool("mcp_server_create_task_ab12", server, resident, null),
+                McpRunTool("mcp_server_list_tasks_cd34", server, other, null),
+            ),
+        )
+
+        assertEquals(1, snapshot.deferredGroups().size)
+        assertEquals(
+            "常驻工具不属于延迟组，避免历史直接调用把组误标为已打开",
+            setOf("mcp_server_list_tasks_cd34"),
+            snapshot.deferredGroups().single().toolNames,
+        )
+        assertEquals(listOf("mcp_server_create_task_ab12"), snapshot.alwaysLoadTools.map { it.modelName })
+        assertEquals("quick add task", snapshot.toolSearchHints()["mcp_server_create_task_ab12"])
+        assertTrue(
+            "select: 必须支持服务端原始工具名",
+            snapshot.toolAliases()["mcp_server_list_tasks_cd34"]?.contains("list_tasks") == true,
+        )
+        assertTrue(snapshot.toolAliases()["mcp_server_list_tasks_cd34"]?.contains("Tasks/list_tasks") == true)
+        // 直接调用常驻工具不等于打开了组，否则组内其余工具会从搜索/枚举里消失。
+        assertTrue(
+            snapshot.openedGroupIdsFrom(listOf("mcp_server_create_task_ab12")).isEmpty(),
+        )
+        assertEquals(
+            setOf(AgentToolGroups.mcpGroupId("server")),
+            snapshot.openedGroupIdsFrom(listOf("mcp_server_list_tasks_cd34")),
+        )
+    }
+
+    @Test
+    fun unavailableServersExposeReasons() {
+        val snapshot = McpRunSnapshot(
+            emptyList(),
+            mapOf("server" to McpUnavailableServer("Demo", "needs_auth")),
+        )
+        assertEquals("needs_auth", snapshot.unavailableServers()["Demo"])
     }
 
     private fun localServer(handler: (HttpExchange) -> Unit): HttpServer =

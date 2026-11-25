@@ -130,10 +130,7 @@ internal object AgentQuestionCodec {
         val question = requireBoundedText(parsed, ARG_QUESTION, MAX_QUESTION_CHARS)
         val options = parseOptions(parsed.opt(ARG_OPTIONS))
         val ids = options.mapTo(linkedSetOf()) { it.id }
-        val recommended = optionalString(parsed, ARG_RECOMMENDED)
-        if (recommended != null && recommended !in ids) {
-            throw IllegalArgumentException("recommended_option_id 不存在: $recommended")
-        }
+        val recommended = resolveRecommended(optionalString(parsed, ARG_RECOMMENDED), ids)
 
         return AgentQuestionRequest(
             questionId = questionId,
@@ -364,6 +361,21 @@ internal object AgentQuestionCodec {
         if (value !is String) throw IllegalArgumentException("$key 必须是字符串")
         if (value.length > max) throw IllegalArgumentException("$key 超过 $max 字符")
         return value
+    }
+
+    /**
+     * recommended_option_id 在 schema 里只是提示（optional hint），不是必填语义。
+     * 模型偶尔会写成 ` "give_street"` 这种带前导空白与包裹引号的形态：先归一化，
+     * 仍匹配不到任何选项就丢弃提示继续提问——不能让可有可无的提示判死整次 ask_user。
+     * 字段类型错误（数字、对象）仍由 [optionalString] 严格拒绝。
+     */
+    private fun resolveRecommended(raw: String?, ids: Set<String>): String? {
+        if (raw == null) return null
+        var candidate = raw.trim()
+        if (candidate.length >= 2 && candidate.first() == '"' && candidate.last() == '"') {
+            candidate = candidate.substring(1, candidate.length - 1).trim()
+        }
+        return candidate.takeIf { it in ids }
     }
 
     private fun lenientString(json: JSONObject, key: String): String {

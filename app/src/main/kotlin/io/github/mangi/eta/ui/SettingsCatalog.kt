@@ -1,53 +1,5 @@
 package io.github.mangi.eta.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Accessibility
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Handyman
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Policy
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RemoveRedEye
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,7 +8,6 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.repository.AppUpdateRepository
-import io.github.mangi.eta.ui.icons.SubAgents
 import io.github.mangi.eta.ui.navigation.AppRoute
 
 /**
@@ -155,7 +106,11 @@ internal sealed interface SettingsDestination {
 }
 
 /**
- * 设置项条目：主页与搜索页共用的唯一数据源。
+ * 设置项条目：设置搜索索引里的一行。
+ *
+ * 与主页**共享的只有两样**：[SettingsKeys] 常量（定位回主页哪一行）与 [SettingsIcons]
+ * 图标映射（保证两边图标一致）。`summary` / `group` / `destination` 只有索引侧需要，
+ * 主页的行内容由自己的控件决定。
  *
  * [keywords] 是同义词 / 别名 / 拼音表，只参与匹配、不显示——让「TTS」能搜到「语音」、
  * 「震动」能搜到「触感」。中英混排一份即可：两边用户各取所需，不必走 string resource
@@ -174,10 +129,17 @@ internal data class SettingsEntry(
 )
 
 /**
- * 设置项总表：顺序与主页分组逐行一致。
+ * 设置项总表：给设置搜索用的纯数据索引，顺序与主页分组逐行一致。
  *
- * 主页按组渲染这些行，搜索页直接过滤同一份列表——新增设置项只要在这里加一条并在主页
- * 挂上同一个 [SettingsKeys] 常量，两处同时生效，不会再出现「主页有、搜索搜不到」。
+ * 主页**不**消费本表：主页每行是带状态的控件树（开关读 prefs、下拉持有菜单状态、还有
+ * `ToolReviewModeRow` 这类定制 wrapper），没法从数据列表直接还原，所以两边仍是各写一行、
+ * 靠 [SettingsKeys] 常量对齐。**行首图标是唯一被收编的部分**——统一走
+ * [SettingsIcons.of]，主页与索引都只引用映射表，不会再出现「主页换了、搜索页没换」的漂移
+ * （历史上漂移过 5 次，由 `DesignSystemRulesTest` 的 R8 兜底）。
+ *
+ * 新增设置项：先在 [SettingsKeys] 登记常量 → 在 [SettingsIcons] 登记图标 → 本表加一条
+ * → 主页对应分组加一行。`title` 两处都取同一个 `R.string`，语义天然一致；`group` 与显隐
+ * 门控仍两处各写，改门控时记得两边同步（搜索命中一个渲染不出来的行会跳空）。
  */
 @Composable
 internal fun settingsCatalog(): List<SettingsEntry> {
@@ -199,7 +161,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_model_provider_e8c7f5),
                 summary = null,
                 keywords = "provider model api key 供应商 大模型 接口 密钥 选模型 提供商 openai anthropic",
-                icon = Icons.Rounded.Memory,
+                icon = SettingsIcons.of(SettingsKeys.MODEL_PROVIDER),
                 group = groupLlmProviders,
                 destination = SettingsDestination.Route(AppRoute.ModelProviders),
             ),
@@ -210,7 +172,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.mobile_actions_settings_title),
                 summary = null,
                 keywords = "mobile actions 端侧 动作 模型 设备操作 手机操作 ui 自动化 点击 滑动 gui agent",
-                icon = Icons.Rounded.TouchApp,
+                icon = SettingsIcons.of(SettingsKeys.MOBILE_ACTIONS),
                 group = groupLlmProviders,
                 destination = SettingsDestination.Route(AppRoute.MobileActionsSettings),
             ),
@@ -223,7 +185,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.route_context_compression),
                 summary = null,
                 keywords = "context compression 上下文 压缩 总结 token 长对话 裁剪",
-                icon = Icons.Rounded.Compress,
+                icon = SettingsIcons.of(SettingsKeys.CONTEXT_COMPRESSION),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.ContextCompression),
             ),
@@ -234,7 +196,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.route_decision_model),
                 summary = null,
                 keywords = "decision model routing 判断模型 工具组 路由 systemone 影子模式",
-                icon = Icons.Rounded.Psychology,
+                icon = SettingsIcons.of(SettingsKeys.DECISION_MODEL),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.DecisionModel),
             ),
@@ -245,7 +207,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.auxiliary_vision_title),
                 summary = null,
                 keywords = "vision 视觉 看图 识图 图片理解 多模态 vlm 截图识别",
-                icon = Icons.Rounded.RemoveRedEye,
+                icon = SettingsIcons.of(SettingsKeys.AUXILIARY_VISION),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.AuxiliaryVision),
             ),
@@ -256,7 +218,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.title_model_title),
                 summary = null,
                 keywords = "title 标题 命名 会话名 自动起名 摘要模型",
-                icon = Icons.Rounded.AutoAwesome,
+                icon = SettingsIcons.of(SettingsKeys.TITLE_MODEL),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.TitleModel),
             ),
@@ -267,7 +229,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.error_reconnect_title),
                 summary = null,
                 keywords = "error retry reconnect 报错 失败 重试 重连 超时 断线",
-                icon = Icons.Rounded.Refresh,
+                icon = SettingsIcons.of(SettingsKeys.ERROR_RECONNECT),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.ErrorReconnectSettings),
             ),
@@ -278,7 +240,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.web_tools_settings_title),
                 summary = stringResource(R.string.tool_web_search_description),
                 keywords = "web search browse 联网 搜索 网页 抓取 读取 浏览器 搜索引擎",
-                icon = Icons.Rounded.TravelExplore,
+                icon = SettingsIcons.of(SettingsKeys.WEB_TOOLS_SETTINGS),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.WebToolsSettings),
             ),
@@ -290,7 +252,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 summary = null,
                 keywords = "thinking reasoning 深度思考 推理 思维链 慢思考 允许 总开关",
                 // 与设置主页同一行保持一致：灯泡表示「默认思考」，Psychology 归决策模型。
-                icon = Icons.Rounded.Lightbulb,
+                icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Inline,
             ),
@@ -303,7 +265,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_assistants),
                 summary = null,
                 keywords = "assistant 助手 人设 角色 提示词 prompt 人格 分身",
-                icon = Icons.Rounded.SmartToy,
+                icon = SettingsIcons.of(SettingsKeys.ASSISTANTS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.Assistants()),
             ),
@@ -315,7 +277,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 summary = null,
                 keywords = "memory 记忆 MEMORY.md 长期记忆 记住 遗忘",
                 // 与设置主页同一行保持一致：记忆库是笔记（Notes）语义。
-                icon = Icons.AutoMirrored.Rounded.Notes,
+                icon = SettingsIcons.of(SettingsKeys.MEMORY),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.Memory),
             ),
@@ -326,7 +288,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.route_skills),
                 summary = null,
                 keywords = "skill skills 技能 插件 能力包 工作流",
-                icon = Icons.Rounded.Extension,
+                icon = SettingsIcons.of(SettingsKeys.SKILLS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.Skills),
             ),
@@ -337,7 +299,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.route_mcp_servers),
                 summary = null,
                 keywords = "mcp server 服务器 工具协议 外部工具 model context protocol",
-                icon = Icons.Rounded.AccountTree,
+                icon = SettingsIcons.of(SettingsKeys.MCP_SERVERS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.McpServers),
             ),
@@ -348,7 +310,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_tool_recipes),
                 summary = null,
                 keywords = "recipe recipes 配方 自建工具 自定义工具 模型写工具 审计",
-                icon = Icons.Rounded.Handyman,
+                icon = SettingsIcons.of(SettingsKeys.TOOL_RECIPES),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.ToolRecipes),
             ),
@@ -359,7 +321,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.mijia_title),
                 summary = stringResource(R.string.mijia_entry_summary),
                 keywords = "mijia mi home 米家 小米 智能家居 设备 灯 空调 开关 控制小米",
-                icon = Icons.Rounded.Hub,
+                icon = SettingsIcons.of(SettingsKeys.MIJIA_SETTINGS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.MijiaSettings),
             ),
@@ -370,7 +332,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_subagent_title),
                 summary = null,
                 keywords = "subagent sub agent 子代理 子助手 分身 并行 委派",
-                icon = SubAgents,
+                icon = SettingsIcons.of(SettingsKeys.SUB_AGENTS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.SubAgents),
             ),
@@ -381,7 +343,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.route_remote_agents),
                 summary = null,
                 keywords = "remote agent 远程 远端 智能体 智慧体 局域网 lan pi opencode 电脑 同步 远程对话 远程控制 webui",
-                icon = Icons.Rounded.Lan,
+                icon = SettingsIcons.of(SettingsKeys.REMOTE_AGENTS),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.RemoteAgents),
             ),
@@ -392,7 +354,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_pickup_codes_title),
                 summary = null,
                 keywords = "pickup code 取码 取餐码 取件码 取货码 提货码 快递 外卖 拾取 提醒",
-                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                icon = SettingsIcons.of(SettingsKeys.PICKUP_CODES),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.PickupCodes),
             ),
@@ -405,7 +367,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.voice_title),
                 summary = null,
                 keywords = "voice tts asr 语音 朗读 播报 音色 唤醒 识别 豆包 doubao mimo 语音对话 语速 离线包",
-                icon = Icons.Rounded.RecordVoiceOver,
+                icon = SettingsIcons.of(SettingsKeys.VOICE),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.VoiceSettings),
             ),
@@ -416,7 +378,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.appearance_title),
                 summary = null,
                 keywords = "appearance theme 外观 主题 深色 暗色 夜间 浅色 配色 动态取色 壁纸",
-                icon = Icons.Rounded.Palette,
+                icon = SettingsIcons.of(SettingsKeys.APPEARANCE),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.AppearanceSettings),
             ),
@@ -427,7 +389,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_language),
                 summary = null,
                 keywords = "language locale 语言 中文 英文 繁体 多语言 国际化 i18n",
-                icon = Icons.Rounded.Language,
+                icon = SettingsIcons.of(SettingsKeys.LANGUAGE),
                 group = groupGeneral,
                 destination = SettingsDestination.Inline,
             ),
@@ -438,7 +400,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.stats_page_title),
                 summary = null,
                 keywords = "usage stats 用量 统计 消耗 token 花费 计费 额度",
-                icon = Icons.Rounded.BarChart,
+                icon = SettingsIcons.of(SettingsKeys.USAGE_STATS),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.UsageStats),
             ),
@@ -449,7 +411,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.data_backup_title),
                 summary = null,
                 keywords = "backup restore 备份 恢复 导出 导入 迁移 数据",
-                icon = Icons.Rounded.Backup,
+                icon = SettingsIcons.of(SettingsKeys.DATA_BACKUP),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.DataBackup),
             ),
@@ -460,7 +422,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_trash_retention_title),
                 summary = null,
                 keywords = "trash retention 回收站 保留 留存 天数 自动清理 软删除",
-                icon = Icons.Rounded.DeleteSweep,
+                icon = SettingsIcons.of(SettingsKeys.TRASH_RETENTION),
                 group = groupGeneral,
                 destination = SettingsDestination.Inline,
             ),
@@ -471,7 +433,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.haptics_list),
                 summary = null,
                 keywords = "haptics vibration 震动 触感 反馈 马达 振动",
-                icon = Icons.Rounded.Vibration,
+                icon = SettingsIcons.of(SettingsKeys.HAPTICS),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.Haptics),
             ),
@@ -488,7 +450,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 keywords = "tools 工具 清单 列表 开关 能力 权限 启用 停用 " +
                     "基础交互 屏幕 网页 浏览器 终端 命令执行 shell 设备控制 个人数据 " +
                     "扩展 日历 日程 通讯录 媒体搜索",
-                icon = Icons.Rounded.Dashboard,
+                icon = SettingsIcons.of(SettingsKeys.TOOLS),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Route(AppRoute.Tools),
             ),
@@ -497,10 +459,10 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.TOOL_CONFIRM_DANGEROUS,
                 title = stringResource(R.string.settings_tool_review_mode),
-                summary = stringResource(R.string.settings_tool_review_mode_summary),
+                summary = null,
                 keywords = "dangerous confirm 危险 高危 确认 审查 只读 标准 智能审查 完全放行 不审查 安全 拦截 review permission unrestricted",
                 // 与设置主页 ToolReviewModeRow 同一个图标（Security），搜索命中后不会出现两套符号。
-                icon = Icons.Rounded.Security,
+                icon = SettingsIcons.of(SettingsKeys.TOOL_CONFIRM_DANGEROUS),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -514,7 +476,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                     summary = stringResource(R.string.settings_tool_review_engine_summary),
                     keywords = "smart review 智能审查 LLM 决策模型 decision 引擎 engine 模型审查 逐次判定",
                     // 与主页 ToolReviewEngineRow 一致（Policy）；Psychology 归「决策模型」入口。
-                    icon = Icons.Rounded.Policy,
+                    icon = SettingsIcons.of(SettingsKeys.TOOL_REVIEW_ENGINE),
                     group = groupToolCapabilities,
                     destination = SettingsDestination.Inline,
                 ),
@@ -525,7 +487,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                     title = stringResource(R.string.settings_tool_review_timeout_title),
                     summary = stringResource(R.string.settings_tool_review_engine_summary),
                     keywords = "review timeout 审查 超时 超时时间 模型调用 秒",
-                    icon = Icons.Rounded.Timer,
+                    icon = SettingsIcons.of(SettingsKeys.TOOL_REVIEW_TIMEOUT),
                     group = groupToolCapabilities,
                     destination = SettingsDestination.Inline,
                 ),
@@ -537,7 +499,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.tools_loading_mode_title),
                 summary = stringResource(R.string.tools_loading_mode_summary),
                 keywords = "progressive 渐进 工具加载 tools_search tools_use_group 按工具 按组 关闭 延迟 搜索 转发 缓存",
-                icon = Icons.Rounded.Layers,
+                icon = SettingsIcons.of(SettingsKeys.TOOL_LOADING_MODE),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -546,9 +508,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.MCP_TOOL_EXPOSURE,
                 title = stringResource(R.string.tools_mcp_deferred_title),
-                summary = stringResource(R.string.tools_mcp_deferred_summary),
+                summary = null,
                 keywords = "mcp 按需 延迟 deferred 常驻 全量 schema 服务器 server",
-                icon = Icons.Rounded.Dns,
+                icon = SettingsIcons.of(SettingsKeys.MCP_TOOL_EXPOSURE),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -557,9 +519,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.TOOL_SHELL,
                 title = stringResource(R.string.settings_shell_tools),
-                summary = stringResource(R.string.settings_shell_tools_summary),
+                summary = null,
                 keywords = "shell command 命令 执行 终端 run_command terminal 安全",
-                icon = Icons.Rounded.Code,
+                icon = SettingsIcons.of(SettingsKeys.TOOL_SHELL),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -568,9 +530,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.TOOL_SUBAGENT,
                 title = stringResource(R.string.settings_subagent_tools),
-                summary = stringResource(R.string.settings_subagent_tools_summary),
+                summary = null,
                 keywords = "subagent 子代理工具 委派 并行 分身工具",
-                icon = Icons.Rounded.Groups,
+                icon = SettingsIcons.of(SettingsKeys.TOOL_SUBAGENT),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
             ),
@@ -579,10 +541,10 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.MEDIA_INDEX,
                 title = stringResource(R.string.media_settings_entry_title),
-                summary = stringResource(R.string.media_settings_entry_summary),
+                summary = null,
                 keywords = "media index 媒体 索引 语义 嵌入 embedding 相册 扫描 本地检索 向量",
                 // 与设置主页的入口行保持一致：媒体索引取 ImageSearch，TravelExplore 归网页工具。
-                icon = Icons.Rounded.ImageSearch,
+                icon = SettingsIcons.of(SettingsKeys.MEDIA_INDEX),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Route(AppRoute.MediaIndexSettings),
             ),
@@ -595,7 +557,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.agent_task_surface_title),
                 summary = null,
                 keywords = "task execution surface 执行位置 前台 后台 虚拟屏 副屏 实时画面 任务",
-                icon = Icons.Rounded.DesktopWindows,
+                icon = SettingsIcons.of(SettingsKeys.AGENT_TASK_PREFERENCE),
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.AgentTaskPreference),
             ),
@@ -606,7 +568,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_linux_tool_environment_314d22),
                 summary = null,
                 keywords = "linux 环境 容器 proot 发行版 debian ubuntu 安装 卸载",
-                icon = Icons.Rounded.Terminal,
+                icon = SettingsIcons.of(SettingsKeys.LINUX_ENVIRONMENT),
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.LinuxEnvironment),
             ),
@@ -615,9 +577,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.WORKSPACE,
                 title = stringResource(R.string.capability_workspace),
-                summary = stringResource(R.string.capability_workspace_summary),
+                summary = null,
                 keywords = "workspace 工作区 目录 文件夹 文件 沙箱 路径",
-                icon = Icons.Rounded.Folder,
+                icon = SettingsIcons.of(SettingsKeys.WORKSPACE),
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.Workspace),
             ),
@@ -626,9 +588,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.LIVE_ACTIVITY,
                 title = stringResource(R.string.live_activity_settings_title),
-                summary = stringResource(R.string.live_activity_settings_summary),
+                summary = null,
                 keywords = "live activity island 灵动岛 流体云 超级岛 实时活动 状态栏 通知 完成横幅",
-                icon = Icons.Rounded.NotificationsActive,
+                icon = SettingsIcons.of(SettingsKeys.LIVE_ACTIVITY),
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.LiveActivitySettings),
             ),
@@ -639,9 +601,9 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.SYSTEM_TAKEOVER,
                 title = stringResource(R.string.ui_system_assistant_takes_over_f46043),
-                summary = stringResource(R.string.settings_system_takeover_summary),
+                summary = null,
                 keywords = "assistant takeover 接管 系统助手 默认助手 gemini 厂商兼容 电源键 长按 一圈即搜 侧键",
-                icon = Icons.Rounded.PowerSettingsNew,
+                icon = SettingsIcons.of(SettingsKeys.SYSTEM_TAKEOVER),
                 group = groupSystemTakeover,
                 destination = SettingsDestination.Route(AppRoute.SystemTakeover),
             ),
@@ -654,7 +616,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_file_logging),
                 summary = stringResource(R.string.settings_file_logging_summary),
                 keywords = "log logging 日志 诊断 记录 调试 debug 排查",
-                icon = Icons.Rounded.BugReport,
+                icon = SettingsIcons.of(SettingsKeys.FILE_LOGGING),
                 group = groupDiagnostics,
                 destination = SettingsDestination.Inline,
             ),
@@ -665,7 +627,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.settings_export_logs),
                 summary = null,
                 keywords = "export 导出 日志 zip 分享 保存 反馈",
-                icon = Icons.Rounded.Share,
+                icon = SettingsIcons.of(SettingsKeys.EXPORT_LOGS),
                 group = groupDiagnostics,
                 destination = SettingsDestination.Inline,
             ),
@@ -677,7 +639,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 summary = null,
                 keywords = "clear 清除 清空 删除 日志",
                 // 「一次性清空」用 DeleteForever；DeleteSweep 归「回收站留存」的定期清扫。
-                icon = Icons.Rounded.DeleteForever,
+                icon = SettingsIcons.of(SettingsKeys.CLEAR_LOGS),
                 group = groupDiagnostics,
                 destination = SettingsDestination.Inline,
                 destructive = true,
@@ -691,7 +653,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_permission_health_3048bb),
                 summary = null,
                 keywords = "permission 权限 检查 健康 授权 缺失",
-                icon = Icons.Rounded.HealthAndSafety,
+                icon = SettingsIcons.of(SettingsKeys.PERMISSION_HEALTH),
                 group = groupPermissions,
                 destination = SettingsDestination.Route(AppRoute.Permissions),
             ),
@@ -702,7 +664,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.capability_enhancements),
                 summary = null,
                 keywords = "root enhance 增强 系统增强 lsposed 框架 hook 隐藏 指纹",
-                icon = Icons.Rounded.Bolt,
+                icon = SettingsIcons.of(SettingsKeys.SYSTEM_ENHANCE),
                 group = groupPermissions,
                 destination = SettingsDestination.Route(AppRoute.SystemEnhance),
             ),
@@ -713,7 +675,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_enforce_accessibility_55e838),
                 summary = null,
                 keywords = "accessibility 无障碍 保活 强制 常驻 服务 被杀 自启",
-                icon = Icons.Rounded.Accessibility,
+                icon = SettingsIcons.of(SettingsKeys.ENFORCE_ACCESSIBILITY),
                 group = groupPermissions,
                 destination = SettingsDestination.Inline,
             ),
@@ -725,7 +687,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 summary = null,
                 keywords = "overlay 悬浮窗 权限 弹窗 上层显示 系统弹窗",
                 // 悬浮窗是「窗口」语义；Layers 归渐进加载。
-                icon = Icons.Rounded.Window,
+                icon = SettingsIcons.of(SettingsKeys.OVERLAY_PERMISSION),
                 group = groupPermissions,
                 destination = SettingsDestination.OverlayPermission,
             ),
@@ -736,7 +698,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.ui_accessibility_enhancement_tools_8fd257),
                 summary = null,
                 keywords = "accessibility 无障碍 增强工具 系统设置 服务 开关",
-                icon = Icons.Rounded.AccessibilityNew,
+                icon = SettingsIcons.of(SettingsKeys.ACCESSIBILITY_TOOLS),
                 group = groupPermissions,
                 destination = SettingsDestination.AccessibilitySettings,
             ),
@@ -756,7 +718,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                     versionName.ifBlank { stringResource(R.string.update_unknown_version) },
                 ),
                 keywords = "about 关于 版本 更新 开源 许可 license 作者 github 检查更新",
-                icon = Icons.Rounded.Info,
+                icon = SettingsIcons.of(SettingsKeys.ABOUT),
                 group = groupAbout,
                 destination = SettingsDestination.Route(AppRoute.About),
             ),

@@ -12,57 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.RemoveRedEye
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Handyman
-import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.ImageSearch
-import androidx.compose.material.icons.rounded.Policy
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Psychology
-import io.github.mangi.eta.ui.icons.SubAgents
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.Accessibility
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -346,7 +296,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.mobile_actions_settings_title),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.TouchApp,
+                                icon = SettingsIcons.of(SettingsKeys.MOBILE_ACTIONS),
                             )
                         },
                         onClick = { onNavigate(AppRoute.MobileActionsSettings) },
@@ -366,7 +316,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.route_context_compression),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Compress,
+                                icon = SettingsIcons.of(SettingsKeys.CONTEXT_COMPRESSION),
                             )
                         },
                         onClick = { onNavigate(AppRoute.ContextCompression) },
@@ -376,7 +326,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.DECISION_MODEL) {
                     EtaClickableRow(
                         title = stringResource(R.string.route_decision_model),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Psychology) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.DECISION_MODEL)) },
                         onClick = { onNavigate(AppRoute.DecisionModel) },
                     )
                 }
@@ -384,7 +334,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.AUXILIARY_VISION) {
                     EtaClickableRow(
                         title = stringResource(R.string.auxiliary_vision_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.RemoveRedEye) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.AUXILIARY_VISION)) },
                         onClick = { onNavigate(AppRoute.AuxiliaryVision) },
                     )
                 }
@@ -392,7 +342,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.TITLE_MODEL) {
                     EtaClickableRow(
                         title = stringResource(R.string.title_model_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.AutoAwesome) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.TITLE_MODEL)) },
                         onClick = { onNavigate(AppRoute.TitleModel) },
                     )
                 }
@@ -400,7 +350,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.ERROR_RECONNECT) {
                     EtaClickableRow(
                         title = stringResource(R.string.error_reconnect_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Refresh) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.ERROR_RECONNECT)) },
                         onClick = { onNavigate(AppRoute.ErrorReconnectSettings) },
                     )
                 }
@@ -408,7 +358,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.WEB_TOOLS_SETTINGS) {
                     EtaClickableRow(
                         title = stringResource(R.string.web_tools_settings_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.TravelExplore) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.WEB_TOOLS_SETTINGS)) },
                         onClick = { onNavigate(AppRoute.WebToolsSettings) },
                     )
                 }
@@ -421,7 +371,7 @@ internal fun SettingsScreen(
                         key = Prefs.Keys.AGENT_THINKING_ENABLED,
                         // 同组「决策模型」入口已占用 Psychology，这里用灯泡表达「默认思考」，
                         // 避免同组两行同一图标（RULES §2.15 第 6 条）。
-                        icon = Icons.Rounded.Lightbulb,
+                        icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
                     )
                 }
             }
@@ -439,7 +389,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.settings_assistants),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.SmartToy,
+                                icon = SettingsIcons.of(SettingsKeys.ASSISTANTS),
                             )
                         },
                         onClick = { onNavigate(AppRoute.Assistants()) },
@@ -450,7 +400,7 @@ internal fun SettingsScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.ui_memory_b55ff5),
                         // 记忆库是「笔记」语义；Psychology 只留给同页「决策模型」，避免两处大脑。
-                        leading = { PreferenceIcon(icon = Icons.AutoMirrored.Rounded.Notes) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.MEMORY)) },
                         onClick = { onNavigate(AppRoute.Memory) },
                     )
                 }
@@ -460,7 +410,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.route_skills),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Extension,
+                                icon = SettingsIcons.of(SettingsKeys.SKILLS),
                             )
                         },
                         onClick = { onNavigate(AppRoute.Skills) },
@@ -472,7 +422,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.route_mcp_servers),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.AccountTree,
+                                icon = SettingsIcons.of(SettingsKeys.MCP_SERVERS),
                             )
                         },
                         onClick = { onNavigate(AppRoute.McpServers) },
@@ -484,7 +434,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.settings_tool_recipes),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Handyman,
+                                icon = SettingsIcons.of(SettingsKeys.TOOL_RECIPES),
                             )
                         },
                         onClick = { onNavigate(AppRoute.ToolRecipes) },
@@ -494,26 +444,26 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.MIJIA_SETTINGS) {
                     EtaClickableRow(
                         title = stringResource(R.string.mijia_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Hub) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.MIJIA_SETTINGS)) },
                         onClick = { onNavigate(AppRoute.MijiaSettings) },
                     )
                 }
 
                 row(key = SettingsKeys.SUB_AGENTS) {
                     EtaClickableRow(title = stringResource(R.string.settings_subagent_title),
-                        leading = { PreferenceIcon(icon = SubAgents) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.SUB_AGENTS)) },
                         onClick = { onNavigate(AppRoute.SubAgents) })
                 }
 
                 row(key = SettingsKeys.REMOTE_AGENTS) {
                     EtaClickableRow(title = stringResource(R.string.route_remote_agents),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.Lan) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.REMOTE_AGENTS)) },
                         onClick = { onNavigate(AppRoute.RemoteAgents) })
                 }
 
                 row(key = SettingsKeys.PICKUP_CODES) {
                     EtaClickableRow(title = stringResource(R.string.settings_pickup_codes_title),
-                        leading = { PreferenceIcon(icon = Icons.AutoMirrored.Rounded.ReceiptLong) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.PICKUP_CODES)) },
                         onClick = { onNavigate(AppRoute.PickupCodes) })
                 }
             }
@@ -529,7 +479,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.VOICE) {
                     EtaClickableRow(
                         title = stringResource(R.string.voice_title),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.RecordVoiceOver) },
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.VOICE)) },
                         onClick = { onNavigate(AppRoute.VoiceSettings) },
                     )
                 }
@@ -539,7 +489,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.appearance_title),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Palette,
+                                icon = SettingsIcons.of(SettingsKeys.APPEARANCE),
                             )
                         },
                         onClick = { onNavigate(AppRoute.AppearanceSettings) },
@@ -555,7 +505,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.stats_page_title),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.BarChart,
+                                icon = SettingsIcons.of(SettingsKeys.USAGE_STATS),
                             )
                         },
                         onClick = { onNavigate(AppRoute.UsageStats) },
@@ -568,7 +518,7 @@ internal fun SettingsScreen(
                         leading = {
                             PreferenceIcon(
                                 // 备份语义用 Backup；Description（文档）留给文字类条目。
-                                icon = Icons.Rounded.Backup,
+                                icon = SettingsIcons.of(SettingsKeys.DATA_BACKUP),
                             )
                         },
                         onClick = { onNavigate(AppRoute.DataBackup) },
@@ -582,7 +532,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.HAPTICS) {
                     EtaClickableRow(
                         title = stringResource(R.string.haptics_list),
-                        leading = { PreferenceIcon(Icons.Rounded.Vibration) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.HAPTICS)) },
                         onClick = { onNavigate(AppRoute.Haptics) },
                     )
                 }
@@ -604,7 +554,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.settings_tools_list),
                         // 组开关撤走后，不进页就不知道关了什么，这里给一行实时摘要。
                         summary = toolsCapabilitySummary(context, agentPrefs),
-                        leading = { PreferenceIcon(Icons.Rounded.Dashboard) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.TOOLS)) },
                         onClick = { onNavigate(AppRoute.Tools) },
                     )
                 }
@@ -655,10 +605,8 @@ internal fun SettingsScreen(
                         context = context,
                         prefs = agentPrefs,
                         title = stringResource(R.string.tools_mcp_deferred_title),
-                        summary = stringResource(R.string.tools_mcp_deferred_summary),
-                        summaryOff = stringResource(R.string.tools_mcp_deferred_summary_off),
                         key = Prefs.Keys.AGENT_MCP_EXPOSURE_DEFERRED,
-                        icon = Icons.Rounded.Dns,
+                        icon = SettingsIcons.of(SettingsKeys.MCP_TOOL_EXPOSURE),
                     )
                 }
 
@@ -669,10 +617,8 @@ internal fun SettingsScreen(
                         context = context,
                         prefs = agentPrefs,
                         title = stringResource(R.string.settings_shell_tools),
-                        summary = stringResource(R.string.settings_shell_tools_summary),
-                        summaryOff = stringResource(R.string.settings_shell_tools_summary_off),
                         key = Prefs.Keys.AGENT_SHELL_TOOLS,
-                        icon = Icons.Rounded.Code,
+                        icon = SettingsIcons.of(SettingsKeys.TOOL_SHELL),
                     )
                 }
 
@@ -681,18 +627,16 @@ internal fun SettingsScreen(
                         context = context,
                         prefs = agentPrefs,
                         title = stringResource(R.string.settings_subagent_tools),
-                        summary = stringResource(R.string.settings_subagent_tools_summary),
                         key = Prefs.Keys.AGENT_SUBAGENT_TOOLS,
-                        icon = Icons.Rounded.Groups,
+                        icon = SettingsIcons.of(SettingsKeys.TOOL_SUBAGENT),
                     )
                 }
 
                 row(key = SettingsKeys.MEDIA_INDEX) {
                     EtaClickableRow(
                         title = stringResource(R.string.media_settings_entry_title),
-                        summary = stringResource(R.string.media_settings_entry_summary),
                         // 媒体语义索引取 ImageSearch；TravelExplore 归「网页工具」。
-                        leading = { PreferenceIcon(Icons.Rounded.ImageSearch) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.MEDIA_INDEX)) },
                         onClick = { onNavigate(AppRoute.MediaIndexSettings) },
                     )
                 }
@@ -714,7 +658,7 @@ internal fun SettingsScreen(
                         summary = stringResource(
                             AgentTaskSurface.settingsSummaryRes(AgentTaskSurface.stored()),
                         ),
-                        leading = { PreferenceIcon(Icons.Rounded.DesktopWindows) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.AGENT_TASK_PREFERENCE)) },
                         onClick = { onNavigate(AppRoute.AgentTaskPreference) },
                     )
                 }
@@ -725,7 +669,7 @@ internal fun SettingsScreen(
                         leading = {
                             PreferenceIcon(
                                 // Linux 工具环境是终端语义；Inventory2（库存箱）与内容不符。
-                                icon = Icons.Rounded.Terminal,
+                                icon = SettingsIcons.of(SettingsKeys.LINUX_ENVIRONMENT),
                             )
                         },
                         onClick = { onNavigate(AppRoute.LinuxEnvironment) },
@@ -735,8 +679,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.WORKSPACE) {
                     EtaClickableRow(
                         title = stringResource(R.string.capability_workspace),
-                        summary = stringResource(R.string.capability_workspace_summary),
-                        leading = { PreferenceIcon(Icons.Rounded.Folder) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.WORKSPACE)) },
                         onClick = { onNavigate(AppRoute.Workspace) },
                     )
                 }
@@ -746,8 +689,7 @@ internal fun SettingsScreen(
                     // 主页行曾漏配——主页因此看不到「实时活动」入口、搜索跳转也不落行。
                     EtaClickableRow(
                         title = stringResource(R.string.live_activity_settings_title),
-                        summary = stringResource(R.string.live_activity_settings_summary),
-                        leading = { PreferenceIcon(Icons.Rounded.NotificationsActive) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.LIVE_ACTIVITY)) },
                         onClick = { onNavigate(AppRoute.LiveActivitySettings) },
                     )
                 }
@@ -764,8 +706,7 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.SYSTEM_TAKEOVER) {
                     EtaClickableRow(
                         title = stringResource(R.string.ui_system_assistant_takes_over_f46043),
-                        summary = stringResource(R.string.settings_system_takeover_summary),
-                        leading = { PreferenceIcon(Icons.Rounded.PowerSettingsNew) },
+                        leading = { PreferenceIcon(SettingsIcons.of(SettingsKeys.SYSTEM_TAKEOVER)) },
                         onClick = { onNavigate(AppRoute.SystemTakeover) },
                     )
                 }
@@ -790,7 +731,7 @@ internal fun SettingsScreen(
                             }
                         },
                         startAction = {
-                            PreferenceIcon(icon = Icons.Rounded.BugReport)
+                            PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.FILE_LOGGING))
                         },
                     )
                 }
@@ -806,7 +747,7 @@ internal fun SettingsScreen(
                         enabled = !exportingLogs && !clearingLogs,
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Share,
+                                icon = SettingsIcons.of(SettingsKeys.EXPORT_LOGS),
                                 enabled = !exportingLogs && !clearingLogs,
                             )
                         },
@@ -832,7 +773,7 @@ internal fun SettingsScreen(
                         leading = {
                             // 一次性清空用 DeleteForever；DeleteSweep 留给「回收站留存」的定期清扫。
                             PreferenceIcon(
-                                icon = Icons.Rounded.DeleteForever,
+                                icon = SettingsIcons.of(SettingsKeys.CLEAR_LOGS),
                                 enabled = !exportingLogs && !clearingLogs,
                                 destructive = true,
                             )
@@ -858,7 +799,7 @@ internal fun SettingsScreen(
                     EtaClickableRow(
                         title = stringResource(R.string.ui_permission_health_3048bb),
                         leading = {
-                            PreferenceIcon(icon = Icons.Rounded.HealthAndSafety)
+                            PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.PERMISSION_HEALTH))
                         },
                         onClick = { onNavigate(AppRoute.Permissions) },
                     )
@@ -869,7 +810,7 @@ internal fun SettingsScreen(
                         title = stringResource(R.string.capability_enhancements),
                         leading = {
                             // Security 留给工具能力组的「审查档位」，这里用 Bolt 表达「增强」。
-                            PreferenceIcon(icon = Icons.Rounded.Bolt)
+                            PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.SYSTEM_ENHANCE))
                         },
                         onClick = { onNavigate(AppRoute.SystemEnhance) },
                     )
@@ -910,7 +851,7 @@ internal fun SettingsScreen(
                             startAction = {
                                 PreferenceIcon(
                                     // 「强制执行无障碍」是无障碍语义：Accessibility 比 VerifiedUser 贴。
-                                    icon = Icons.Rounded.Accessibility,
+                                    icon = SettingsIcons.of(SettingsKeys.ENFORCE_ACCESSIBILITY),
                                     enabled = prefs != null && !accessibilityProtectionPending,
                                 )
                             },
@@ -938,7 +879,7 @@ internal fun SettingsScreen(
                         ),
                         leading = {
                             PreferenceIcon(
-                                icon = Icons.Rounded.Info,
+                                icon = SettingsIcons.of(SettingsKeys.ABOUT),
                             )
                         },
                         onClick = { onNavigate(AppRoute.About) },
@@ -1237,13 +1178,6 @@ private fun ToolReviewModeRow(
         stringResource(R.string.settings_tool_review_mode_smart),
         stringResource(R.string.settings_tool_review_mode_off),
     )
-    // 当前档位的实际效果：高风险/致命操作的确认规则并进同一句，不单列脚注。
-    val effects = listOf(
-        stringResource(R.string.settings_tool_review_mode_readonly_effect),
-        stringResource(R.string.settings_tool_review_mode_standard_effect),
-        stringResource(R.string.settings_tool_review_mode_smart_effect),
-        stringResource(R.string.settings_tool_review_mode_off_effect),
-    )
     val hints = listOf(
         stringResource(R.string.settings_tool_review_mode_readonly_hint),
         stringResource(R.string.settings_tool_review_mode_standard_hint),
@@ -1254,7 +1188,7 @@ private fun ToolReviewModeRow(
     EtaSegmentedDropdownRow(
         title = title,
         // 审查档位是「执行策略」：与同组其余四行共用行首图标槽。
-        icon = Icons.Rounded.Security,
+        icon = SettingsIcons.of(SettingsKeys.TOOL_CONFIRM_DANGEROUS),
         items = labels,
         selectedIndex = selectedIndex,
         onItemSelected = { index ->
@@ -1265,7 +1199,6 @@ private fun ToolReviewModeRow(
                 }
             }
         },
-        summary = effects[selectedIndex],
         itemSummaries = hints,
     )
 }
@@ -1287,7 +1220,7 @@ private fun ToolReviewEngineRow(title: String, summary: String) {
     EtaSegmentedDropdownRow(
         title = title,
         // 引擎是「策略选择」：Policy；Psychology 已被同页「决策模型」入口占用。
-        icon = Icons.Rounded.Policy,
+        icon = SettingsIcons.of(SettingsKeys.TOOL_REVIEW_ENGINE),
         items = labels,
         selectedIndex = options.indexOf(engine).coerceAtLeast(0),
         onItemSelected = { index ->
@@ -1312,7 +1245,7 @@ private fun ToolReviewTimeoutRow(title: String) {
     }
     EtaSegmentedDropdownRow(
         title = title,
-        icon = Icons.Rounded.Timer,
+        icon = SettingsIcons.of(SettingsKeys.TOOL_REVIEW_TIMEOUT),
         items = labels,
         selectedIndex = values.indexOf(timeoutMs).let { if (it < 0) 1 else it },
         onItemSelected = { index ->
@@ -1369,7 +1302,7 @@ private fun ToolLoadingModeRow(
     EtaSegmentedDropdownRow(
         title = title,
         // 渐进加载是「工具目录怎么下发」：与同组其余行共用行首图标槽。
-        icon = Icons.Rounded.Layers,
+        icon = SettingsIcons.of(SettingsKeys.TOOL_LOADING_MODE),
         items = labels,
         selectedIndex = selectedIndex,
         onItemSelected = { index ->
@@ -1522,7 +1455,7 @@ private fun SettingsProviderEntry(
         summary = providerSummary,
         leading = {
             PreferenceIcon(
-                icon = Icons.Rounded.Memory,
+                icon = SettingsIcons.of(SettingsKeys.MODEL_PROVIDER),
             )
         },
         onClick = onClick,

@@ -78,6 +78,39 @@ class AgentMcpSuffixModeTest {
         }
     }
 
+    @Test fun alwaysLoadToolsStayInSuffixModeAndKeepPrefixStable() {
+        // 常驻例外：延迟组不进 tools，但 alwaysLoad 工具必须每轮原生下发，且不随开组变化。
+        val prefixes = mutableListOf<Prefix>()
+        val provider = ScriptedProvider(listOf(
+            { request, _ ->
+                prefixes += prefixOf(request)
+                assertTrue("常驻工具必须直接出现", TOOL in request.toolNames())
+                assistant(finishReason = "tool_calls", toolCalls = listOf(
+                    toolCall("call-1", TOOL, """{"q":"x"}"""),
+                ))
+            },
+            { request, _ ->
+                prefixes += prefixOf(request)
+                assertTrue(TOOL in request.toolNames())
+                assistant(content = "完成", finishReason = "stop")
+            },
+        ))
+
+        AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "帮我处理一件事",
+            provider = provider,
+            toolLoadingSuffixMode = true,
+            sessionId = "mcp-always-load",
+            mcpProjection = FakeProjection(alwaysLoad = listOf(TOOL)),
+            openedToolGroupsProvider = { emptySet() },
+            toolExecutor = AgentModelClient.ToolExecutor { AgentModelClient.ToolResult("""{"ok":true}""") },
+        )
+
+        assertEquals(2, prefixes.size)
+        assertEquals(prefixes[0].tools, prefixes[1].tools)
+    }
+
     @Test fun theLegacyModeReallyDoesRewriteThePrefix() {
         // 对照组：渐进加载档下打开 server 必须让 tools 变一次，
         // 否则「缓存优先档省掉了这次前缀重写」这个结论就没有被验证到。
@@ -123,7 +156,9 @@ class AgentMcpSuffixModeTest {
     }
 
     /** 最小 MCP 投影：一个 server、一个工具，schema 与真实快照同形状。 */
-    private class FakeProjection : AgentModelClient.McpToolProjection {
+    private class FakeProjection(
+        private val alwaysLoad: List<String> = emptyList(),
+    ) : AgentModelClient.McpToolProjection {
         override fun deferredGroups(): List<AgentToolGroup> = listOf(
             AgentToolGroup(
                 id = MCP_GROUP_ID,
@@ -155,6 +190,22 @@ class AgentMcpSuffixModeTest {
         }
 
         override fun toolDescriptions(): Map<String, String> = mapOf(MCP_TOOL to "demo")
+
+        override fun appendAlwaysTools(destination: JSONArray) {
+            alwaysLoad.forEach { name ->
+                destination.put(
+                    JSONObject()
+                        .put("type", "function")
+                        .put(
+                            "function",
+                            JSONObject()
+                                .put("name", name)
+                                .put("description", "always loaded")
+                                .put("parameters", JSONObject().put("type", "object")),
+                        ),
+                )
+            }
+        }
 
         override fun openedGroupIdsFrom(toolNames: Collection<String>): Set<String> =
             if (MCP_TOOL in toolNames) setOf(MCP_GROUP_ID) else emptySet()

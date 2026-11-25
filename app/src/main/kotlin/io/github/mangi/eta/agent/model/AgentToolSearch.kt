@@ -17,7 +17,8 @@ import org.json.JSONObject
  */
 internal object AgentToolSearch {
     const val DEFAULT_RESULTS = 5
-    private val MCP_NAME = Regex("""^mcp_(.+?)_(.+?)_[0-9a-f]{4}$""")
+    // 装配名后缀是 SHA-256 前 4 字节（8 位十六进制）；兼容旧测试/历史里的 4 位写法。
+    private val MCP_NAME = Regex("""^mcp_(.+?)_(.+?)_[0-9a-f]{4,}$""")
     private val SPLIT_CHARS = arrayOf(" ", "_", ".", "-")
 
     /** 一个可搜索的延迟工具：名字、描述与所属延迟组（用于命中后整组解锁）。 */
@@ -28,6 +29,8 @@ internal object AgentToolSearch {
         val searchHint: String?,
         val mcp: Boolean,
         val groupId: String,
+        /** MCP 服务端声明的可读名（原始工具名、`server/tool`、标题），供 `select:` 使用。 */
+        val aliases: List<String> = emptyList(),
     )
 
     data class Hit(
@@ -80,14 +83,21 @@ internal object AgentToolSearch {
         if (candidates.isEmpty()) return emptyList()
         val select = Regex("""^select:(.+)$""", RegexOption.IGNORE_CASE).find(query.trim())
         if (select != null) {
-            val byName = candidates.associateBy { it.name.lowercase() }
             return select.groupValues[1].split(',')
-                .mapNotNull { requested ->
+                .flatMap { requested ->
                     val name = requested.trim().lowercase()
-                    byName[name]?.let { Hit(it.name, it.groupId, Int.MAX_VALUE) }
+                    if (name.isEmpty()) return@flatMap emptyList()
+                    // 顺序：装配名 → 服务端可读名；同一裸名命中多个 server 时全部返回，
+                    // 由回执按组展示，不静默挑一个（静默挑错会让模型调用到错误的 server）。
+                    val exact = candidates.filter { it.name.lowercase() == name }
+                    if (exact.isNotEmpty()) return@flatMap exact
+                    candidates.filter { candidate ->
+                        candidate.aliases.any { it.lowercase() == name }
+                    }
                 }
                 .distinctBy { it.name }
                 .take(maxResults.coerceAtLeast(1))
+                .map { Hit(it.name, it.groupId, Int.MAX_VALUE) }
         }
         val text = query.lowercase().trim()
         if (text.isEmpty()) return emptyList()
@@ -255,18 +265,28 @@ internal object AgentToolSearchCatalog {
         return payload.toString()
     }
 
-    fun noMatches(query: String, knownGroups: List<String>): String = JSONObject()
-        .put("ok", false)
-        .put("code", "NO_MATCHING_TOOLS")
-        .put("query", query)
-        .put("available_groups", JSONArray(knownGroups.sorted()))
-        .put(
-            "message",
-            "No matching deferred tools found. Tools already available in this round are not " +
-                "searchable here and need no loading. Check spelling, try broader keywords, or " +
-                "open a whole group with tools_use_group if you know which one you need.",
-        )
-        .toString()
+    fun noMatches(
+        query: String,
+        knownGroups: List<String>,
+        /** 本轮不可用的 MCP server：server 名 → 原因。让模型知道“搜不到”不是关键词问题。 */
+        unavailableServers: Map<String, String> = emptyMap(),
+    ): String {
+        val payload = JSONObject()
+            .put("ok", false)
+            .put("code", "NO_MATCHING_TOOLS")
+            .put("query", query)
+            .put("available_groups", JSONArray(knownGroups.sorted()))
+            .put(
+                "message",
+                "No matching deferred tools found. Tools already available in this round are not " +
+                    "searchable here and need no loading. Check spelling, try broader keywords, or " +
+                    "open a whole group with tools_use_group if you know which one you need.",
+            )
+        if (unavailableServers.isNotEmpty()) {
+            payload.put("unavailable_servers", JSONObject(unavailableServers))
+        }
+        return payload.toString()
+    }
 
     fun invalidQuery(): String = JSONObject()
         .put("ok", false)

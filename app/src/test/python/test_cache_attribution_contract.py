@@ -42,7 +42,7 @@ class CacheAttributionContractTest(unittest.TestCase):
     def test_schema_migration_adds_column_with_idempotent_guard(self):
         self.assertRegex(self.entities,
                          r'usage_diagnostics_json", defaultValue = "\'\'"')
-        self.assertIn('internal const val ETA_SCHEMA_VERSION = 41', self.database)
+        self.assertIn('internal const val ETA_SCHEMA_VERSION = 42', self.database)
         block = self.database.split('internal val MIGRATION_40_41 =', 1)[1]
         block = block.split('internal val MIGRATION_30_31', 1)[0]
         self.assertIn('Migration(40, 41)', block)

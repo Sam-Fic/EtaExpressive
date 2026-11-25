@@ -16,6 +16,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +52,28 @@ class McpProtocolValidationTest {
                 body.getJSONObject("params").getJSONObject("_meta")
                     .getString("io.modelcontextprotocol/protocolVersion"),
             )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun toolMetaCarriesAlwaysLoadAndSearchHint() {
+        val server = localServer { exchange ->
+            exchange.respond(
+                200,
+                """{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","tools":[
+                    {"name":"search","inputSchema":{"type":"object"},
+                     "_meta":{"anthropic/alwaysLoad":true,"anthropic/searchHint":"find files"}}
+                ]}}""",
+            )
+        }
+        try {
+            val configured = McpServerSetting(id = "test", name = "Test", url = server.url())
+            val discovery = McpHttpClient(configured, bearerToken = null).use { it.discoverTools() }
+            val tool = discovery.tools.single()
+            assertTrue(tool.alwaysLoad)
+            assertEquals("find files", tool.searchHint)
         } finally {
             server.stop(0)
         }

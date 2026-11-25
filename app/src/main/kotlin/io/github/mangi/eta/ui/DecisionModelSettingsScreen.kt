@@ -390,20 +390,12 @@ internal fun DecisionModelSettingsScreen(
     )
 
     EtaScaffoldPage(title = stringResource(R.string.ui_decision_model_settings_title), onBack = onBack) {
-        // 只在「已关闭」或「影子模式」这两个非默认态给提示；影子关闭是常态，不再常驻一条说明。
-        if (!enabled || shadow) {
+        // 只在「影子模式」这一非默认态给提示；总开关关闭不再常驻说明。
+        if (enabled && shadow) {
             item(key = "decision_notice") {
                 EtaNoticeText(
-                    title = if (!enabled) {
-                        stringResource(R.string.decision_model_disabled_notice_title)
-                    } else {
-                        stringResource(R.string.decision_model_shadow_notice_title)
-                    },
-                    summary = if (!enabled) {
-                        stringResource(R.string.decision_model_disabled_notice_summary)
-                    } else {
-                        stringResource(R.string.decision_model_shadow_notice_summary)
-                    },
+                    title = stringResource(R.string.decision_model_shadow_notice_title),
+                    summary = stringResource(R.string.decision_model_shadow_notice_summary),
                     modifier = Modifier.padding(
                         start = EtaGroupHorizontalPadding,
                         end = EtaGroupHorizontalPadding,

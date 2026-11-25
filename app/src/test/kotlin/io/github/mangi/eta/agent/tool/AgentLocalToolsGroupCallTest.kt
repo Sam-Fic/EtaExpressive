@@ -6,6 +6,7 @@ import io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy
 import io.github.mangi.eta.agent.model.AgentToolGroup
 import io.github.mangi.eta.agent.model.AgentToolGroupCatalog
 import io.github.mangi.eta.agent.model.AgentToolGroups
+import io.github.mangi.eta.agent.model.AgentToolSearchCatalog
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AgentLogger
 import org.json.JSONArray
@@ -53,6 +54,9 @@ class AgentLocalToolsGroupCallTest {
         admission: (String) -> ToolExecutionDecision = { ToolExecutionDecision.Allow },
         mcpSchemas: (String) -> JSONArray = { JSONArray() },
         mcpExecutor: ((AgentModelClient.ToolCall) -> AgentModelClient.ToolResult)? = null,
+        mcpAlwaysLoad: Set<String> = emptySet(),
+        mcpUnavailable: Map<String, String> = emptyMap(),
+        searchDescriptions: Map<String, String> = emptyMap(),
     ): AgentLocalTools = AgentLocalTools(
         context = RuntimeEnvironment.getApplication() as Context,
         logger = NoOpLogger,
@@ -65,6 +69,9 @@ class AgentLocalToolsGroupCallTest {
         beforeToolExecution = admission,
         mcpToolSchemas = mcpSchemas,
         mcpToolExecutor = mcpExecutor,
+        mcpAlwaysLoadNames = { mcpAlwaysLoad },
+        mcpUnavailableServers = { mcpUnavailable },
+        toolSearchDescriptions = { searchDescriptions },
     )
 
     private fun mcpServer(): AgentToolGroup = AgentToolGroup(
@@ -299,6 +306,64 @@ class AgentLocalToolsGroupCallTest {
             assertTrue(forward(tools, "demo_tool", JSONObject().put("q", "x")).getBoolean("ok"))
             // 必须交给 MCP 执行器且用内层真实名：交回 AgentLocalTools.execute 会判 UNKNOWN_TOOL。
             assertEquals(listOf("demo_tool"), seen)
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun alwaysLoadToolTellsModelToCallDirectly() {
+        // 常驻工具已在 tools 里；经 tool_call 转发会绕过主校验器，必须拒绝并指回直接调用。
+        val server = mcpServer()
+        val seen = mutableListOf<String>()
+        val tools = tools(
+            dynamicGroups = listOf(server),
+            mcpSchemas = { mcpDemoSchemas() },
+            mcpExecutor = { call ->
+                seen += call.name
+                AgentModelClient.ToolResult("""{"ok":true}""")
+            },
+            mcpAlwaysLoad = setOf("demo_tool"),
+        )
+        try {
+            val result = forward(tools, "demo_tool", JSONObject().put("q", "x"))
+            assertEquals("TOOL_ALREADY_AVAILABLE", result.getString("code"))
+            assertTrue(result.getString("message").contains("直接调用"))
+            assertTrue("常驻工具不能经转发执行", seen.isEmpty())
+            // 已常驻的工具不应再出现在搜索结果里，避免模型反复“加载已加载的工具”。
+            val searched = JSONObject(
+                tools.execute(
+                    AgentModelClient.ToolCall(
+                        "search-1",
+                        AgentToolSearchCatalog.SEARCH,
+                        JSONObject().put("query", "select:demo_tool").toString(),
+                    ),
+                ).content,
+            )
+            assertEquals("NO_MATCHING_TOOLS", searched.getString("code"))
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun searchMissListsUnavailableMcpServers() {
+        val server = mcpServer()
+        val tools = tools(
+            dynamicGroups = listOf(server),
+            searchDescriptions = mapOf("demo_tool" to "demo server tool"),
+            mcpUnavailable = mapOf("demo" to "needs_auth"),
+        )
+        try {
+            val payload = JSONObject(
+                tools.execute(
+                    AgentModelClient.ToolCall(
+                        "search-1",
+                        AgentToolSearchCatalog.SEARCH,
+                        JSONObject().put("query", "quantum").toString(),
+                    ),
+                ).content,
+            )
+            assertEquals("NO_MATCHING_TOOLS", payload.getString("code"))
+            assertEquals("needs_auth", payload.getJSONObject("unavailable_servers").getString("demo"))
         } finally {
             tools.close()
         }

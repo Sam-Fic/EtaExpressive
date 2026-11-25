@@ -63,8 +63,6 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
 import io.github.mangi.eta.ui.adaptive.EtaStatus
 import io.github.mangi.eta.ui.adaptive.EtaSwitch
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
-import io.github.mangi.eta.ui.adaptive.EtaText
-import io.github.mangi.eta.ui.adaptive.EtaTextStyle
 import io.github.mangi.eta.ui.adaptive.foregroundColor
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.PreferenceIcon
@@ -380,20 +378,6 @@ private fun MijiaSettingsScreenContent(
         },
     ) {
         if (!loaded) return@EtaScaffoldPage
-
-        item(key = "capability") {
-            // 组说明文案走兄弟页同款 EtaText(Secondary)，不用 NoticeText（那是「异常说明」的口气）。
-            // 水平内缩与分组卡对齐（WebTools 说明块 / MediaIndex 脚注同款 16dp），下接组间距节奏。
-            EtaText(
-                text = stringResource(R.string.mijia_capability_note),
-                style = EtaTextStyle.Secondary,
-                modifier = Modifier.padding(
-                    start = EtaGroupHorizontalPadding,
-                    end = EtaGroupHorizontalPadding,
-                    bottom = EtaSegmentedGroupSpacing,
-                ),
-            )
-        }
 
         item(key = "tool_switch") {
             EtaSegmentedColumn(modifier = mijiaGroupModifier()) {

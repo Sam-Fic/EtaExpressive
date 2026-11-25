@@ -10,7 +10,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** schema 版本唯一声明处：@Database 与迁移测试断言都引用它，升版本只改这一行。 */
-internal const val ETA_SCHEMA_VERSION = 41
+internal const val ETA_SCHEMA_VERSION = 42
 
 @Database(
     entities = [
@@ -404,6 +404,18 @@ internal abstract class EtaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * MCP 服务器级常驻加载列：只加一列、带 0 默认值，旧数据保持既有渐进加载行为。
+         * 与 MIGRATION_40_41 同型加存在判断——开发期脏工作树可能已在 42 上落过列。
+         */
+        internal val MIGRATION_41_42 = Migration(41, 42) { database ->
+            if (!tableHasColumn(database, "mcp_servers", "always_load")) {
+                database.execSQL(
+                    "ALTER TABLE mcp_servers ADD COLUMN always_load INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         internal val MIGRATION_30_31 = Migration(30, 31) { database ->
             database.execSQL(
                 "ALTER TABLE model_providers ADD COLUMN session_gateway_json TEXT NOT NULL DEFAULT ''"
@@ -676,6 +688,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
             MIGRATION_38_39,
             MIGRATION_39_40,
             MIGRATION_40_41,
+            MIGRATION_41_42,
         )
     }
 }

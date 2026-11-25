@@ -290,6 +290,65 @@ class DesignSystemRulesTest {
         )
     }
 
+    /**
+     * R8：设置行首图标单源（`SettingsIcons.of(key)`）。
+     *
+     * 主页（`SettingsScreen` 的 `row(key = …)` 块）与设置搜索索引（`SettingsCatalog` 的
+     * `SettingsEntry`）是两套结构：主页是带状态的控件树，索引是可在不组合 Compose 时枚举的
+     * 纯数据。图标曾各写一份，已实测漂移 5 次（深度思考 / 记忆 / 系统增强 / 审查档位 /
+     * 审查引擎），其中两处藏在 wrapper 组件内部、连扫描都抓不到。收编到 `SettingsIcons`
+     * 之后，本规则禁止两处再直接写 `Icons.*`，从结构上消掉这类漂移。
+     *
+     * 覆盖三处：索引的每个 `SettingsEntry`、主页每个 `row` 块、两个仍自带图标的偏好
+     * wrapper（`LanguagePreference` / `TrashRetentionPreference`）。
+     */
+    @Test
+    fun `settings row icons come from SettingsIcons`() {
+        val hits = mutableListOf<String>()
+
+        // ① 索引条目：`icon = …` 必须是 SettingsIcons.of(…)
+        mainSources.filter { it.first.endsWith("ui/SettingsCatalog.kt") }.forEach { (path, text) ->
+            for (m in Regex("""SettingsEntry\s*\(""").findAll(text)) {
+                val body = text.substring(m.range.first, matching(text, m.range.last.coerceAtLeast(0)) + 1)
+                val iconArg = Regex("""icon\s*=\s*([^\n,]+)""").find(body) ?: continue
+                if (!iconArg.groupValues[1].trimStart().startsWith("SettingsIcons.of(")) {
+                    val line = text.substring(0, m.range.first).count { it == '\n' } + 1
+                    hits += "$path:$line 索引条目直接写了图标"
+                }
+            }
+        }
+
+        // ② 主页 row 块：不得直接出现 Icons.*
+        mainSources.filter { it.first.endsWith("ui/SettingsScreen.kt") }.forEach { (path, text) ->
+            for (m in Regex("""row\s*\(\s*key\s*=\s*SettingsKeys\.\w+\s*\)\s*\{""").findAll(text)) {
+                val body = text.substring(m.range.first, matching(text, m.range.last) + 1)
+                if (Regex("""(?<![\w.])Icons\.""").containsMatchIn(body)) {
+                    val line = text.substring(0, m.range.first).count { it == '\n' } + 1
+                    hits += "$path:$line 主页行直接写了图标"
+                }
+            }
+        }
+
+        // ③ 自带图标的偏好 wrapper：同样只能走 SettingsIcons
+        mainSources
+            .filter {
+                it.first.endsWith("ui/components/LanguagePreference.kt") ||
+                    it.first.endsWith("ui/components/TrashRetentionPreference.kt")
+            }
+            .forEach { (path, text) ->
+                if (Regex("""(?<![\w.])Icons\.""").containsMatchIn(text)) {
+                    hits += "$path 偏好 wrapper 直接写了图标"
+                }
+            }
+
+        assertTrue(
+            "设置行首图标只能来自 SettingsIcons.of(key)（RULES §2.15 / R8）：" +
+                "主页与设置搜索索引都引用同一份映射，禁止任一处再直接写 Icons.*；" +
+                "新增设置项请先在 SettingsIcons 登记：\n" + hits.joinToString("\n"),
+            hits.isEmpty(),
+        )
+    }
+
     /** 行块是否画了行首图标：直接图标 → `icon =` 参数 → 自定义行组件回溯。 */
     private fun rowHasLeadingIcon(
         row: String,

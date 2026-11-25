@@ -185,6 +185,14 @@ internal class AgentLocalTools(
      * 目录每轮重建时由 AgentModelClient 清空重填，MCP 描述在快照装配时并入。
      */
     private val toolSearchDescriptions: () -> Map<String, String> = { emptyMap() },
+    /** 工具名 → MCP `_meta` 检索补充词；缺省为空，不影响静态工具评分。 */
+    private val toolSearchHints: () -> Map<String, String> = { emptyMap() },
+    /** `select:` 的 MCP 别名：原始工具名、`server/tool` 与标题。 */
+    private val mcpToolAliases: (String) -> List<String> = { emptyList() },
+    /** 本轮 server 级或工具级常驻的 MCP 工具名；这些工具已在 `tools` 里，无需搜索/开组。 */
+    private val mcpAlwaysLoadNames: () -> Set<String> = { emptySet() },
+    /** 本轮不可用的 MCP server：server 名 → 原因，供 tools_search 未命中回执使用。 */
+    private val mcpUnavailableServers: () -> Map<String, String> = { emptyMap() },
     /**
      * 渐进加载是否为「按工具」档（下发 tools_search）。按组档工具不在目录里，
      * 正常不会被调用；这里兜底拒绝模型猜名重试，并指回 tools_use_group。
@@ -576,6 +584,16 @@ internal class AgentLocalTools(
         if (requested.startsWith(ToolRecipeConstants.TOOL_PREFIX)) {
             return invokeRecipeTool(requested, args)
         }
+        val alwaysLoad = requested in mcpAlwaysLoadNames()
+        // 常驻工具已在 tools 里，应直接调用；经 tool_call 转发会绕过主校验器的 schema 检查。
+        if (alwaysLoad) {
+            return textResult(
+                errorResult(
+                    "TOOL_ALREADY_AVAILABLE",
+                    "工具「$requested」已常驻在工具列表中，直接调用即可；tool_call 只用于延迟组里的工具。",
+                ),
+            )
+        }
         val groupId = AgentToolGroups.groupOfTool(requested, dynamicToolGroups())
         if (groupId == null) {
             return textResult(
@@ -730,20 +748,25 @@ internal class AgentLocalTools(
         }.getOrNull()
         val disabled = runCatching { Prefs.disabledTools() }.getOrDefault(emptySet())
         val descriptions = toolSearchDescriptions()
+        val hints = toolSearchHints()
+        // 常驻工具已在 tools 里，搜索它们只会诱导模型空转；与 ZCode 的“已加载不可搜”一致。
+        val alwaysLoad = mcpAlwaysLoadNames()
         val candidates = openable.flatMap { groupId ->
             val group = groupById(groupId) ?: return@flatMap emptyList()
             val mcp = AgentToolGroups.isMcpGroupId(groupId)
             group.toolNames
                 .filter { name ->
-                    name !in disabled && (mcp || capabilities?.canDeliver(name) ?: true)
+                    name !in disabled && name !in alwaysLoad &&
+                        (mcp || capabilities?.canDeliver(name) ?: true)
                 }
                 .map { name ->
                     AgentToolSearch.Candidate(
                         name = name,
                         description = descriptions[name],
-                        searchHint = null,
+                        searchHint = hints[name],
                         mcp = mcp,
                         groupId = groupId,
+                        aliases = if (mcp) mcpToolAliases(name) else emptyList(),
                     )
                 }
         }
@@ -752,6 +775,7 @@ internal class AgentLocalTools(
             return AgentToolSearchCatalog.noMatches(
                 query,
                 AgentToolGroups.openableIds(availability, dynamic),
+                unavailableServers = mcpUnavailableServers(),
             )
         }
         val unlocked = mutableSetOf<String>()

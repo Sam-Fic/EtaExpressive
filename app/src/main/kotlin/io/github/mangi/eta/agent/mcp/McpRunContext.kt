@@ -28,6 +28,12 @@ internal class McpRunTool(
     val bearerToken: String?,
 )
 
+/** 本轮不可用的 MCP server：只描述快照事实，不触发重连或等待。 */
+internal data class McpUnavailableServer(
+    val name: String,
+    val reason: String,
+)
+
 /**
  * 一次 run 使用冻结的 MCP 工具目录，设置变更从下一次 run 生效。
  *
@@ -35,9 +41,14 @@ internal class McpRunTool(
  * 每个「有可用工具」的 server 折叠成一个动态延迟组（id = `mcp:<serverId>`），
  * 未打开的 server 只在组索引里占一行，schema 按 server 粒度经 tools_use_group /
  * tools_search 打开后下一轮才进目录——对齐内置工具组的 next_turn 语义。
+ *
+ * 常驻例外：server 级 `alwaysLoad` 整组跳过；工具级 `alwaysLoad` 仍留在组里，
+ * 但额外以原生 schema 每轮下发（见 [appendAlwaysTools]）。
  */
 internal class McpRunSnapshot(
     val tools: List<McpRunTool>,
+    /** server id → 不可用原因（`discovery_failed` / `needs_auth` / `no_tools` / `no_enabled_tools`）。 */
+    val serverIssues: Map<String, McpUnavailableServer> = emptyMap(),
 ) : AgentModelClient.McpToolProjection {
     private val byModelName = tools.associateBy(McpRunTool::modelName)
 
@@ -45,18 +56,27 @@ internal class McpRunSnapshot(
 
     private val toolsByServer: Map<String, List<McpRunTool>> = tools.groupBy { it.server.id }
 
+    /** 服务器级常驻或工具级常驻的工具；顺序沿用快照声明序，保证 tools 字节稳定。 */
+    val alwaysLoadTools: List<McpRunTool> = tools.filter {
+        it.server.alwaysLoad || it.definition.alwaysLoad
+    }
+
     override fun deferredGroups(): List<AgentToolGroup> =
-        toolsByServer.map { (serverId, serverTools) ->
+        toolsByServer.mapNotNull { (serverId, serverTools) ->
             val server = serverTools.first().server
+            // 服务器级常驻整组原生下发；常驻工具不属于延迟组，避免历史里的直接调用
+            // 被 deferredGroupsOf 误判成“组已打开”，把组内其余工具锁在候选之外。
+            val deferredTools = serverTools.filterNot { it.definition.alwaysLoad }
+            if (server.alwaysLoad || deferredTools.isEmpty()) return@mapNotNull null
             AgentToolGroup(
                 id = AgentToolGroups.mcpGroupId(serverId),
                 summary = buildString {
                     append("MCP 服务器「").append(server.name).append("」的 ")
-                        .append(serverTools.size).append(" 个工具：")
-                    append(serverTools.take(MCP_SUMMARY_TOOL_LIMIT).joinToString("、") { it.definition.name })
-                    if (serverTools.size > MCP_SUMMARY_TOOL_LIMIT) append(" 等")
+                        .append(deferredTools.size).append(" 个工具：")
+                    append(deferredTools.take(MCP_SUMMARY_TOOL_LIMIT).joinToString("、") { it.definition.name })
+                    if (deferredTools.size > MCP_SUMMARY_TOOL_LIMIT) append(" 等")
                 },
-                toolNames = serverTools.map { it.modelName }.toSet(),
+                toolNames = deferredTools.map { it.modelName }.toSet(),
                 label = "MCP 服务器「${server.name}」",
             )
         }
@@ -65,40 +85,75 @@ internal class McpRunSnapshot(
         val projected = if (openedGroupIds == null) {
             tools
         } else {
-            // 只追加「所属 server 组已打开」的工具；组 id 与 deferredGroups() 同一映射，
-            // 写错一侧会导致「打开成功但工具永远不出现」。
-            tools.filter { AgentToolGroups.mcpGroupId(it.server.id) in openedGroupIds }
-        }
-        projected.forEach { tool ->
-            val description = buildString {
-                append("MCP 服务器「").append(tool.server.name).append("」提供的工具")
-                tool.definition.description.trim().takeIf { it.isNotBlank() }?.let {
-                    append("。 ").append(it)
-                }
+            // 只追加「所属 server 组已打开」的工具；常驻工具不受组状态约束。
+            // 组 id 与 deferredGroups() 同一映射，写错一侧会导致「打开成功但工具永远不出现」。
+            tools.filter {
+                AgentToolGroups.mcpGroupId(it.server.id) in openedGroupIds ||
+                    it.server.alwaysLoad || it.definition.alwaysLoad
             }
-            destination.put(
-                JSONObject()
-                    .put("type", "function")
-                    .put(
-                        "function",
-                        JSONObject()
-                            .put("name", tool.modelName)
-                            .put("description", description)
-                            .put("parameters", JSONObject(tool.definition.inputSchemaJson)),
-                    ),
-            )
         }
+        projected.forEach { tool -> appendTool(destination, tool) }
+    }
+
+    /**
+     * 缓存优先档的常驻出口：延迟组不进 `tools` 时，仍有 server 级/工具级常驻工具需要
+     * 原生 schema。固定放在 MCP 追加段、按快照顺序写入，避免每次 run 字节漂移。
+     */
+    override fun appendAlwaysTools(destination: JSONArray) {
+        alwaysLoadTools.forEach { tool -> appendTool(destination, tool) }
     }
 
     override fun toolDescriptions(): Map<String, String> =
         tools.associate { it.modelName to it.definition.description }
 
+    override fun toolSearchHints(): Map<String, String> =
+        tools.mapNotNull { tool ->
+            tool.definition.searchHint.trim().takeIf { it.isNotEmpty() }?.let { tool.modelName to it }
+        }.toMap()
+
+    /** `select:` 的别名：`server/tool`、原始工具名与标题，保留装配名以外的可读入口。 */
+    override fun toolAliases(): Map<String, List<String>> =
+        tools.associate { tool ->
+            tool.modelName to listOf(
+                "${tool.server.name}/${tool.definition.name}",
+                tool.definition.name,
+                tool.definition.title,
+            ).map(String::trim).filter(String::isNotEmpty).distinct()
+        }
+
+    override fun unavailableServers(): Map<String, String> =
+        serverIssues.values.associate { it.name to it.reason }
+
     override fun openedGroupIdsFrom(toolNames: Collection<String>): Set<String> =
-        tools.filter { it.modelName in toolNames }
-            .mapTo(mutableSetOf()) { AgentToolGroups.mcpGroupId(it.server.id) }
+        // 常驻工具是直接调用，不代表它的组被打开；把它们算进来会让组内其余工具
+        // 从 tools_search / tools_use_group 的候选里消失（opened 被排除）。
+        tools.filter {
+            it.modelName in toolNames && !it.server.alwaysLoad && !it.definition.alwaysLoad
+        }.mapTo(mutableSetOf()) { AgentToolGroups.mcpGroupId(it.server.id) }
 
     fun appendModelTools(destination: JSONArray) {
         appendTools(destination, openedGroupIds = null)
+    }
+
+    /** 固定描述格式：原生追加、常驻追加与切面渲染共用同一份，避免三处漂移。 */
+    private fun appendTool(destination: JSONArray, tool: McpRunTool) {
+        val description = buildString {
+            append("MCP 服务器「").append(tool.server.name).append("」提供的工具")
+            tool.definition.description.trim().takeIf { it.isNotBlank() }?.let {
+                append("。 ").append(it)
+            }
+        }
+        destination.put(
+            JSONObject()
+                .put("type", "function")
+                .put(
+                    "function",
+                    JSONObject()
+                        .put("name", tool.modelName)
+                        .put("description", description)
+                        .put("parameters", JSONObject(tool.definition.inputSchemaJson)),
+                ),
+        )
     }
 
     companion object {
@@ -158,10 +213,11 @@ internal class McpRunSnapshot(
                             McpServerManager.discover(server, token).also {
                                 McpServerRepository.update(it)
                             }
-                        }.getOrNull()
+                        }
                     }
                 }.awaitAll().toMap()
             }
+            val issues = mutableMapOf<String, McpUnavailableServer>()
             val projected = mutableListOf<McpRunTool>()
             configured.forEach { (configuredServer, bearerToken) ->
                 // An expired cache stays valid for THIS frozen run; refresh it for the next one
@@ -169,7 +225,20 @@ internal class McpRunSnapshot(
                 if (needsRefresh(configuredServer, now) && configuredServer.tools.isNotEmpty()) {
                     scheduleRefresh(configuredServer.id)
                 }
-                val server = discovered[configuredServer.id] ?: configuredServer
+                val discovery = discovered[configuredServer.id]
+                val server = discovery?.getOrNull() ?: configuredServer
+                // 发现阶段失败只记录本轮事实，不阻止其他 server；带缓存时不误报。
+                if (discovery != null && discovery.isFailure) {
+                    issues[configuredServer.id] = McpUnavailableServer(
+                        configuredServer.name,
+                        failureReason(discovery.exceptionOrNull()),
+                    )
+                } else if (server.activeTools.isEmpty()) {
+                    issues[configuredServer.id] = McpUnavailableServer(
+                        server.name,
+                        if (server.tools.isEmpty()) "no_tools" else "no_enabled_tools",
+                    )
+                }
                 for (tool in server.activeTools) {
                     if (projected.size >= MAX_RUN_TOOLS) break
                     projected += McpRunTool(
@@ -180,8 +249,15 @@ internal class McpRunSnapshot(
                     )
                 }
             }
-            return McpRunSnapshot(projected)
+            return McpRunSnapshot(projected, issues)
         }
+
+        /** 401/403 视为需要重新授权，其余发现失败统一为不可达。 */
+        private fun failureReason(failure: Throwable?): String =
+            when ((failure as? McpHttpStatusException)?.code) {
+                401, 403 -> "needs_auth"
+                else -> "discovery_failed"
+            }
 
         private fun needsRefresh(server: McpServerSetting, now: Long): Boolean =
             server.lastProtocolVersion == null ||

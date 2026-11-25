@@ -1,8 +1,6 @@
 package io.github.mangi.eta.ui.components
 
 import android.os.LocaleList
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +15,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.data.repository.LanguageSettingsRepository
+import io.github.mangi.eta.ui.SettingsIcons
+import io.github.mangi.eta.ui.SettingsKeys
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedDropdownRow
 
 /**
@@ -61,6 +61,7 @@ internal fun LanguagePreference() {
                 selectedLocale = repository.selectedLocale()
             }
         },
-        icon = Icons.Rounded.Language,
+        // 行首图标单源：见 SettingsIcons（主页与设置搜索索引共用同一份）。
+        icon = SettingsIcons.of(SettingsKeys.LANGUAGE),
     )
 }

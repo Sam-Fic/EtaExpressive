@@ -1,7 +1,7 @@
-"""Source contract: shared vision/title settings text must not inherit black.
+"""Source contract: shared vision settings text must not inherit black.
 
-两个说明文本现在都走自适应 `EtaText`，颜色不再逐处手写，契约落在
-「EtaText 的 M3 语义默认前景」与「两处调用不覆写颜色」上。
+说明文本现在走自适应 `EtaText`，颜色不再逐处手写，契约落在
+「EtaText 的 M3 语义默认前景」与「调用不覆写颜色」上。
 """
 from pathlib import Path
 import re
@@ -34,11 +34,10 @@ class ModelFeatureSettingsColorsTest(unittest.TestCase):
         self.fail(f"No EtaText call found for {resource}")
 
     def test_page_descriptions_inherit_the_shared_theme_foreground(self):
-        for resource in ("vision_feature_description", "title_feature_description"):
-            with self.subTest(resource=resource):
-                call = self.eta_text_call_for(resource)
-                # 不逐处覆写颜色：默认前景来自 EtaText 的 M3 语义色。
-                self.assertNotRegex(call, r"\bcolor\s*=")
+        # 标题页说明已移除，只剩视觉页这一处。
+        call = self.eta_text_call_for("vision_feature_description")
+        # 不逐处覆写颜色：默认前景来自 EtaText 的 M3 语义色。
+        self.assertNotRegex(call, r"\bcolor\s*=")
         body_arm = self.basics.split("val defaultColor = when (effective) {", 1)[1].split("}", 1)[0]
         self.assertIn("EtaTextStyle.Title, EtaTextStyle.Body -> MaterialTheme.colorScheme.onSurface", body_arm)
         self.assertNotIn("Color.Black", self.source)

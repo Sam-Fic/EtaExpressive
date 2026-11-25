@@ -1,5 +1,8 @@
 package io.github.mangi.eta.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,7 +14,6 @@ import io.github.mangi.eta.agent.model.ModelFeaturePreferences
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
-import io.github.mangi.eta.ui.adaptive.EtaNoticeBlockPadding
 import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 import io.github.mangi.eta.ui.adaptive.EtaText
@@ -42,39 +44,52 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
     }
     EtaScaffoldPage(title = title, onBack = onBack) {
         item {
-            EtaText(
-                text = stringResource(if (vision) R.string.vision_feature_description else R.string.title_feature_description),
-                style = EtaTextStyle.Secondary,
-                modifier = Modifier.padding(EtaNoticeBlockPadding),
-            )
-            EtaSegmentedColumn(modifier = Modifier.padding(start = EtaGroupHorizontalPadding, end = EtaGroupHorizontalPadding, bottom = EtaSegmentedGroupSpacing)) {
-                item {
-                    EtaSwitchRow(
-                        title = stringResource(R.string.model_feature_custom),
-                        checked = selection.custom,
-                        onCheckedChange = {
-                            selection = selection.copy(custom = it)
-                            ModelFeaturePreferences.save(feature, selection)
-                        },
-                    )
+            // 与「网页搜索与读取」页一致：说明放在分组卡下方；只有视觉页有这段说明。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = EtaGroupHorizontalPadding,
+                        end = EtaGroupHorizontalPadding,
+                        bottom = EtaSegmentedGroupSpacing,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(EtaSegmentedGroupSpacing),
+            ) {
+                EtaSegmentedColumn {
+                    item {
+                        EtaSwitchRow(
+                            title = stringResource(R.string.model_feature_custom),
+                            checked = selection.custom,
+                            onCheckedChange = {
+                                selection = selection.copy(custom = it)
+                                ModelFeaturePreferences.save(feature, selection)
+                            },
+                        )
+                    }
+                    item(key = "title_follow", visible = feature == ModelFeature.TITLE) {
+                        EtaSwitchRow(
+                            title = stringResource(R.string.model_feature_title_follow),
+                            summary = stringResource(R.string.model_feature_title_follow_summary),
+                            checked = followTitle,
+                            onCheckedChange = {
+                                followTitle = it
+                                ModelFeaturePreferences.saveTitleFollowsConversation(it)
+                            },
+                        )
+                    }
+                    item(visible = selection.custom) {
+                        EtaClickableRow(
+                            title = stringResource(R.string.model_feature_select),
+                            summary = models.selectedModel?.let { "${it.providerName} / ${it.displayName}" }
+                            ?: stringResource(R.string.model_feature_missing),
+                            onClick = { picker = true },
+                        )
+                    }
                 }
-                item(key = "title_follow", visible = feature == ModelFeature.TITLE) {
-                    EtaSwitchRow(
-                        title = stringResource(R.string.model_feature_title_follow),
-                        summary = stringResource(R.string.model_feature_title_follow_summary),
-                        checked = followTitle,
-                        onCheckedChange = {
-                            followTitle = it
-                            ModelFeaturePreferences.saveTitleFollowsConversation(it)
-                        },
-                    )
-                }
-                item(visible = selection.custom) {
-                    EtaClickableRow(
-                        title = stringResource(R.string.model_feature_select),
-                        summary = models.selectedModel?.let { "${it.providerName} / ${it.displayName}" }
-                        ?: stringResource(R.string.model_feature_missing),
-                        onClick = { picker = true },
+                if (vision) {
+                    EtaText(
+                        text = stringResource(R.string.vision_feature_description),
+                        style = EtaTextStyle.Secondary,
                     )
                 }
             }

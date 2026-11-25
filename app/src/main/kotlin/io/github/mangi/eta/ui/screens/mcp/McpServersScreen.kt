@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
@@ -402,6 +403,20 @@ internal fun McpServerDetailScreen(
                         onCheckedChange = { enabled ->
                             scope.launch(Dispatchers.IO) {
                                 McpServerRepository.update(server.copy(enabled = enabled))
+                            }
+                        },
+                    )
+                }
+                item {
+                    // 常驻加载：开启后该 server 的工具直接进 tools，不再折叠成延迟组。
+                    EtaSwitchRow(
+                        title = stringResource(R.string.mcp_always_load),
+                        summary = stringResource(R.string.mcp_always_load_summary),
+                        checked = server.alwaysLoad,
+                        leading = { PreferenceIcon(icon = Icons.Rounded.Layers) },
+                        onCheckedChange = { enabled ->
+                            scope.launch(Dispatchers.IO) {
+                                McpServerRepository.update(server.copy(alwaysLoad = enabled))
                             }
                         },
                     )

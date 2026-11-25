@@ -87,8 +87,6 @@
   <string name="ui_decision_model_settings_title">判斷模型</string>
   <string name="decision_model_shadow_notice_title">目前為影子模式，只記錄不生效</string>
   <string name="decision_model_shadow_notice_summary">判斷模型在首個模型請求前呼叫一次，結果寫入日誌；不改變工具組、提示詞或對話行為</string>
-  <string name="decision_model_disabled_notice_title">判斷模型已關閉</string>
-  <string name="decision_model_disabled_notice_summary">以下設定仍會顯示，但開啟總開關前不會生效</string>
   <string name="decision_model_group_master">總開關</string>
   <string name="decision_model_group_mode">執行模式</string>
   <string name="decision_model_group_model">模型與端點</string>
@@ -1836,7 +1834,6 @@
   <string name="web_tools_advanced">進階設定</string>
   <string name="mijia_title">米家直連</string>
   <string name="mijia_entry_summary">授權後可查詢與控制米家裝置</string>
-  <string name="mijia_capability_note">啟用後 Agent 與子代理可直接查詢/控制全屋米家裝置；關閉時不向模型下發該工具</string>
   <string name="mijia_tool_switch_title">啟用米家直連工具</string>
   <string name="mijia_tool_switch_summary_on">Agent 可查詢與控制米家裝置</string>
   <string name="mijia_tool_switch_summary_off">關閉時 mijia_control 工具不注入模型工具列</string>
@@ -2107,6 +2104,8 @@
   <string name="mcp_server_missing">此 MCP 伺服器已不存在</string>
   <string name="mcp_server_settings">伺服器</string>
   <string name="mcp_enable_server">啟用伺服器</string>
+  <string name="mcp_always_load">常駐載入</string>
+  <string name="mcp_always_load_summary">該伺服器的工具直接進入工具列表，不再按需搜尋</string>
   <string name="mcp_update_token">身分驗證</string>
   <string name="mcp_token_configured">已設定 Bearer Token</string>
   <string name="mcp_no_authentication">未設定身分驗證</string>
@@ -2325,7 +2324,6 @@
   <string name="model_feature_title_follow">每輪回覆後重新整理標題</string>
   <string name="model_feature_title_follow_summary">每輪回覆後重新產生標題，手動改過的不會被覆蓋</string>
   <string name="vision_feature_description">主模型不支援圖片時，將圖片及相關問題交給所選視覺模型，並把分析結果以文字傳回。支援聊天圖片、工具截圖及影片封面；主模型支援視覺時直接看圖。圖片會傳送至所選提供商，額外請求可能產生費用</string>
-  <string name="title_feature_description">為新會話自動產生簡短標題。未開啟自訂時使用目前會話模型；失敗時保留本機標題，不覆蓋手動修改的標題</string>
   <string name="revision_history_unavailable">無法定位這則訊息對應的原始上下文，已取消操作並保留現有歷史；這不代表會話已壓縮</string>
   <string name="appearance_message_timestamps">訊息時間戳</string>
   <string name="appearance_message_timestamps_summary">顯示本輪回覆的完成時間</string>
@@ -2471,7 +2469,6 @@
   <string name="spc_reading">正在讀取子代理群組……</string>
   <string name="spc_empty">尚無子代理群組，可到設定中新增</string>
   <string name="memory_editor_title">記憶 · %1$s</string>
-  <string name="memory_overview_note">全域總開關控制所有助手；具體記憶內容仍依助手分別儲存在各自的 MEMORY.md</string>
   <string name="memory_global_group">全域記憶</string>
   <string name="memory_global_switch_title">全域啟用記憶</string>
   <string name="memory_global_switch_summary">統一控制所有助手</string>
@@ -3306,7 +3303,6 @@
   <string name="drawer_search_folder">搜尋分類</string>
   <!-- 端側裝置動作模型（FunctionGemma 270M Mobile Actions） -->
   <string name="mobile_actions_settings_title">端側動作模型</string>
-  <string name="mobile_actions_intro">一次性下載後可完全離線執行，把自然語言指令轉成真實的裝置動作</string>
   <string name="mobile_actions_group_model">模型</string>
   <string name="mobile_actions_model_title">FunctionGemma 270M Mobile Actions</string>
   <string name="mobile_actions_model_summary">手電筒、聯絡人、郵件、地圖、Wi-Fi 設定與行事曆</string>

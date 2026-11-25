@@ -246,6 +246,9 @@ internal class McpHttpClient(
         val name = source.optString("name").trim()
         val schema = source.optJSONObject("inputSchema")
         val annotations = source.optJSONObject("annotations")
+        // ZCode 兼容扩展：服务端可在工具 `_meta` 里声明常驻与检索补充词。
+        // 只读取，不参与授权；缺省或类型不符时保持 false / 空串。
+        val meta = source.optJSONObject("_meta")
         return McpToolDefinition(
             name = name,
             title = source.optString("title").ifBlank {
@@ -257,6 +260,8 @@ internal class McpHttpClient(
             destructiveHint = annotations?.nullableBoolean("destructiveHint"),
             idempotentHint = annotations?.nullableBoolean("idempotentHint"),
             openWorldHint = annotations?.nullableBoolean("openWorldHint"),
+            alwaysLoad = meta?.nullableBoolean(META_ALWAYS_LOAD) == true,
+            searchHint = meta?.optString(META_SEARCH_HINT).orEmpty().take(MAX_SEARCH_HINT_CHARS),
         )
     }
 
@@ -493,6 +498,10 @@ internal class McpHttpClient(
         const val MAX_ERROR_CHARS = 200
         const val MAX_TITLE_CHARS = 160
         const val MAX_DESCRIPTION_CHARS = 2_000
+        const val MAX_SEARCH_HINT_CHARS = 200
+        /** ZCode 兼容：工具 `_meta` 中的常驻与检索扩展键。 */
+        const val META_ALWAYS_LOAD = "anthropic/alwaysLoad"
+        const val META_SEARCH_HINT = "anthropic/searchHint"
         const val MAX_DISCOVERED_TOOLS = 128
         const val MAX_LIST_PAGES = 8
         val SUPPORTED_LEGACY_PROTOCOL_VERSIONS = setOf(

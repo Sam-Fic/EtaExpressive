@@ -436,6 +436,23 @@ internal class AgentRuntimeRunExecutor(
                 mcpToolSchemas = { groupId -> JSONArray().also { mcpSnapshot.appendTools(it, setOf(groupId)) } },
                 mcpToolExecutor = { call -> mcpExecutor.execute(call) },
                 toolSearchDescriptions = { toolSearchIndex },
+                // 延迟组才需要检索补充词/别名/常驻名单；全量目录下这些元数据没有消费方。
+                toolSearchHints = {
+                    if (mcpProjection != null) mcpSnapshot.toolSearchHints() else emptyMap()
+                },
+                mcpToolAliases = { name ->
+                    if (mcpProjection != null) mcpSnapshot.toolAliases()[name].orEmpty() else emptyList()
+                },
+                mcpAlwaysLoadNames = {
+                    if (mcpProjection != null) {
+                        mcpSnapshot.alwaysLoadTools.mapTo(mutableSetOf()) { it.modelName }
+                    } else {
+                        emptySet()
+                    }
+                },
+                mcpUnavailableServers = {
+                    if (mcpProjection != null) mcpSnapshot.unavailableServers() else emptyMap()
+                },
                 toolSearchEnabled = { toolLoadingSearchEnabled },
             )
             localTools = executor

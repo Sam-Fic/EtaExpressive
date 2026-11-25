@@ -4,7 +4,6 @@
     <string name="execution_island_channel_name">執行狀態（即時活動）</string>
     <string name="live_activity_settings_title">即時活動</string>
     <string name="live_activity_group_title">執行通知</string>
-    <string name="live_activity_settings_summary">執行狀態上島與任務完成橫幅</string>
     <string name="live_activity_enable_title">執行狀態上島</string>
     <string name="live_activity_enable_summary">任務執行期間在狀態列島上即時展示進度（ColorOS 流體雲 / 澎湃OS 超級島）</string>
     <string name="live_activity_notify_style_title">通知方式</string>

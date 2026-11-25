@@ -390,6 +390,11 @@ internal object AgentModelClient {
             if (mcpProjection != null && !suffixMode) {
                 mcpProjection.appendTools(tools, openedToolGroups)
             }
+            // 缓存优先档下延迟组不进 tools；server 级/工具级 alwaysLoad 仍要有原生 schema，
+            // 否则“常驻”只停留在 MCP 快照里，模型看不到。
+            if (mcpProjection != null && suffixMode) {
+                mcpProjection.appendAlwaysTools(tools)
+            }
             // 自进化配方工具放在最后：模型读完内置工具后，额外看到自己写的工具。
             // 缓存优先档例外：配方 schema 也不进 tools——模型每新建/停用一份配方都会改写前缀，
             // 整段缓存作废。改经 tool_call 转发，参数说明随 eta_author_tool / eta_list_recipes
@@ -1001,7 +1006,19 @@ internal object AgentModelClient {
         /** [openedGroupIds] 为 null 表示全量（always 模式或「所有组已打开」）。 */
         fun appendTools(destination: JSONArray, openedGroupIds: Set<String>?)
 
+        /** 缓存优先档：常驻工具（server 级或工具级 alwaysLoad）仍以原生 schema 每轮下发。 */
+        fun appendAlwaysTools(destination: JSONArray) {}
+
         fun toolDescriptions(): Map<String, String>
+
+        /** 工具名 → `_meta` 检索补充词；只用于 tools_search 评分。 */
+        fun toolSearchHints(): Map<String, String> = emptyMap()
+
+        /** 工具名 → `select:` 可用的别名（MCP 原始名、`server/tool`、标题）。 */
+        fun toolAliases(): Map<String, List<String>> = emptyMap()
+
+        /** 本轮不可用的 MCP server：server 名 → 原因。 */
+        fun unavailableServers(): Map<String, String> = emptyMap()
 
         fun openedGroupIdsFrom(toolNames: Collection<String>): Set<String>
     }

@@ -1,11 +1,11 @@
 package io.github.mangi.eta.ui.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.ui.SettingsIcons
+import io.github.mangi.eta.ui.SettingsKeys
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedDropdownRow
 
 /**
@@ -34,6 +34,7 @@ internal fun TrashRetentionPreference() {
                 Prefs.putString(Prefs.Keys.TRASH_RETENTION_DAYS, values[index])
             }
         },
-        icon = Icons.Rounded.DeleteSweep,
+        // 行首图标单源：见 SettingsIcons（主页与设置搜索索引共用同一份）。
+        icon = SettingsIcons.of(SettingsKeys.TRASH_RETENTION),
     )
 }

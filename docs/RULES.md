@@ -66,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File tools\fetch-maven-sources.ps1 -Refresh
 
 ## 2. 设计护栏
 
-R1–R7 由 `DesignSystemRulesTest` 执法；规则变更先改测试，再改本文。
+R1–R8 由 `DesignSystemRulesTest` 执法；规则变更先改测试，再改本文。
 
 | 规则 | 硬规矩 |
 | --- | --- |
@@ -77,6 +77,7 @@ R1–R7 由 `DesignSystemRulesTest` 执法；规则变更先改测试，再改�
 | R5 | Tooltip 单源：`TooltipBox` / `PlainTooltip` / `RichTooltip` / `rememberTooltipState` 只允许在 `EtaTooltips` 实现内部调用 |
 | R6 | 空态卡片包裹：`ListEmptyState` 禁止裸用，必须包在 `EtaSegmentedItemContainer` 里（细则 §2.14） |
 | R7 | 行首图标一致性：同一 `settingsGroup` 内必须全有或全无（细则 §2.15） |
+| R8 | 设置行图标单源：主页与设置搜索索引只能引用 `SettingsIcons.of(key)`，禁止直写 `Icons.*`（细则 §2.15） |
 
 ### 2.1 状态色
 
@@ -202,6 +203,10 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 **实现要点**：
 
 - 图标统一走 `PreferenceIcon(icon, enabled = …)`（24dp 官方几何、`onSurfaceVariant` 着色、禁用态 38%、宽屏选中行吃 `LocalEtaSegmentedRowContentColor`）；破坏性行走 `PreferenceIcon(destructive = true)`。
+- `EtaSegmentedDropdownRow` / `SwitchPref` 用 `icon = …` 参数，`EtaClickableRow` / `EtaSwitchRow` 用 `leading = { PreferenceIcon(…) }`；位置由分段行的 `leadingContent` 槽与官方 `ItemBetweenSpace` 决定，**不要再包 `padding`**。行组件内部已走 `PreferenceIcon`，调用方不要另传 tint。
+- 图标名先取证再写：material3 的自动镜像集是 `Icons.AutoMirrored.Rounded.*`（如 `Sort`、`ReceiptLong`、`Assignment`、`MenuOpen`），其余仍是 `Icons.Rounded.*`；1.7.8 里部分图标（如 `UnfoldLess`）没有 AutoMirrored 变体。
+- **图标单源：`SettingsIcons.of(key)`**（`ui/SettingsIcons.kt`）。设置主页每行、设置搜索索引的 `SettingsEntry.icon`、以及仍自带图标的偏好 wrapper（`LanguagePreference` / `TrashRetentionPreference` / `SettingsProviderEntry` / `ToolReviewModeRow` / `ToolReviewEngineRow`）都从这张表取，改图标只改一处。新增设置项的顺序：`SettingsKeys` 登记常量 → `SettingsIcons` 登记图标 → 索引加一条 → 主页加一行。R8 禁止索引与主页再直接写 `Icons.*`（曾因两份定义漂移 5 次，其中两处在 wrapper 内部，人工核对抓不到）。
+- 仍双写的只有 `title`（两处取同一个 `R.string`，语义天然一致）、`group` 与显隐门控——改门控时两边都要动，否则搜索能命中一个实际渲染不出来的行。
 
 **配色（唯一出处）**：
 
@@ -210,20 +215,16 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 3. **只有「状态位」才允许显式着色**，且必须取 §2.1 的语义角色：进行中 / 已启用 → `primary`；成功 / 在线 → `etaConnectedColor()`；警告 → `tertiary`；失败 / 需要授权 → `error`。不得写字面量色（R1 执法）。
 4. 「添加 / 新建」这类动作强调行可用 `primary`；**纯信息展示行必须中性**，不得用 `primary` 抢强调。
 5. 头像、服务商 logo、连接状态点不走 `PreferenceIcon`（由各自组件负责配色），它们不算类别图标。
-6. `EtaSegmentedDropdownRow` / `SwitchPref` 内部已走 `PreferenceIcon`，调用方只传 `icon = …`，不要另传 tint。
-- `EtaSegmentedDropdownRow` / `SwitchPref` 用 `icon = …` 参数，`EtaClickableRow` / `EtaSwitchRow` 用 `leading = { PreferenceIcon(…) }`；位置由分段行的 `leadingContent` 槽与官方 `ItemBetweenSpace` 决定，**不要再包 `padding`**。
-- 图标名先取证再写：material3 的自动镜像集是 `Icons.AutoMirrored.Rounded.*`（如 `Sort`、`ReceiptLong`、`Assignment`、`MenuOpen`），其余仍是 `Icons.Rounded.*`；1.7.8 里部分图标（如 `UnfoldLess`）没有 AutoMirrored 变体。
-- **改主页行图标必须同步 `SettingsCatalog`**：设置搜索页的索引条目（`SettingsEntry.icon`）按同一个 `SettingsKeys` 键一一对应主页行，漏改会出现「主页一个图标、搜索结果另一个图标」。含 wrapper 行（`ToolReviewModeRow` / `ToolReviewEngineRow` / `LanguagePreference` / `TrashRetentionPreference` / `SettingsProviderEntry` 等）——它们的图标在定义体内，改完要回头核对 Catalog 里同键的条目。
 
 **特例（已在代码里注明理由，评审不再单独讨论）**：`SubAgentSettingsScreen` 的会话委派组（通知 / 提示项与带说明注释「自动委派是属性开关，不是条目类别」的开关混排）；`AppearanceSettingsScreen` 展开项下的子开关。
 
 ### 2.16 行内副标题：能省则省，详情进选项
 
-设置行的副标题（官方 `List item` 的 supporting text）是**可选项**，默认目标是最少、最短：用户在行内一眼看懂「现在是什么」，具体解释展开菜单再看。
+列表行的副标题（官方 `List item` 的 supporting text，含设置行与选择行）是**可选项**，默认目标是最少、最短：用户在行内一眼看懂「现在是什么」，具体解释展开菜单再看。
 
 1. **默认不写**：标题 + 行尾当前值已经说清时不传 `summary`。下拉行、开关行、点击行同等对待；宁可没有副标题，也不要补一句复述标题的话。
-2. **要写就一句**：只写当前状态的一句话，用日常语言；不写实现细节、不写背景知识、不写「为什么」。配合官方 supporting text 的截断，超过一行基本就该搬走。
-3. **详情进选项**：各档差异走 `itemSummaries`，只出现在菜单项第二行（`EtaSegmentedDropdownMenuItem` 的 supporting text），**不复制到行内**。样板：`AppearanceSettingsScreen` 回答后收起、`MobileActionsSettingsScreen` / `MediaIndexSettingsScreen` 推理后端、`DecisionModelSettingsScreen` 升级置信度——行内无副标题，菜单里各档一句。
+2. **要写就一句**：只写当前状态的一句话，用日常语言；不写实现细节、不写背景知识、不写「为什么」。能少写就少写，别把行内当说明文档。
+3. **详情进选项**：各档差异走 `itemSummaries`，只出现在菜单项第二行（`EtaRows.kt` 走官方 `SelectableDropdownMenuItem.supportingText` 槽），**不复制到行内**。样板：`AppearanceSettingsScreen` 回答后收起、`MobileActionsSettingsScreen` / `MediaIndexSettingsScreen` 推理后端、`DecisionModelSettingsScreen` 升级置信度——行内无副标题，菜单里各档一句。
 4. **禁止拼盘**：不得把多个档位的说明拼成一段静态 `summary`（旧版「普通档……；激进档……；不折叠则……」与此前把全部接口写进一行的写法都属违规）。
 5. **整体性短句可以留**：与档位无关的边界信息压成一句时可留在行内（例：`ContextCompressionDialogs` 的「仅用于摘要；Anthropic / Codex 不受影响」）。
 6. **运行态提示优先**：回退 / 失败这类事实只写一句，并且替换而不是拼接档位说明（例：`MediaIndexSettingsScreen` 的「当前生效：CPU（初始化失败已回退）」）。
@@ -253,7 +254,7 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 - 容器固定为 miuix `NavDisplay` + `NavBackStack`（`AppRoute : NavKey`）；**不得再引入 `androidx.navigation`**。
 - 被覆盖条目仅在 1 层内保持组合（`opaqueDepth = 1`）。
 - 一次性副作用不得挂在 entry：回到窗口内时 `LaunchedEffect(Unit)` 会重跑。
-- **整屏子页必须做成路由**：静态内容（无表单草稿、owner 票据等不可序列化状态）禁止用 `EtaPageSurface` 或页内布尔开关承载；`EtaPageSurface` 只留给状态无法序列化进路由的编辑器。新增路由按既有五处登记（`AppRoute` 声明、`AgentAppRoot` entry、`AgentNavigator` 显式表、`AgentAppShell` titleForRoute、`FrameDiagnosticRoute`），由 `test_app_route_entry_parity_contract.py` 防漏登。
+- **整屏子页必须做成路由**：静态内容（无表单草稿、owner 票据等不可序列化状态）禁止用 `EtaPageSurface` 或页内布尔开关承载；`EtaPageSurface` 只留给状态无法序列化进路由的编辑器。新增路由按既有五处登记（`AppRoute` 声明、`AgentAppRoot` 的 `entry<AppRoute.X>`、`AgentNavigator` 的 `appRouteTypes` 表、`AgentAppShell` 的 `titleForRoute`、`FrameDiagnosticRoute.kt` 的 `frameDiagnosticPage()`）。前三处由 `test_app_route_entry_parity_contract.py` 校验（需本地运行）；后两处是穷尽 `when`，漏登记由编译器报错。
 - **确实不能路由的页内子页（如浏览器设置与浏览器共用 `BrowserTabPool`），手补转场必须逐项对齐 NavDisplay 程序化转场**，缺任何一项就是可感知的「页内侧滑感」：
   1. 位移与进度统一 `tween(EtaMotion.NavigationFallbackDurationMillis, NavProgrammaticEasing)`；禁止 M3E Spatial 弹簧（自带过冲、时长不定）。
   2. **顶页全程不透明**：给顶页加 fadeIn / fadeOut 会在运动中透出底页。

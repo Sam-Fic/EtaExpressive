@@ -1725,7 +1725,6 @@
   <string name="web_tools_advanced">高级设置</string>
   <string name="mijia_title">米家直连</string>
   <string name="mijia_entry_summary">授权后可查询与控制米家设备</string>
-  <string name="mijia_capability_note">启用后 Agent 与子代理可直接查询/控制全屋米家设备；关闭时不向模型下发该工具</string>
   <string name="mijia_tool_switch_title">启用米家直连工具</string>
   <string name="mijia_tool_switch_summary_on">Agent 可查询与控制米家设备</string>
   <string name="mijia_tool_switch_summary_off">关闭时 mijia_control 工具不注入模型工具栏</string>
@@ -1996,6 +1995,8 @@
   <string name="mcp_server_missing">该 MCP 服务器已不存在</string>
   <string name="mcp_server_settings">服务器</string>
   <string name="mcp_enable_server">启用服务器</string>
+  <string name="mcp_always_load">常驻加载</string>
+  <string name="mcp_always_load_summary">该服务器的工具直接进入工具列表，不再按需搜索</string>
   <string name="mcp_update_token">身份认证</string>
   <string name="mcp_token_configured">已配置 Bearer Token</string>
   <string name="mcp_no_authentication">未配置身份认证</string>
@@ -2214,7 +2215,6 @@
   <string name="model_feature_title_follow">每轮回复后刷新标题</string>
   <string name="model_feature_title_follow_summary">每轮回复后重新生成标题，手动改过的不会被覆盖</string>
   <string name="vision_feature_description">主模型不支持图片时，将图片及相关问题交给所选视觉模型，并把分析结果以文字返回。支持聊天图片、工具截图和视频封面；主模型支持视觉时直接看图。图片会发送到所选提供商，额外请求可能产生费用</string>
-  <string name="title_feature_description">为新会话自动生成简短标题。未开启自定义时使用当前会话模型；失败时保留本地标题，不覆盖手动修改的标题</string>
   <string name="revision_history_unavailable">无法定位这条消息对应的原始上下文，已取消操作并保留现有历史；这不代表会话已压缩</string>
   <string name="appearance_message_timestamps">消息时间戳</string>
   <string name="appearance_message_timestamps_summary">显示本轮回复的完成时间</string>
@@ -2360,7 +2360,6 @@
   <string name="stt_set_short">设置分工</string>
   <string name="stt_unset">未设置分工</string>
   <string name="memory_editor_title">记忆 · %1$s</string>
-  <string name="memory_overview_note">全局总开关控制所有助手；具体记忆内容仍按助手分别保存在各自的 MEMORY.md</string>
   <string name="memory_global_group">全局记忆</string>
   <string name="memory_global_switch_title">全局启用记忆</string>
   <string name="memory_global_switch_summary">统一控制所有助手</string>
@@ -2499,8 +2498,6 @@
   <string name="ui_decision_model_settings_title">判断模型</string>
   <string name="decision_model_shadow_notice_title">当前为影子模式，只记录不生效</string>
   <string name="decision_model_shadow_notice_summary">判断模型在首个模型请求前调用一次，结果写入日志；不改变工具组、提示词或对话行为</string>
-  <string name="decision_model_disabled_notice_title">判断模型已关闭</string>
-  <string name="decision_model_disabled_notice_summary">以下设置仍会显示，但打开总开关前不会生效</string>
   <string name="decision_model_group_master">总开关</string>
   <string name="decision_model_group_mode">运行模式</string>
   <string name="decision_model_group_model">模型与端点</string>
@@ -3306,7 +3303,6 @@
   <string name="drawer_search_folder">搜索分类</string>
   <!-- 端侧设备动作模型（FunctionGemma 270M Mobile Actions） -->
   <string name="mobile_actions_settings_title">端侧动作模型</string>
-  <string name="mobile_actions_intro">一次性下载后可完全离线运行，把自然语言指令转成真实的设备动作</string>
   <string name="mobile_actions_group_model">模型</string>
   <string name="mobile_actions_model_title">FunctionGemma 270M Mobile Actions</string>
   <string name="mobile_actions_model_summary">手电筒、联系人、邮件、地图、Wi-Fi 设置与日历</string>

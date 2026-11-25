@@ -5189,10 +5189,18 @@ internal class AgentAppState(
                         io.github.mangi.eta.agent.model.AgentToolGroups
                             .toolNamesFromToolCallsJson(prefix.map { it.toolCallsJson }),
                     )
-                    val committed = io.github.mangi.eta.agent.model.AgentToolGroups
-                        .openedGroupsMarker(markerGroups)
-                        ?.let { content -> result + AgentModelClient.ConversationMessage(role = "system", content = content) }
-                        ?: result
+                    // 已加载组的工具文档同样会被摘要掉；从原始前缀抽取，保留尾已有的不重复。
+                    val systemMarkers = buildList {
+                        io.github.mangi.eta.agent.model.AgentToolGroups.openedGroupsMarker(markerGroups)
+                            ?.let { add(AgentModelClient.ConversationMessage(role = "system", content = it)) }
+                        io.github.mangi.eta.agent.model.AgentToolDocsMarker.marker(
+                            history.take(cut),
+                            io.github.mangi.eta.agent.model.AgentToolDocsMarker.documentedNames(
+                                history.drop(cut).flatMap { listOf(it.content, it.contentJson) },
+                            ),
+                        )?.let { add(AgentModelClient.ConversationMessage(role = "system", content = it)) }
+                    }
+                    val committed = result + systemMarkers
                     boundArchive.record(id, "ready")
                     // attachReferences + compactionReduced + ready 全部成功之后才宣告摘要提交成功。
                     onSummaryCommitted?.invoke()

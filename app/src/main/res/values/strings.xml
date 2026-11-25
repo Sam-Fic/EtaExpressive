@@ -1714,7 +1714,6 @@
   <string name="web_tools_advanced">Advanced</string>
   <string name="mijia_title">Mi Home direct</string>
   <string name="mijia_entry_summary">Query and control Mi Home devices after authorization</string>
-  <string name="mijia_capability_note">When enabled, the agent and sub-agents can query and control all Mi Home devices directly; when disabled, the tool is not injected into the model</string>
   <string name="mijia_tool_switch_title">Enable Mi Home direct tool</string>
   <string name="mijia_tool_switch_summary_on">Agent can query and control Mi Home devices</string>
   <string name="mijia_tool_switch_summary_off">When disabled, the mijia_control tool is not injected into the model\'s tools</string>
@@ -1985,6 +1984,8 @@
   <string name="mcp_server_missing">This MCP server no longer exists</string>
   <string name="mcp_server_settings">Server</string>
   <string name="mcp_enable_server">Enable server</string>
+  <string name="mcp_always_load">Always load</string>
+  <string name="mcp_always_load_summary">Keep this server\'s tools in the tool list instead of searching for them</string>
   <string name="mcp_update_token">Authentication</string>
   <string name="mcp_token_configured">Bearer token configured</string>
   <string name="mcp_no_authentication">No authentication</string>
@@ -2090,8 +2091,6 @@
   <string name="ui_decision_model_settings_title">Decision model</string>
   <string name="decision_model_shadow_notice_title">Shadow mode: logging only</string>
   <string name="decision_model_shadow_notice_summary">Runs once before the first model request and writes the result to the log; tool groups, prompts, and chat behavior stay unchanged</string>
-  <string name="decision_model_disabled_notice_title">Decision model is off</string>
-  <string name="decision_model_disabled_notice_summary">Settings below stay visible but have no effect until the master switch is on</string>
   <string name="decision_model_group_master">Master switch</string>
   <string name="decision_model_group_mode">Runtime mode</string>
   <string name="decision_model_group_model">Model and endpoint</string>
@@ -2346,7 +2345,6 @@
   <string name="model_feature_title_follow">Refresh the title every turn</string>
   <string name="model_feature_title_follow_summary">Regenerates the title after each reply; manual renames are never overwritten</string>
   <string name="vision_feature_description">For text-only chat models, send images and the relevant question to the selected vision model. Its description is returned as text. Screenshots and video cover frames are supported. Native vision models continue to read images directly. Extra requests may incur charges</string>
-  <string name="title_feature_description">Generate a short title for new conversations. When custom selection is off, use the current conversation model. On failure, keep the local title. Manually renamed titles are never overwritten</string>
   <string name="revision_history_unavailable">Cannot locate the original context for this message. The operation was cancelled; existing history is preserved. This does not mean the conversation was compressed</string>
   <string name="appearance_message_timestamps">Message timestamps</string>
   <string name="appearance_message_timestamps_summary">Shows when each reply finished generating</string>
@@ -2529,7 +2527,6 @@
   <string name="dv_using_voice">Using voice: %1$s</string>
   <string name="dv_postpaid_fee_note">Postpaid voice service must be enabled separately; previews are billed per the account rules, and the first official synthesis may incur a voice fee</string>
   <string name="memory_editor_title">Memory · %1$s</string>
-  <string name="memory_overview_note">The global switch controls all assistants. Each assistant still keeps its own MEMORY.md</string>
   <string name="memory_global_group">Global memory</string>
   <string name="memory_global_switch_title">Enable memory globally</string>
   <string name="memory_global_switch_summary">Turns memory on or off for every assistant</string>
@@ -3340,7 +3337,6 @@
   <string name="drawer_search_folder">Search categories</string>
   <!-- 端侧设备动作模型（FunctionGemma 270M Mobile Actions） -->
   <string name="mobile_actions_settings_title">Device actions model</string>
-  <string name="mobile_actions_intro">Runs fully offline after a one-time download and turns natural-language instructions into real device actions</string>
   <string name="mobile_actions_group_model">Model</string>
   <string name="mobile_actions_model_title">FunctionGemma 270M Mobile Actions</string>
   <string name="mobile_actions_model_summary">Flashlight, contacts, email, map, Wi-Fi settings and calendar</string>

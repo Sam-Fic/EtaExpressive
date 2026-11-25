@@ -36,6 +36,21 @@ class AgentQuestionCodecTest {
     }
 
     @Test
+    fun recommendationIsNormalizedBeforeMatching() {
+        // 真实故障复现：模型把值写成 ` "a"`（前导空格 + 包裹引号），选项 id 是 `a`。
+        assertEquals("a", parse(args(recommended = "\" \\\"a\\\"\"")).recommendedOptionId)
+        assertEquals("b", parse(args(recommended = "\" b \"")).recommendedOptionId)
+    }
+
+    @Test
+    fun unmatchedRecommendationIsDroppedInsteadOfFailing() {
+        // 提示匹配不到任何选项时只丢弃提示，提问本身必须照常发放。
+        val request = parse(args(recommended = "\"missing\""))
+        assertNull(request.recommendedOptionId)
+        assertEquals(listOf("a", "b"), request.options.map { it.id })
+    }
+
+    @Test
     fun explicitOptionSwitchesAreParsedStrictly() {
         val request = parse(args(allowOther = "false", allowDelegation = "false", allowNote = "false"))
         assertFalse(request.allowOther)
@@ -67,7 +82,6 @@ class AgentQuestionCodecTest {
             args(options = "{\"id\":\"a\"},{\"id\":\"b\",\"label\":\"B\"}"),
             args(options = "{\"id\":\"a\",\"label\":\"${"x".repeat(201)}\"},{\"id\":\"b\",\"label\":\"B\"}"),
             args(options = "{\"id\":\"a\",\"label\":\"A\",\"description\":\"${"x".repeat(1_001)}\"},{\"id\":\"b\",\"label\":\"B\"}"),
-            args(recommended = "\"missing\""),
             args(recommended = "5"),
             args(recommended = "{}"),
             args(allowOther = "\"true\""),
