@@ -78,6 +78,32 @@ class EtaScreenPresetRankingTest {
     }
 
     @Test
+    fun `question keywords promote the solve preset`() {
+        val ordered = EtaScreenPresetRanking.rank(
+            learned = fixedOrder,
+            screenText = "数学试卷 一、选择题：下列说法正确的是",
+            usage = emptyMap(),
+            enabled = true,
+        )
+        assertEquals(ScreenContextPreset.SOLVE, ordered.first())
+        assertEquals(
+            fixedOrder.filterNot { it == ScreenContextPreset.SOLVE },
+            ordered.drop(1),
+        )
+    }
+
+    @Test
+    fun `one weak question keyword is not enough but two are`() {
+        // 单枚弱词「答案」常只是页面陪衬（评测、问答社区都会出现），不足以置顶解题。
+        val single = EtaScreenPresetHints.scores("这道题的答案是什么")
+        assertTrue((single[ScreenContextPreset.SOLVE] ?: 0) < EtaScreenPresetHints.HIT_MIN_SCORE)
+
+        // 同组两枚弱词「题目」「选项」= 一屏题面，达标。
+        val pair = EtaScreenPresetHints.scores("题目与选项")
+        assertTrue((pair[ScreenContextPreset.SOLVE] ?: 0) >= EtaScreenPresetHints.HIT_MIN_SCORE)
+    }
+
+    @Test
     fun `no hit keeps the learned order untouched`() {
         val learned = listOf(
             ScreenContextPreset.ORGANIZE,

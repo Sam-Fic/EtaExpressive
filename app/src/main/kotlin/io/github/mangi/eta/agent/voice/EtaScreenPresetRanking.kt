@@ -81,6 +81,10 @@ internal object EtaScreenPresetHints {
         ScreenContextPreset.ORGANIZE to listOf(
             "摘要", "要点", "正文", "纪要", "笔记要点",
         ),
+        // 做题页面主题词：试卷结构本身就是「这是一屏题目」的直接证据。
+        ScreenContextPreset.SOLVE to listOf(
+            "解题", "答题", "试卷", "选择题", "填空题", "判断题", "应用题", "正确答案", "答案解析",
+        ),
     )
 
     /** 弱词表：陪衬字段，按同组累计计分。 */
@@ -93,6 +97,10 @@ internal object EtaScreenPresetHints {
         ),
         ScreenContextPreset.ORGANIZE to listOf(
             "全文", "章节", "阅读", "整理", "内容",
+        ),
+        // 弱词表：题目页的陪衬字段，两枚以上才算「这屏在做题」。
+        ScreenContextPreset.SOLVE to listOf(
+            "题目", "答案", "选项", "解析", "作答", "作业", "已知", "计算",
         ),
     )
 
@@ -320,7 +328,7 @@ internal object EtaScreenPresetAffinity {
  * - [converge]：无命中时只在相邻两位之间做一次「领先足够多才换」的交换；
  *   没有 [USAGE_LEAD_RATIO] 的领先量就不换，避免两个几乎等频的预设来回互换。
  * - [promoteByUsage]：某预设频次达到首位 [DOMINANT_RATIO] 倍时直接提到首位。
- *   逐位收敛在 4 个预设、1.5 倍领先下要从末位爬到首位需要很多次唤醒，
+ *   逐位收敛在 5 个预设、1.5 倍领先下要从末位爬到首位需要很多次唤醒，
  *   用户感受不到「在学习」；这条补齐规则让重度偏好一次到位。
  */
 internal object EtaScreenPresetOrdering {

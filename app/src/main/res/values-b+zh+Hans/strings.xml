@@ -1051,6 +1051,8 @@
   <string name="voice_screen_preset_pickup">记取码</string>
   <string name="voice_screen_preset_pickup_prompt">识别本条消息附带截图中的取餐码/取件码：若下方已注入本地识别结果则以它为准核对，否则直接看截图识别；用 pickup_code 工具保存每个码（先 search 查重，同码未完成已存在则跳过），然后把码值与品牌告诉用户</string>
   <string name="voice_screen_preset_pickup_local_result">本地 OCR 识别结果（可直接保存）：</string>
+  <string name="voice_screen_preset_solve">解答屏幕题目</string>
+  <string name="voice_screen_preset_solve_prompt">解答本条消息附带的截图中的题目：先说清每题在问什么，再给出解题过程和最终答案；只使用截图中出现的信息，题目条件不全时说明缺什么并按最合理的理解作答，截图中没有题目就直接说明</string>
 
   <string name="settings_pickup_codes_title">取码</string>
   <string name="pickup_group_notification">提醒与识别</string>

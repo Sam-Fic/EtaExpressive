@@ -456,6 +456,8 @@
   <string name="voice_screen_preset_pickup">Save pickup code</string>
   <string name="voice_screen_preset_pickup_prompt">Recognize pickup codes (food pickup codes and parcel pickup codes) in the screenshot attached to this message: verify against the local OCR result if one is injected below, otherwise read the screenshot yourself; save each code with the pickup_code tool (search first, skip codes that already exist as pending), then tell the user the codes and their brands</string>
   <string name="voice_screen_preset_pickup_local_result">Local OCR result (ready to save):</string>
+  <string name="voice_screen_preset_solve">Solve on-screen questions</string>
+  <string name="voice_screen_preset_solve_prompt">Solve the questions in the screenshot attached to this message: first state what each question asks, then give the reasoning and the final answer; use only information that appears in the screenshot, say what is missing when a question is incomplete and still answer it on the most reasonable reading, and say so plainly if there is no question in the screenshot</string>
 
   <string name="settings_pickup_codes_title">Pickup codes</string>
   <string name="pickup_group_notification">Alerts &amp; recognition</string>

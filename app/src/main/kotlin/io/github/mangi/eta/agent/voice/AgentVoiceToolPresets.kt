@@ -3,7 +3,7 @@ package io.github.mangi.eta.agent.voice
 /**
  * 语音浮窗「屏幕快捷功能」的预设工具集。
  *
- * 三个快捷功能要做什么在点击时就已确定，因此这次运行不需要渐进加载
+ * 各快捷功能要做什么在点击时就已确定，因此这次运行不需要渐进加载
  * （`tools_search` / `tools_use_group`），也不交给判断模型收窄组：
  * Runtime 直接把预设里的工具 schema 一次性下发，模型拿到即可调用。
  *
@@ -29,6 +29,14 @@ internal object AgentVoiceToolPresets {
 
     /** 整理屏幕内容：截图已附在用户消息里，纯对话，不下发工具。 */
     const val SCREEN_ORGANIZE = "screen_organize"
+
+    /**
+     * 解答屏幕题目：截图已附在用户消息里，纯对话，不下发工具。
+     *
+     * 解题目标开放（一屏可能同时有好几道题、还要追问），因此既不走低思考档的快速路径，
+     * 也不注入当前时间——这两项都只为「目标单一、参数可直接抽取」的确定性任务服务。
+     */
+    const val SCREEN_SOLVE = "screen_solve"
 
     /**
      * 记取餐码：截图已附在用户消息里，只下发取餐码工具链。
@@ -76,6 +84,7 @@ internal object AgentVoiceToolPresets {
         SCREEN_TRANSLATE to emptySet(),
         SCREEN_CALENDAR to CALENDAR_CREATE,
         SCREEN_ORGANIZE to emptySet(),
+        SCREEN_SOLVE to emptySet(),
         SCREEN_PICKUP_CODE to PICKUP_CODE_TOOLS,
     )
 
@@ -89,6 +98,7 @@ internal object AgentVoiceToolPresets {
         SCREEN_TRANSLATE to emptySet(),
         SCREEN_CALENDAR to setOf("calendar"),
         SCREEN_ORGANIZE to emptySet(),
+        SCREEN_SOLVE to emptySet(),
         SCREEN_PICKUP_CODE to emptySet(),
     )
 

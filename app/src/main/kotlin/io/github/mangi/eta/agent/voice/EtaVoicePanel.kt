@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.CancelPresentation
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -245,6 +246,19 @@ internal enum class ScreenContextPreset(
         promptRes = R.string.voice_screen_preset_pickup_prompt,
         toolPreset = AgentVoiceToolPresets.SCREEN_PICKUP_CODE,
         icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+    ),
+    /**
+     * 解答屏幕上的题目：与「翻译 / 整理」同为纯对话预设，零工具，截图直接随消息附图。
+     *
+     * 图标取证：`Icons.Rounded.Quiz` 来自本仓 `material-icons-extended:1.7.8`
+     * （`gradle/libs.versions.toml` 的 `materialIcons`），已在该 AAR 的 `jars/classes.jar`
+     * 中确认存在 `androidx/compose/material/icons/rounded/QuizKt.class`。
+     */
+    SOLVE(
+        labelRes = R.string.voice_screen_preset_solve,
+        promptRes = R.string.voice_screen_preset_solve_prompt,
+        toolPreset = AgentVoiceToolPresets.SCREEN_SOLVE,
+        icon = Icons.Rounded.Quiz,
     ),
 }
 
