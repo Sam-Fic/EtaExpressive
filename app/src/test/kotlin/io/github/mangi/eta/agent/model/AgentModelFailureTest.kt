@@ -33,6 +33,9 @@ class AgentModelFailureTest {
         for (message in listOf(
             "max_output_tokens exceeds the allowed limit",
             "Output token count exceeds the maximum allowed output tokens.",
+            "max_output_tokens: too many tokens",
+            "max_tokens: too many tokens",
+            "Output token count: too many tokens",
         )) {
             val body = JSONObject().put("error", JSONObject().put("message", message)).toString()
             val failure = AgentModelFailure.http(400, body)

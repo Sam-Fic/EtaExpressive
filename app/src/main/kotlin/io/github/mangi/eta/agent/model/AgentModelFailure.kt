@@ -300,9 +300,12 @@ internal class AgentModelFailure(
             if (code in setOf("context_length_exceeded", "context_window_exceeded", "prompt_too_long") ||
                 type in setOf("context_length_exceeded", "context_window_exceeded", "prompt_too_long")) return true
             val message = error.optString("message").lowercase()
+            val outputLimitError = message.contains("max_output_tokens") || message.contains("max_tokens") ||
+                message.contains("output token")
             return message.contains("maximum context length") || message.contains("prompt is too long") ||
                 message.contains("context window exceeded") || message.contains("exceeds the context window") ||
-                message.contains("too many tokens") || message.contains("request payload size exceeds") ||
+                (!outputLimitError && message.contains("too many tokens")) ||
+                message.contains("request payload size exceeds") ||
                 ((message.contains("input token count") || message.contains("total token count") ||
                     message.contains("prompt token")) && message.contains("exceed")) ||
                 (message.contains("exceeds the maximum") && message.contains("input tokens"))
