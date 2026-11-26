@@ -63,6 +63,45 @@ class TexMathDelimitersTest {
         }
     }
 
+    @Test
+    fun listQuoteAndIndentedCodeKeepTexDelimitersLiteral() {
+        val sources = listOf(
+            "- ~~~tex\n  \\(a_i\\)\n  \\[b_j\\]\n  ~~~\n\n\\(outside\\)",
+            "> ```tex\n> \\(a_i\\)\n> \\[b_j\\]\n> ```\n\n\\(outside\\)",
+            "    \\(a_i\\)\n    \\[b_j\\]\n\n\\(outside\\)",
+        )
+        sources.forEach { source ->
+            assertEquals(source.replace("\\(outside\\)", "\$\$outside\$\$"), TexMathDelimiters.normalize(source))
+        }
+    }
+
+    @Test
+    fun inlineCodeCannotOpenMathOrSupplyItsCloser() {
+        assertEquals(
+            "行内 `\\(literal\\)` 后 \$\$outside\$\$",
+            TexMathDelimiters.normalize("行内 `\\(literal\\)` 后 \\(outside\\)"),
+        )
+        assertEquals("未闭合 \\(x `\\)` y", TexMathDelimiters.normalize("未闭合 \\(x `\\)` y"))
+    }
+
+    @Test
+    fun indentedCodeRendersOriginalTexSource() {
+        val source = "    \\(a_i\\)\n    \\[b_j\\]"
+        val code = blocks(source).single() as MarkdownCode
+        assertEquals("\\(a_i\\)\n\\[b_j\\]", code.text.text)
+    }
+
+    @Test
+    fun unclosedTexOpenersRenderWithBackslashes() {
+        listOf("未闭合 \\(x", "未闭合 \\[x").forEach { source ->
+            val paragraph = blocks(source).single() as MarkdownParagraph
+            assertEquals(source, paragraph.text.text)
+            assertTrue(paragraph.inlineMath.isEmpty())
+        }
+        val paragraph = blocks("转义 \\\\(x 与数组 arr\\[0\\]").single() as MarkdownParagraph
+        assertEquals("转义 \\(x 与数组 arr[0]", paragraph.text.text)
+    }
+
     @Test(timeout = 1_000)
     fun fencedBlankLinesPreserveCodeAndNormalizeSurroundingMath() {
         listOf("```", "~~~").forEach { fence ->

@@ -25,7 +25,16 @@ internal fun interface MathLayoutEngine {
     fun layout(latex: String, displayMode: Boolean): DisplayList?
 }
 
-/** 透明色哨兵让布局跨主题复用，绘制时再绑定当前墨色。 */
+/**
+ * RaTeX 0.1.16 的同步解析入口已按本仓 AAR 字节码核验：`parseBlocking(String, boolean, int)`
+ * 直接返回 `DisplayList`，异常类型为 `RaTeXException`；`DisplayList.copy` 是 data class 浅拷贝，
+ * 因此只重建 items 即可保留 width/height/depth。失败结果也进入有界缓存，避免流式重试反复解析。
+ *
+ * 签名取证：`io.github.erweixin:ratex-android:0.1.16`，证据文件
+ * `/home/sam/.gradle/caches/modules-2/files-2.1/io.github.erweixin/ratex-android/0.1.16/903c97c440c2404bcc4cb8bf827a54cdd3ee0317/ratex-android-0.1.16.aar`
+ * 内 `classes.jar` 的 `io.ratex.RaTeXEngine`、`io.ratex.DisplayList`：
+ * `parseBlocking(java.lang.String, boolean, int)`、`copy(double, double, double, java.util.List)`。
+ */
 internal object RaTeXMathLayoutEngine : MathLayoutEngine {
     private val nativeUnavailable = AtomicBoolean(false)
 
@@ -90,7 +99,13 @@ internal class MarkdownMathLayoutCache(
     }
 }
 
-/** 只替换透明 item 的默认色，显式公式颜色保留并继承整体透明度。 */
+/**
+ * 只替换透明 item 的默认色，显式公式颜色保留并继承整体透明度。
+ *
+ * 签名取证：上述 ratex-android 0.1.16 AAR 的 `classes.jar` 内，
+ * `io.ratex.RaTeXColor(float r, float g, float b, float a)` 暴露 `r/g/b/a`；
+ * `DisplayItem.GlyphPath/Line/Rect/Path` 均为 data class，`copy` 保留名为 `color` 的成员。
+ */
 internal fun DisplayList.bindDefaultColor(defaultColor: Color): DisplayList {
     if (items.isEmpty()) return this
     val fallback = RaTeXColor(defaultColor.red, defaultColor.green, defaultColor.blue, defaultColor.alpha)
@@ -110,6 +125,11 @@ private fun RaTeXColor.resolveWith(fallback: RaTeXColor): RaTeXColor = when {
     else -> copy(a = (a * fallback.a).coerceIn(0f, 1f))
 }
 
+/**
+ * 字体加载与查询已按 ratex-android 0.1.16 AAR 的 `classes.jar` 核验：
+ * `RaTeXFontLoader.ensureLoaded(Context, String)` 返回加载的字体数量，
+ * `getTypeface(String)` 返回可空 `android.graphics.Typeface`；两者均为进程级静态入口。
+ */
 internal object RaTeXFontRegistry {
     private const val ASSET_FONT_DIR = "fonts"
     private val loaded = AtomicBoolean(false)

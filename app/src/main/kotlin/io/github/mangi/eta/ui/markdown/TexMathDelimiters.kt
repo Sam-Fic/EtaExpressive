@@ -1,5 +1,9 @@
 package io.github.mangi.eta.ui.markdown
 
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.parser.MarkdownParser
+
 /**
  * 模型常用 LaTeX 的 `\(...\)` 与 `\[...\]` 写公式，GFM 不认识它们，反斜杠会被当作转义吃掉，
  * 公式里的 `_`、`\{` 也会被改写。解析前把成对的定界符等长替换为 GFM 已支持的 `$$`：
@@ -11,11 +15,32 @@ package io.github.mangi.eta.ui.markdown
 internal object TexMathDelimiters {
     fun normalize(source: String): String {
         if ("\\(" !in source && "\\[" !in source) return source
+        // 代码边界交给同一套 CommonMark/GFM AST 判定，覆盖列表、引用与缩进代码，避免手写容器规则漏判。
+        val literalRanges = literalRanges(source)
+        val codeRanges = literalRanges.blocks
         val output = StringBuilder(source)
-        var fence: String? = null
         var lineStart = 0
         var index = 0
+        var codeRangeIndex = 0
         while (index < source.length) {
+            while (codeRangeIndex < codeRanges.size && codeRanges[codeRangeIndex].last < index) {
+                codeRangeIndex += 1
+            }
+            codeRanges.getOrNull(codeRangeIndex)?.let { range ->
+                if (index in range) {
+                    index = range.last + 1
+                    lineStart = if (index == 0 || source.getOrNull(index - 1) == '\n') {
+                        index
+                    } else {
+                        source.indexOf('\n', index).let { next -> if (next < 0) source.length else next + 1 }
+                    }
+                    return@let
+                }
+            }
+            if (index < lineStart) {
+                index += 1
+                continue
+            }
             val char = source[index]
             // 先消费换行，保证围栏分支跳到行尾时游标一定前进。
             if (char == '\n') {
@@ -24,30 +49,13 @@ internal object TexMathDelimiters {
                 continue
             }
 
-            if (index == lineStart) {
-                val lineEnd = source.indexOf('\n', index).let { if (it < 0) source.length else it }
-                val marker = fenceMarker(source.substring(index, lineEnd))
-                val open = fence
-                if (open == null && marker != null) {
-                    fence = marker
-                } else if (open != null && marker != null && marker.first() == open.first() &&
-                    marker.length >= open.length && source.substring(index, lineEnd).trim() == marker) {
-                    fence = null
-                    index = lineEnd
-                    continue
-                }
-                if (fence != null) {
-                    index = lineEnd
-                    continue
-                }
-            }
             when {
                 char == '`' -> {
                     val run = source.runLength(index, '`')
                     index = codeSpanEnd(source, index + run, run) ?: (index + run)
                 }
                 char == '\\' && source.getOrNull(index + 1) == '(' -> {
-                    val close = findClose(source, index + 2, ')')
+                    val close = findClose(source, index + 2, ')', codeRanges, literalRanges.inline)
                     if (close == null) {
                         index += 2
                     } else {
@@ -56,7 +64,9 @@ internal object TexMathDelimiters {
                     }
                 }
                 char == '\\' && source.getOrNull(index + 1) == '[' && source.isLineStart(lineStart, index) -> {
-                    val close = findClose(source, index + 2, ']', allowBlankLines = true)?.takeIf { source.isLineEnd(it + 2) }
+                    val close = findClose(
+                        source, index + 2, ']', codeRanges, literalRanges.inline, allowBlankLines = true,
+                    )?.takeIf { source.isLineEnd(it + 2) }
                     if (close == null) {
                         index += 2
                     } else {
@@ -73,15 +83,20 @@ internal object TexMathDelimiters {
     }
 
     /** 行内公式不跨空行；块公式可含空行，但不吞入后续代码围栏。 */
-    private fun findClose(source: String, from: Int, closer: Char, allowBlankLines: Boolean = false): Int? {
+    private fun findClose(
+        source: String,
+        from: Int,
+        closer: Char,
+        codeRanges: List<IntRange>,
+        inlineCodeRanges: List<IntRange>,
+        allowBlankLines: Boolean = false,
+    ): Int? {
         var index = from
         while (index < source.length - 1) {
+            if (codeRanges.hasOffset(index) || inlineCodeRanges.hasOffset(index)) return null
             when {
                 source[index] == '\n' -> {
                     if (!allowBlankLines && source.isBlankLineAfter(index)) return null
-                    val lineStart = index + 1
-                    val lineEnd = source.indexOf('\n', lineStart).let { if (it < 0) source.length else it }
-                    if (allowBlankLines && fenceMarker(source.substring(lineStart, lineEnd)) != null) return null
                     index += 1
                 }
                 source[index] == '\\' && source[index + 1] == closer ->
@@ -115,12 +130,49 @@ internal object TexMathDelimiters {
         replace(close, close + 2, "$$")
     }
 
-    private fun fenceMarker(line: String): String? {
-        val trimmed = line.trimStart(' ')
-        if (line.length - trimmed.length > 3) return null
-        val char = trimmed.firstOrNull()?.takeIf { it == '`' || it == '~' } ?: return null
-        val run = trimmed.runLength(0, char)
-        return if (run >= 3) char.toString().repeat(run) else null
+    private data class LiteralRanges(val blocks: List<IntRange>, val inline: List<IntRange>)
+
+    private fun literalRanges(source: String): LiteralRanges {
+        val root = MarkdownParser(ChatGfmFlavourDescriptor(source)).buildMarkdownTreeFromString(source)
+        val blocks = ArrayList<IntRange>()
+        val inline = ArrayList<IntRange>()
+        fun visit(node: ASTNode) {
+            when (node.type) {
+                MarkdownElementTypes.CODE_FENCE, MarkdownElementTypes.CODE_BLOCK -> {
+                    blocks += node.literalRange(source)
+                    return
+                }
+                MarkdownElementTypes.CODE_SPAN -> {
+                    inline += node.literalRange(source)
+                    return
+                }
+                else -> node.children.forEach(::visit)
+            }
+        }
+        root.children.forEach(::visit)
+        return LiteralRanges(blocks.sortedBy { it.first }, inline.sortedBy { it.first })
+    }
+
+    private fun ASTNode.literalRange(source: String): IntRange {
+        // 流式 EOF 的未闭合围栏可能返回超过源码长度的 endOffset；范围必须保持可跳转且有界。
+        val start = startOffset.coerceIn(0, source.length)
+        val end = endOffset.coerceIn(start, source.length)
+        return start until end
+    }
+
+    private fun List<IntRange>.hasOffset(offset: Int): Boolean {
+        var low = 0
+        var high = lastIndex
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            val range = this[middle]
+            when {
+                offset < range.first -> high = middle - 1
+                offset > range.last -> low = middle + 1
+                else -> return true
+            }
+        }
+        return false
     }
 
     private fun String.runLength(start: Int, char: Char): Int {

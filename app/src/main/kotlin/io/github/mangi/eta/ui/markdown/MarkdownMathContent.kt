@@ -135,12 +135,17 @@ internal fun computeInlineMathBoxMetrics(
  * 行内公式占位与字体度量共用同一密度快照，宽度上限由宿主容器传入。
  *
  * 签名取证：androidx.compose.ui:ui-text-android 1.13.0-alpha01 AAR
- * （gradle cache `ui-text-android/1.13.0-alpha01/.../ui-text.aar`）内
+ * `/home/sam/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-text-android/1.13.0-alpha01/1afd561bada6d32d3678395c1ac9ce9c157648e0/ui-text.aar` 内
  * `androidx.compose.ui.text.Placeholder(width, height, placeholderVerticalAlign)`，以及
  * `androidx.compose.ui.text.font.FontFamily.Resolver.resolve-DPcqOEQ` 的
- * `(FontFamily, FontWeight, FontStyle, FontSynthesis)` 参数；foundation-android 1.13.0-alpha01
- * AAR（gradle cache `foundation-android/1.13.0-alpha01/.../foundation.aar`）内
+ * `(FontFamily, FontWeight, FontStyle, FontSynthesis)` 参数；androidx.compose.foundation:foundation-android 1.13.0-alpha01
+ * AAR `/home/sam/.gradle/caches/modules-2/files-2.1/androidx.compose.foundation/foundation-android/1.13.0-alpha01/6cedf4d0124baca25a8a13f952343a08b1435ba/foundation.aar` 内
  * `androidx.compose.foundation.text.InlineTextContent(Placeholder, @Composable (String) -> Unit)`。
+ *
+ * RaTeX 签名取证：`io.github.erweixin:ratex-android:0.1.16`，证据文件
+ * `/home/sam/.gradle/caches/modules-2/files-2.1/io.github.erweixin/ratex-android/0.1.16/903c97c440c2404bcc4cb8bf827a54cdd3ee0317/ratex-android-0.1.16.aar`
+ * 内 `classes.jar` 的 `io.ratex.RaTeXRenderer(DisplayList, float, Function1<String, Typeface>)`；
+ * `widthPx = displayList.width * fontSize`，`totalHeightPx = heightPx + depthPx`，`draw(Canvas)` 自带 save/restore。
  */
 @Composable
 internal fun rememberInlineMathContentMap(
@@ -246,7 +251,7 @@ private fun InlineMathCanvas(
  * onTextLayout 与 TextStyle；此处沿用基础文本占位符承载公式，不引入上游 Miuix 组件。
  *
  * 签名取证：androidx.compose.material3:material3-android 1.5.0-alpha29 AAR
- * （gradle cache `material3-android/1.5.0-alpha29/.../material3.aar`）内
+ * `/home/sam/.gradle/caches/modules-2/files-2.1/androidx.compose.material3/material3-android/1.5.0-alpha29/473974471875087c1b82fd3112636010add0e7f4/material3.aar` 内
  * `androidx.compose.material3.TextKt.Text-Z58ophY`：AnnotatedString 重载含
  * `Map<String, InlineTextContent>`、`Function1<TextLayoutResult, Unit>`、`TextStyle` 与 `softWrap`。
  */

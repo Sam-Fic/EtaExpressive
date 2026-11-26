@@ -123,7 +123,7 @@ internal class MarkdownInlineBuilder(
             else -> when {
                 isDelimiterOf(type, parent) -> Unit
                 node.children.isNotEmpty() -> appendChildren(node, state)
-                else -> append(decodeMarkdownText(node.text()))
+                else -> append(decodeMarkdownText(node.text(), preserveUnclosedTex = true))
             }
         }
         state.atLineStart = false
@@ -486,12 +486,24 @@ private val SAFE_LINK_SCHEMES = setOf("http", "https", "mailto", "file", "conten
  * 处理 CommonMark 反斜杠转义与 HTML 实体。解析器把它们保留在 TEXT 叶子里，
  * 需要渲染前还原；库自带的转换器输出的是 HTML 转义文本，不适合直接显示。
  */
-internal fun decodeMarkdownText(text: String): String {
+internal fun decodeMarkdownText(text: String, preserveUnclosedTex: Boolean = false): String {
     if ('\\' !in text && '&' !in text) return text
     val out = StringBuilder(text.length)
     var index = 0
     while (index < text.length) {
         val char = text[index]
+        if (preserveUnclosedTex && char == '\\') {
+            val opener = text.getOrNull(index + 1)
+            if (opener == '(' || opener == '[') {
+                val closer = if (opener == '(') ')' else ']'
+                if (!text.hasUnescapedTexCloser(index + 2, closer)) {
+                    // 未闭合数学定界符是源码，不是 CommonMark 转义，反斜杠必须保留。
+                    out.append('\\').append(opener)
+                    index += 2
+                    continue
+                }
+            }
+        }
         if (char == '\\' && index + 1 < text.length && text[index + 1] in ESCAPABLE) {
             out.append(text[index + 1])
             index += 2
@@ -510,6 +522,18 @@ internal fun decodeMarkdownText(text: String): String {
         index += 1
     }
     return out.toString()
+}
+
+private fun String.hasUnescapedTexCloser(from: Int, closer: Char): Boolean {
+    var index = from
+    while (index < length - 1) {
+        when {
+            this[index] == '\\' && this[index + 1] == closer -> return true
+            this[index] == '\\' -> index += 2
+            else -> index += 1
+        }
+    }
+    return false
 }
 
 private fun decodeEntity(name: String): String? = when {
