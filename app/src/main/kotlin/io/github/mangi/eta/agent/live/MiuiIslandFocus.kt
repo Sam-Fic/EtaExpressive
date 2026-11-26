@@ -241,7 +241,7 @@ internal object MiuiIslandFocus {
     /**
      * 任务岛内容图：语义色圆砖 + 状态字形，按状态换字形，不退回桌面应用图标。
      *
-     * 运行中沿用 AI 字形 [R.drawable.ic_task_type_agent]；终态与等待换成对勾/感叹号/方块/问号
+     * 运行中沿用 AI 字形 [R.drawable.ic_task_type_agent]；终态与等待换成对勾/叉/方块/问号
      * （见 AgentCompletionNotifier 的 glyphRes 映射）——收起态胶囊只露这颗小图，砖色在暗壁纸上
      * 差不开「失败」和「又跑完一单」，形状才是可靠的那一层差分。
      */

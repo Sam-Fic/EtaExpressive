@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 岛终态图形（失败）：感叹号（竖条 + 点）。
-     手写几何，来源说明见 ic_task_state_done.xml。点用双圆弧闭合成实心圆，
-     不用零长度描边——空描边在部分版本的 VectorDrawable 上不落笔。 -->
+<!-- 岛终态图形（失败）：叉。
+     pathData 逐字取自 material-icons-core-android 1.7.8（AOSP，Apache-2.0）的
+     androidx.compose.material.icons.rounded.CloseKt；还原方式与出处说明见
+     ic_task_state_done.xml。选 Close 而非 PriorityHigh（感叹号）或 Error（圈中带感叹号）：
+     圆砖本身已经是圈，再套一圈会读成「信息」而不是「失败」。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M12,5.4 L12,13.6"
-        android:strokeColor="#FFC44D"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round" />
-    <path
         android:fillColor="#FFC44D"
-        android:pathData="M12,16.2 A1.4,1.4 0 1,0 12,19 A1.4,1.4 0 1,0 12,16.2 Z" />
+        android:pathData="M 18.3 5.71 c -0.39 -0.39 -1.02 -0.39 -1.41 0 L 12 10.59 L 7.11 5.7 c -0.39 -0.39 -1.02 -0.39 -1.41 0 c -0.39 0.39 -0.39 1.02 0 1.41 L 10.59 12 L 5.7 16.89 c -0.39 0.39 -0.39 1.02 0 1.41 c 0.39 0.39 1.02 0.39 1.41 0 L 12 13.41 l 4.89 4.89 c 0.39 0.39 1.02 0.39 1.41 0 c 0.39 -0.39 0.39 -1.02 0 -1.41 L 13.41 12 l 4.89 -4.89 c 0.38 -0.38 0.38 -1.02 0 -1.4 z" />
 </vector>

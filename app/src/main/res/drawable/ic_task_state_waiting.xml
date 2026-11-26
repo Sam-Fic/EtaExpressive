@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 岛终态图形（等你回答）：问号（钩形描边 + 点）。
-     手写几何，来源说明见 ic_task_state_done.xml。钩形用大弧顺时针绕顶再落竖笔，
-     与「需要用户操作」的琥珀色板 AgentWaiting 配套。 -->
+<!-- 岛终态图形（等你回答）：问号。
+     pathData 逐字取自 material-icons-extended-android 1.7.8（AOSP，Apache-2.0）的
+     androidx.compose.material.icons.rounded.QuestionMarkKt；还原方式与出处说明见
+     ic_task_state_done.xml。两个子路径（钩形 + 点）按 NonZero 填充。点由 curveToRelative +
+     reflectiveCurveToRelative + curveToRelative + reflectiveCurveTo 四段闭合（s / S 指令），
+     重跑取证脚本时漏掉 reflectiveCurveTo* 会把它压成月牙。
+     与琥珀色板 AgentWaiting 配套，专供「需要你回去操作」的提醒。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M8.9,8 A3.6,3.6 0 1,1 12.3,12.7 L12.3,15"
-        android:strokeColor="#FFC44D"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
         android:fillColor="#FFC44D"
-        android:pathData="M12.3,16.8 A1.4,1.4 0 1,0 12.3,19.6 A1.4,1.4 0 1,0 12.3,16.8 Z" />
+        android:pathData="M 7.92 7.54 C 7.12 7.2 6.78 6.21 7.26 5.49 C 8.23 4.05 9.85 3 11.99 3 c 2.35 0 3.96 1.07 4.78 2.41 c 0.7 1.15 1.11 3.3 0.03 4.9 c -1.2 1.77 -2.35 2.31 -2.97 3.45 c -0.15 0.27 -0.24 0.49 -0.3 0.94 c -0.09 0.73 -0.69 1.3 -1.43 1.3 c -0.87 0 -1.58 -0.75 -1.48 -1.62 c 0.06 -0.51 0.18 -1.04 0.46 -1.54 c 0.77 -1.39 2.25 -2.21 3.11 -3.44 c 0.91 -1.29 0.4 -3.7 -2.18 -3.7 c -1.17 0 -1.93 0.61 -2.4 1.34 C 9.26 7.61 8.53 7.79 7.92 7.54 z M 14 20 c 0 1.1 -0.9 2 -2 2 s -2 -0.9 -2 -2 c 0 -1.1 0.9 -2 2 -2 S 14 18.9 14 20 z" />
 </vector>
