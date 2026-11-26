@@ -3359,10 +3359,14 @@ internal class AgentAppState(
         val replacedRun = activeRunIdForSelectedConversation().takeIf { homeState.isPaused }
         modelBindingGeneration++
         val config = RuntimeConfigRepository.buildRuntimeConfig(provider, model, assistant = null)
-        val requestedEffort = rememberedModelReasoningEffort(provider.id, model.id, model.preferredReasoningEffort)
-            ?: configuredDefaultReasoningEffort()
+        // 未绑定草稿的手工档位优先于目标模型记忆；仅未手工选择的草稿才恢复目标模型默认。
+        val requestedEffort = if (selectedConversationId == null && currentDraftReasoningCustomized) {
+            homeState.reasoningEffort
+        } else {
+            rememberedModelReasoningEffort(provider.id, model.id, model.preferredReasoningEffort)
+                ?: configuredDefaultReasoningEffort()
+        }
         val nextEffort = config.reasoningCapabilities?.normalize(requestedEffort) ?: requestedEffort
-        if (selectedConversationId == null) currentDraftReasoningCustomized = false
         updateCurrentConversation(homeState.copy(providerId = provider.id, modelId = model.id,
             gptSpeedMode = rememberedGptSpeedMode(provider.id, model.id),
             reasoningEffort = nextEffort, thinkingEnabled = nextEffort.enablesReasoning,

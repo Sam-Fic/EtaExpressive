@@ -198,6 +198,26 @@ class AgentAppStateDefaultReasoningTest {
     }
 
     @Test
+    fun typedDraftKeepsManualEffortWhenSwitchingModels() {
+        setDefault(enabled = false, effort = ReasoningEffort.MAX)
+        val app = newDraftApp()
+        awaitCondition(app) {
+            app.modelPickerState.selectedModel?.id == FULL_ID && !app.modelPickerState.isChanging
+        }
+
+        app.updateReasoningEffort(ReasoningEffort.HIGH)
+        app.currentDraftField().setTextAndPlaceCursorAtEnd("这段草稿使用手工选择的档位")
+        app.selectModel(OFF_ID)
+        awaitCondition(app) { app.homeState.modelId == OFF_ID && !app.modelPickerState.isChanging }
+
+        assertEquals(ReasoningEffort.HIGH, app.homeState.reasoningEffort)
+        assertEquals(true, field(app, "currentDraftReasoningCustomized"))
+        app.selectModel(FULL_ID)
+        awaitCondition(app) { app.homeState.modelId == FULL_ID && !app.modelPickerState.isChanging }
+        assertEquals(ReasoningEffort.HIGH, app.homeState.reasoningEffort)
+    }
+
+    @Test
     fun loadedAndExistingEmptyConversationsKeepTheirOwnEffort() {
         setDefault(enabled = false, effort = ReasoningEffort.MAX)
         saveConversation(
