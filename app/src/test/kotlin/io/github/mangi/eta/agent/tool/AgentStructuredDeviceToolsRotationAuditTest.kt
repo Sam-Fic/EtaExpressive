@@ -4,6 +4,11 @@ import android.content.Context
 import android.provider.Settings
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.core.AgentLogger
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,8 +86,63 @@ class AgentStructuredDeviceToolsRotationAuditTest {
         assertTrue(infoLogs.single().contains("key=user_rotation before=0 after=0 expected=1 ok=false method=none"))
     }
 
+    @Test
+    fun rootRotationSuccessIsAuditedWithVerifiedReadBack() {
+        Settings.System.putString(context.contentResolver, "user_rotation", "0")
+        val infoLogs = mutableListOf<String>()
+        rootExecutor(exitCode = 0) {
+            Settings.System.putString(context.contentResolver, "user_rotation", "1")
+        }.use { root ->
+            val tools = AgentStructuredDeviceTools(context, recordingLogger(infoLogs), root,
+                rootAvailable = { true }, canWriteSettings = { false })
+            val result = JSONObject(tools.execute("set_setting", JSONObject()
+                .put("namespace", "system").put("key", "user_rotation").put("value", "1"))!!.content)
+            assertTrue(result.toString(), result.getBoolean("ok"))
+        }
+        assertTrue(infoLogs.single().contains("key=user_rotation before=0 after=1 expected=1 ok=true method=root"))
+    }
+
+    @Test
+    fun rootRotationFailureAndReadBackMismatchAreAuditedAsFailures() {
+        listOf(1 to "ROOT_COMMAND_FAILED", 0 to "SETTING_NOT_APPLIED").forEach { (exitCode, expectedCode) ->
+            Settings.System.putString(context.contentResolver, "user_rotation", "0")
+            val infoLogs = mutableListOf<String>()
+            rootExecutor(exitCode) {}.use { root ->
+                val tools = AgentStructuredDeviceTools(context, recordingLogger(infoLogs), root,
+                    rootAvailable = { true }, canWriteSettings = { false })
+                val result = JSONObject(tools.execute("set_setting", JSONObject()
+                    .put("namespace", "system").put("key", "user_rotation").put("value", "1"))!!.content)
+                assertEquals(expectedCode, result.getString("code"))
+            }
+            assertTrue(infoLogs.single().contains("key=user_rotation before=0 after=0 expected=1 ok=false method=root"))
+        }
+    }
+
     private fun rejectingRootExecutor(): BoundedRootCommandExecutor =
         BoundedRootCommandExecutor(NoOpLogger, rootAvailable = { false })
+
+    private fun rootExecutor(exitCode: Int, onStart: () -> Unit): BoundedRootCommandExecutor =
+        BoundedRootCommandExecutor(
+            NoOpLogger,
+            rootAvailable = { true },
+            processStarter = { script ->
+                onStart()
+                SettingsProcess(script, exitCode)
+            },
+        )
+
+    private class SettingsProcess(script: String, private val exitCode: Int) : Process() {
+        private val stdin = ByteArrayOutputStream()
+        private val marker = checkNotNull(Regex("ETA_ROOT_GRANTED_[A-Za-z0-9-]+").find(script)).value + "\n"
+        override fun getOutputStream(): OutputStream = stdin
+        override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+        override fun getErrorStream(): InputStream = ByteArrayInputStream(marker.toByteArray())
+        override fun waitFor(): Int = exitCode
+        override fun waitFor(timeout: Long, unit: TimeUnit): Boolean = true
+        override fun exitValue(): Int = exitCode
+        override fun destroy() = Unit
+        override fun isAlive(): Boolean = false
+    }
 
     private fun recordingLogger(logs: MutableList<String>): AgentLogger = object : AgentLogger {
         override fun debug(message: () -> String) = Unit

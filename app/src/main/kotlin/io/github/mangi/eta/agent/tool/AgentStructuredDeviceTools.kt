@@ -496,7 +496,15 @@ internal class AgentStructuredDeviceTools(
                     shellQuote(value),
             )
             val after = readSettingValue(namespace, key)
-            auditRotationSetting(namespace, key, value, before, after, result.ok, "root")
+            val verified = settingValueMatches(after, value)
+            auditRotationSetting(namespace, key, value, before, after, result.ok && verified, "root")
+            if (result.ok && !verified) {
+                return error(
+                    "SETTING_NOT_APPLIED",
+                    "写入后回读不一致（期望「$value」，实际「${after ?: "空"}」）；" +
+                        "该键可能只允许系统进程修改。请勿重复调用",
+                )
+            }
             return rootMutationResult("set_setting", result)
         }
         if (!wrote) {
@@ -509,11 +517,7 @@ internal class AgentStructuredDeviceTools(
         }
         // 回读校验：数值型设置允许格式差异（"1" 与 "1.0"）。
         val readBack = readSettingValue(namespace, key)
-        val verified = readBack == value ||
-            (
-                readBack?.toDoubleOrNull() != null && value.toDoubleOrNull() != null &&
-                    readBack.toDouble() == value.toDouble()
-                )
+        val verified = settingValueMatches(readBack, value)
         if (!verified) {
             auditRotationSetting(namespace, key, value, before, readBack, false, "public_api")
             return error(
@@ -530,6 +534,12 @@ internal class AgentStructuredDeviceTools(
             .put("method", "public_api")
             .toString()
     }
+
+    private fun settingValueMatches(actual: String?, expected: String): Boolean =
+        actual == expected || (
+            actual?.toDoubleOrNull() != null && expected.toDoubleOrNull() != null &&
+                actual.toDouble() == expected.toDouble()
+            )
 
     private fun auditRotationSetting(
         namespace: String,
