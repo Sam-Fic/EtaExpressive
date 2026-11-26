@@ -28,11 +28,19 @@ class RootRetryContractTest(unittest.TestCase):
 
     def test_tool_root_gates_retry_before_rejecting(self):
         retry = "RootAccess.awaitOrRetryIfPreviouslyGranted(context)"
-        self.assertGreaterEqual(self.local_tools.count(retry), 4)
+        self.assertGreaterEqual(self.local_tools.count(retry), 5)
         requirement_gate = self.local_tools.index('errorResult("ROOT_REQUIRED", "此操作需要 Root 授权，本次未执行")')
         self.assertLess(self.local_tools.index(retry), requirement_gate)
         virtual_gate = self.local_tools.index('errorResult("ROOT_REQUIRED", "后台副屏需要 Root")')
         self.assertLess(self.local_tools.rindex(retry, 0, virtual_gate), virtual_gate)
+        recipe_gate = self.local_tools.index('errorResult("ROOT_REQUIRED", "该配方需要 Root 权限；未授权前不要重复调用本工具")')
+        self.assertLess(self.local_tools.rindex(retry, 0, recipe_gate), recipe_gate)
+
+    def test_runtime_handles_probe_still_running_after_bounded_wait(self):
+        self.assertIn("val rootProbeSettled = RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)", self.runtime)
+        self.assertIn("if (!rootProbeSettled && !RootAccess.isGranted)", self.runtime)
+        self.assertIn('action=continue_without_root', self.runtime)
+        self.assertIn("): Boolean", self.root_access)
 
     def test_retry_wait_is_bounded_and_preserves_strict_grant_semantics(self):
         self.assertIn("private const val RETRY_COOLDOWN_MS = 5_000L", self.root_access)

@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class BoundedRootCommandExecutor(
     private val logger: AgentLogger,
     private val rootAvailable: () -> Boolean = { RootAccess.isGranted },
+    private val processStarter: (String) -> Process = {
+        RootSu.process(it).redirectErrorStream(false).start()
+    },
 ) : AutoCloseable {
     private val activeProcesses = ConcurrentHashMap.newKeySet<Process>()
     private val closed = AtomicBoolean(false)
@@ -30,9 +33,7 @@ internal class BoundedRootCommandExecutor(
         if (!rootAvailable()) return Result.failed("ROOT_REQUIRED")
         val envelope = RootCommandEnvelope(command)
         val process = runCatching {
-            RootSu.process(envelope.script)
-                .redirectErrorStream(false)
-                .start()
+            processStarter(envelope.script)
         }.getOrElse {
             return Result.failed("ROOT_UNAVAILABLE")
         }
@@ -57,8 +58,10 @@ internal class BoundedRootCommandExecutor(
             if (!completed) {
                 terminate(process)
             }
-            val stdout = runCatching { stdoutFuture.get(IO_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
-                .getOrDefault(BoundedOutput.EMPTY)
+            val stdoutRead = runCatching {
+                stdoutFuture.get(IO_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.getOrNull()
+            val stdout = stdoutRead ?: BoundedOutput.EMPTY
             val stderrRead = runCatching { stderrFuture.get(IO_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
             val stderr = stderrRead ?: BoundedOutput.EMPTY
             val rootOutput = envelope.inspect(stderr.text)
@@ -73,6 +76,8 @@ internal class BoundedRootCommandExecutor(
                 stderr = rootOutput.stderr,
                 timedOut = !completed,
                 truncated = stdout.truncated || stderr.truncated,
+                // 管道读取失败不是 su 明确拒绝；必须让探测分类保留历史授权。
+                errorCode = if (stdoutRead == null || stderrRead == null) "ROOT_OUTPUT_FAILED" else "",
             )
         } finally {
             activeProcesses.remove(process)

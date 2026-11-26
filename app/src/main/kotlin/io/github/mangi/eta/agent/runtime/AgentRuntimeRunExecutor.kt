@@ -126,7 +126,11 @@ internal class AgentRuntimeRunExecutor(
         if (allowTerminal || allowDevice) {
             // 能力目录和工具硬闸门都必须看到同一次 Root 复检结果。
             runController.throwIfCancelled()
-            RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
+            val rootProbeSettled = RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
+            // 探测超过有界等待时，本轮能力目录按未授权冻结；后台探测可继续，下一次工具门禁再复检。
+            if (!rootProbeSettled && !RootAccess.isGranted) {
+                AndroidAgentLogger.warn("Agent root probe outcome=pending action=continue_without_root")
+            }
             runController.throwIfCancelled()
         }
         // 小米入口工具：只有带 replyTo 反向通道且入口探测到工具的 run 才参与下发与路由。

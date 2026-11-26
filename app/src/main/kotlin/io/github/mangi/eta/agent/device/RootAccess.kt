@@ -58,9 +58,11 @@ internal object RootAccess {
     /**
      * 等待当前探测；历史曾授权但本次处于临时失败态时，在冷却后自动复检。
      * su 探测本身仍可能等待 30 秒，因此这里只阻塞调用方至多 maxWaitMs。
+     *
+     * @return 本次复检是否已结束（未启动复检也算已结束）；false 时调用方必须按当前未授权处理，不能假定 Root 可用。
      */
-    fun awaitOrRetryIfPreviouslyGranted(context: Context, maxWaitMs: Long = 3_000L) {
-        if (isGranted) return
+    fun awaitOrRetryIfPreviouslyGranted(context: Context, maxWaitMs: Long = 3_000L): Boolean {
+        if (isGranted) return true
         val prefs = preferences ?: context.applicationContext
             .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .also { preferences = it }
@@ -81,12 +83,16 @@ internal object RootAccess {
             }
         }
         if (activeJob != null) {
-            runBlocking {
+            val completed = runBlocking {
                 withTimeoutOrNull(maxWaitMs.coerceAtLeast(200L)) {
                     activeJob.join()
+                    true
                 }
-            }
+            } ?: false
+            return completed || isGranted
         }
+        // 没有后台任务只表示本次未复检（可能是冷却未到或状态已稳定），不是 pending。
+        return true
     }
 
     /** 仅由执行器确认 su 拒绝后调用；普通命令失败不代表授权被撤销。 */

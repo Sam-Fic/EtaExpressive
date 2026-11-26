@@ -1217,8 +1217,12 @@ internal class AgentLocalTools(
         if (!recipe.enabled) {
             return errorResult("RECIPE_DISABLED", "配方「$recipeName」已停用；用 eta_author_tool enable 启用它")
         }
-        // 需要 Root 的配方在无 Root 时不可执行（工具层本就不会暴露，这里是兜底）。
-        if (!rootAvailable() && store_RequiresRoot(recipe)) {
+        // 需要 Root 的配方在无 Root 时先复检历史授权，再按当前严格授权结果拒绝。
+        val recipeRequiresRoot = store_RequiresRoot(recipe)
+        if (recipeRequiresRoot && !rootAvailable()) {
+            RootAccess.awaitOrRetryIfPreviouslyGranted(context)
+        }
+        if (recipeRequiresRoot && !rootAvailable()) {
             return errorResult("ROOT_REQUIRED", "该配方需要 Root 权限；未授权前不要重复调用本工具")
         }
         // Root shell 步骤按命令本身判风险：配方名看不出它会执行什么。

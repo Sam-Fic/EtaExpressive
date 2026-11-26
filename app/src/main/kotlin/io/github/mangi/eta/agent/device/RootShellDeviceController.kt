@@ -27,6 +27,9 @@ internal class RootShellDeviceController(
     private val logger: AgentLogger,
     private val screenshotExcludedPackages: () -> Set<String> = { emptySet() },
     private val rootAvailable: () -> Boolean = { RootAccess.isGranted },
+    private val processStarter: (List<String>) -> Process = { command ->
+        ProcessBuilder(*command.toTypedArray()).redirectErrorStream(false).start()
+    },
 ) {
     data class Observation(
         val content: String,
@@ -1301,9 +1304,7 @@ internal class RootShellDeviceController(
         vararg command: String
     ): ProcessBytesResult {
         val process = runCatching {
-            ProcessBuilder(*command)
-                .redirectErrorStream(false)
-                .start()
+            processStarter(command.toList())
         }.getOrElse {
             return ProcessBytesResult(-1, ByteArray(0), it.message.orEmpty().toByteArray())
         }
