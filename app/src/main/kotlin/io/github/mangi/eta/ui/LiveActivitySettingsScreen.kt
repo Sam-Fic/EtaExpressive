@@ -27,11 +27,16 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 
 /**
- * 实时活动设置：运行状态上岛（执行通知卡提升为 Live Update，由各厂商桥接成岛）、
- * 提醒呈现方式（原生 / 小米超级岛 / ColorOS 流体云）、任务结束提醒与前台抑制。
- * 任务结束提醒是整族总闸（岛终态 + 完成/失败/停止横幅 + 等待回答横幅），关闭后一条都不发。
- * 全部走本地 Agent 配置（[Prefs.Keys.LOCAL_AGENT_KEYS] 同库），消费方在通知链路上
- * 各自尊重总开关与呈现方式。
+ * 实时活动设置，分两组，别混读：
+ *
+ * - 「运行中」管的是执行期间那条常驻卡——是否上岛（[Prefs.Keys.LIVE_ACTIVITY_ENABLE]）、
+ *   Eta 界面可见时是否收起它（[Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS]）。后者只撤卡，
+ *   租约与提醒链路都不受它影响（消费方见 AgentExecutionService.suppressionActive）。
+ * - 「提醒」管任务结束时发不发（[Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER]，整族总闸：
+ *   岛终态 + 完成/失败/停止横幅 + 等待回答横幅，关闭后一条都不发）与呈现方式
+ *   （[Prefs.Keys.LIVE_ACTIVITY_STYLE]，取码提醒等非运行类提醒也消费它，故不随总开关置灰）。
+ *
+ * 全部走本地 Agent 配置（[Prefs.Keys.LOCAL_AGENT_KEYS] 同库），消费方在通知链路上各自尊重。
  */
 @Composable
 internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
@@ -53,16 +58,17 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.live_activity_settings_title),
         onBack = onBack,
     ) {
-        item(key = "live_activity_switches") {
+        // ① 运行中：两条都只作用于执行期间那条常驻卡，与下面「提醒」组的发不发无关。
+        item(key = "live_activity_running_group") {
             EtaSegmentedColumn(
                 modifier = Modifier.padding(
                     start = EtaGroupHorizontalPadding,
                     end = EtaGroupHorizontalPadding,
                     bottom = EtaSegmentedGroupSpacing,
                 ),
-                title = stringResource(R.string.live_activity_group_title),
+                title = stringResource(R.string.live_activity_group_running_title),
             ) {
-                item(key = "enable") {
+                item(key = "running_enable") {
                     EtaSwitchRow(
                         title = stringResource(R.string.live_activity_enable_title),
                         summary = stringResource(R.string.live_activity_enable_summary),
@@ -74,7 +80,51 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
                         },
                     )
                 }
-                item(key = "notify_style") {
+                item(key = "running_suppress") {
+                    var checked by remember {
+                        mutableStateOf(Prefs.isEnabled(Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS))
+                    }
+                    EtaSwitchRow(
+                        title = stringResource(R.string.live_suppress_enable_title),
+                        summary = stringResource(R.string.live_suppress_enable_summary),
+                        leading = { PreferenceIcon(icon = Icons.Rounded.NotificationsOff) },
+                        checked = checked,
+                        enabled = masterEnabled,
+                        onCheckedChange = { value ->
+                            checked = value
+                            Prefs.putBoolean(Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS, value)
+                        },
+                    )
+                }
+            }
+        }
+        // ② 提醒：总闸决定结束/等待时发不发，呈现方式决定它（含取码提醒）长什么样。
+        item(key = "live_activity_alerts_group") {
+            EtaSegmentedColumn(
+                modifier = Modifier.padding(
+                    start = EtaGroupHorizontalPadding,
+                    end = EtaGroupHorizontalPadding,
+                    bottom = EtaSegmentedGroupSpacing,
+                ),
+                title = stringResource(R.string.live_activity_group_alerts_title),
+            ) {
+                item(key = "alerts_completion") {
+                    var checked by remember {
+                        mutableStateOf(Prefs.isEnabled(Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER))
+                    }
+                    EtaSwitchRow(
+                        title = stringResource(R.string.live_completion_enable_title),
+                        summary = stringResource(R.string.live_completion_enable_summary),
+                        leading = { PreferenceIcon(icon = Icons.Rounded.NotificationsActive) },
+                        checked = checked,
+                        enabled = masterEnabled,
+                        onCheckedChange = { value ->
+                            checked = value
+                            Prefs.putBoolean(Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER, value)
+                        },
+                    )
+                }
+                item(key = "alerts_notify_style") {
                     EtaSegmentedDropdownRow(
                         title = stringResource(R.string.live_activity_notify_style_title),
                         summary = stringResource(R.string.live_activity_notify_style_summary),
@@ -99,38 +149,6 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
-                        },
-                    )
-                }
-                item(key = "completion") {
-                    var checked by remember {
-                        mutableStateOf(Prefs.isEnabled(Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER))
-                    }
-                    EtaSwitchRow(
-                        title = stringResource(R.string.live_completion_enable_title),
-                        summary = stringResource(R.string.live_completion_enable_summary),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.NotificationsActive) },
-                        checked = checked,
-                        enabled = masterEnabled,
-                        onCheckedChange = { value ->
-                            checked = value
-                            Prefs.putBoolean(Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER, value)
-                        },
-                    )
-                }
-                item(key = "suppress") {
-                    var checked by remember {
-                        mutableStateOf(Prefs.isEnabled(Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS))
-                    }
-                    EtaSwitchRow(
-                        title = stringResource(R.string.live_suppress_enable_title),
-                        summary = stringResource(R.string.live_suppress_enable_summary),
-                        leading = { PreferenceIcon(icon = Icons.Rounded.NotificationsOff) },
-                        checked = checked,
-                        enabled = masterEnabled,
-                        onCheckedChange = { value ->
-                            checked = value
-                            Prefs.putBoolean(Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS, value)
                         },
                     )
                 }

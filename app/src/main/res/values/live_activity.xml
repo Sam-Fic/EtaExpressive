@@ -3,7 +3,8 @@
     <string name="live_activity_channel">Live activities</string>
     <string name="execution_island_channel_name">Run status (live)</string>
     <string name="live_activity_settings_title">Live activities</string>
-    <string name="live_activity_group_title">Run notifications</string>
+    <string name="live_activity_group_running_title">While running</string>
+    <string name="live_activity_group_alerts_title">Alerts</string>
     <string name="live_activity_enable_title">Show run status on the island</string>
     <string name="live_activity_enable_summary">While a task runs, live progress appears on the status-bar island (ColorOS Fluid Cloud / HyperOS Super Island)</string>
     <string name="live_activity_notify_style_title">Notification style</string>
@@ -14,7 +15,7 @@
     <string name="live_completion_enable_title">Task-end alerts</string>
     <string name="live_completion_enable_summary">Alerts when a task completes, fails, or waits for your answer; shown on the island when supported, otherwise as a banner</string>
     <string name="live_suppress_enable_title">Hide the running card in app</string>
-    <string name="live_suppress_enable_summary">While Eta is on screen, remove the persistent running notification; it comes back when you leave</string>
+    <string name="live_suppress_enable_summary">While Eta is on screen, remove the persistent running card; it returns when you leave</string>
     <string name="live_completion_done">Task completed</string>
     <string name="live_completion_failed">Task failed</string>
     <string name="live_completion_stopped">Task stopped</string>

@@ -3,7 +3,8 @@
     <string name="live_activity_channel">即時活動</string>
     <string name="execution_island_channel_name">執行狀態（即時活動）</string>
     <string name="live_activity_settings_title">即時活動</string>
-    <string name="live_activity_group_title">執行通知</string>
+    <string name="live_activity_group_running_title">執行中</string>
+    <string name="live_activity_group_alerts_title">提醒</string>
     <string name="live_activity_enable_title">執行狀態上島</string>
     <string name="live_activity_enable_summary">任務執行期間在狀態列島上即時展示進度（ColorOS 流體雲 / 澎湃OS 超級島）</string>
     <string name="live_activity_notify_style_title">通知方式</string>
@@ -14,7 +15,7 @@
     <string name="live_completion_enable_title">任務結束提醒</string>
     <string name="live_completion_enable_summary">任務完成、失敗或在等回答時提醒，優先上島，島不可用時發橫幅</string>
     <string name="live_suppress_enable_title">前景收起執行卡</string>
-    <string name="live_suppress_enable_summary">Eta 在前景時撤下常駐執行通知，回到背景後恢復</string>
+    <string name="live_suppress_enable_summary">Eta 介面可見時撤下常駐的執行卡，回到背景自動恢復</string>
     <string name="live_completion_done">任務已完成</string>
     <string name="live_completion_failed">任務失敗</string>
     <string name="live_completion_stopped">任務已停止</string>

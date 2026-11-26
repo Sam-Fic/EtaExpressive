@@ -3,7 +3,8 @@
     <string name="live_activity_channel">实时活动</string>
     <string name="execution_island_channel_name">运行状态（实时活动）</string>
     <string name="live_activity_settings_title">实时活动</string>
-    <string name="live_activity_group_title">运行通知</string>
+    <string name="live_activity_group_running_title">运行中</string>
+    <string name="live_activity_group_alerts_title">提醒</string>
     <string name="live_activity_enable_title">运行状态上岛</string>
     <string name="live_activity_enable_summary">任务运行期间在状态栏岛上实时展示进度（ColorOS 流体云 / 澎湃OS 超级岛）</string>
     <string name="live_activity_notify_style_title">通知方式</string>
@@ -14,7 +15,7 @@
     <string name="live_completion_enable_title">任务结束提醒</string>
     <string name="live_completion_enable_summary">任务完成、失败或在等回答时提醒，优先上岛，岛不可用时发横幅</string>
     <string name="live_suppress_enable_title">前台收起运行卡</string>
-    <string name="live_suppress_enable_summary">Eta 在前台时撤下常驻运行通知，回到后台后恢复</string>
+    <string name="live_suppress_enable_summary">Eta 界面可见时撤下常驻的运行卡，回到后台自动恢复</string>
     <string name="live_completion_done">任务已完成</string>
     <string name="live_completion_failed">任务失败</string>
     <string name="live_completion_stopped">任务已停止</string>

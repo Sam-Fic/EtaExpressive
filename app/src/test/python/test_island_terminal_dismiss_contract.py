@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[4]
 NOTIFIER = ROOT / "app/src/main/kotlin/io/github/mangi/eta/agent/live/AgentCompletionNotifier.kt"
 RUNTIME = ROOT / "app/src/main/kotlin/io/github/mangi/eta/agent/runtime/AgentRuntimeService.kt"
 ACTIVITY = ROOT / "app/src/main/kotlin/io/github/mangi/eta/ui/MainActivity.kt"
+SETTINGS = ROOT / "app/src/main/kotlin/io/github/mangi/eta/ui/LiveActivitySettingsScreen.kt"
 
 
 class IslandTerminalDismissContractTest(unittest.TestCase):
@@ -148,6 +149,43 @@ class IslandTerminalDismissContractTest(unittest.TestCase):
         # 四颗 vector 素材必须在库里（引用没落地的图标名 = 静默退回应用图标）。
         for name in ("done", "failed", "stopped", "waiting"):
             self.assertTrue((ROOT / f"app/src/main/res/drawable/ic_task_state_{name}.xml").exists(), name)
+
+    def test_running_card_settings_are_grouped_away_from_the_alert_gate(self):
+        """「前台收起运行卡」只作用于执行期间那条常驻卡，必须与整族总闸分屏两组。
+
+        两条都带「前台」字样却管着互不相干的东西（可恢复的呈现 vs 发送即丢弃的门控），
+        同屏相邻会让用户以为开上它就等于结束提醒也安静了。分组之外还要钉住文案：
+        summary 的宾语只能是运行卡，不能再出现「前台」这种通用词。
+        """
+        screen = SETTINGS.read_text()
+        groups = screen.split("EtaSegmentedColumn(")[1:]
+        self.assertEqual(2, len(groups), "运行中与提醒应各自成组")
+        running, alerts = groups
+        self.assertIn("live_activity_group_running_title", running)
+        self.assertIn("live_activity_enable_title", running)
+        self.assertIn("live_suppress_enable_title", running)
+        self.assertNotIn("live_completion_enable_title", running)
+        self.assertIn("live_activity_group_alerts_title", alerts)
+        self.assertIn("live_completion_enable_title", alerts)
+        self.assertIn("live_activity_notify_style_title", alerts)
+        # 两个 EtaSegmentedColumn 摊进同一个 LazyColumn，条目 key 重复会直接崩。
+        keys = [part.split('"', 1)[0] for part in screen.split('item(key = "')[1:]]
+        self.assertEqual(6, len(keys), "6 = 2 个组容器条目 + 4 行设置项")
+        self.assertEqual(len(keys), len(set(keys)), f"设置项 key 重复：{keys}")
+        for locale, keyword in (
+            ("values", "running card"),
+            ("values-b+zh+Hans", "运行卡"),
+            ("values-b+zh+Hant", "執行卡"),
+        ):
+            path = ROOT / f"app/src/main/res/{locale}/live_activity.xml"
+            copy = path.read_text()
+            self.assertNotIn('<string name="live_activity_group_title">', copy, f"{locale} 还留着旧的合并组名")
+            self.assertIn('<string name="live_activity_group_running_title">', copy)
+            self.assertIn('<string name="live_activity_group_alerts_title">', copy)
+            summary = self.summary_line(path, "live_suppress_enable_summary")
+            self.assertIn(keyword, summary, "summary 没说清撤的是运行卡，读起来像通用静音")
+            self.assertNotIn("前台", summary)
+            self.assertNotIn("前景", summary)
 
     @staticmethod
     def summary_line(path, name: str) -> str:
