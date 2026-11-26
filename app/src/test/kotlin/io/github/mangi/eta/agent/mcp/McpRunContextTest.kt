@@ -198,6 +198,52 @@ class McpRunContextTest {
         assertEquals("needs_auth", snapshot.unavailableServers()["Demo"])
     }
 
+    @Test
+    fun runBudgetReservesLaterAlwaysLoadToolsWithoutReorderingSurvivors() {
+        val items = (0 until 64).toMutableList().apply { add(64) }
+        val selected = prioritizeAlwaysLoadWithinBudget(items, alwaysLoad = { it == 64 })
+
+        assertEquals(64, selected.size)
+        assertEquals((0 until 63).toList() + 64, selected)
+        assertEquals(0, prioritizeAlwaysLoadWithinBudget(items, maxItems = 0, alwaysLoad = { true }).size)
+    }
+
+    @Test
+    fun cachedCatalogAlsoKeepsLaterServerAlwaysLoadTool() {
+        val firstTools = (0 until 64).map { index ->
+            McpToolDefinition(name = "tool_$index", inputSchemaJson = """{"type":"object"}""")
+        }
+        val resident = McpToolDefinition(
+            name = "resident",
+            inputSchemaJson = """{"type":"object"}""",
+            alwaysLoad = true,
+        )
+        val servers = listOf(
+            McpServerSetting(
+                id = "first",
+                name = "First",
+                url = "https://example.com/first",
+                tools = firstTools,
+                enabledToolNames = firstTools.map { it.name }.toSet(),
+            ),
+            McpServerSetting(
+                id = "second",
+                name = "Second",
+                url = "https://example.com/second",
+                tools = listOf(resident),
+                enabledToolNames = setOf(resident.name),
+            ),
+        )
+        val tools = JSONArray()
+        McpRunSnapshot.appendCachedModelTools(tools, servers)
+        val names = (0 until tools.length()).map {
+            tools.getJSONObject(it).getJSONObject("function").getString("name")
+        }
+
+        assertEquals(64, names.size)
+        assertTrue(names.any { it.contains("resident") })
+    }
+
     private fun localServer(handler: (HttpExchange) -> Unit): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/mcp", handler)

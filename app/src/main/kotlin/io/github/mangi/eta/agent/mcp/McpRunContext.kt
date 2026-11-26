@@ -28,6 +28,31 @@ internal class McpRunTool(
     val bearerToken: String?,
 )
 
+/**
+ * 先为常驻工具保留预算，再按原目录顺序补普通工具；最终仍保持声明序且不超过单轮上限。
+ * 索引而不是对象身份用于去重，避免不同服务器里的同名工具互相挤掉。
+ */
+internal fun <T> prioritizeAlwaysLoadWithinBudget(
+    items: List<T>,
+    maxItems: Int = MAX_RUN_TOOLS,
+    alwaysLoad: (T) -> Boolean,
+): List<T> {
+    if (maxItems <= 0) return emptyList()
+    if (items.size <= maxItems) return items
+    val reservedIndices = items.withIndex()
+        .filter { (_, item) -> alwaysLoad(item) }
+        .take(maxItems)
+        .mapTo(mutableSetOf()) { it.index }
+    val selectedIndices = LinkedHashSet(reservedIndices)
+    for (index in items.indices) {
+        if (selectedIndices.size >= maxItems) break
+        selectedIndices += index
+    }
+    return selectedIndices.sorted().map(items::get)
+}
+
+private const val MAX_RUN_TOOLS = 64
+
 /** 本轮不可用的 MCP server：只描述快照事实，不触发重连或等待。 */
 internal data class McpUnavailableServer(
     val name: String,
@@ -135,32 +160,33 @@ internal class McpRunSnapshot(
         appendTools(destination, openedGroupIds = null)
     }
 
-    /** 固定描述格式：原生追加、常驻追加与切面渲染共用同一份，避免三处漂移。 */
-    private fun appendTool(destination: JSONArray, tool: McpRunTool) {
-        val description = buildString {
-            append("MCP 服务器「").append(tool.server.name).append("」提供的工具")
-            tool.definition.description.trim().takeIf { it.isNotBlank() }?.let {
-                append("。 ").append(it)
-            }
-        }
-        destination.put(
-            JSONObject()
-                .put("type", "function")
-                .put(
-                    "function",
-                    JSONObject()
-                        .put("name", tool.modelName)
-                        .put("description", description)
-                        .put("parameters", JSONObject(tool.definition.inputSchemaJson)),
-                ),
-        )
-    }
-
     companion object {
         /** 组索引一行的工具名摘录上限：索引的价值在短，全量名字交给搜索。 */
         private const val MCP_SUMMARY_TOOL_LIMIT = 6
 
         val EMPTY = McpRunSnapshot(emptyList())
+
+        /** 固定描述格式：原生追加、常驻追加与切面渲染共用同一份，避免三处漂移。 */
+        private fun appendTool(destination: JSONArray, tool: McpRunTool) {
+            val description = buildString {
+                append("MCP 服务器「").append(tool.server.name).append("」提供的工具")
+                tool.definition.description.trim().takeIf { it.isNotBlank() }?.let {
+                    append("。 ").append(it)
+                }
+            }
+            destination.put(
+                JSONObject()
+                    .put("type", "function")
+                    .put(
+                        "function",
+                        JSONObject()
+                            .put("name", tool.modelName)
+                            .put("description", description)
+                            .put("parameters", JSONObject(tool.definition.inputSchemaJson)),
+                    ),
+            )
+        }
+
         private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -168,32 +194,15 @@ internal class McpRunSnapshot(
             destination: JSONArray,
             servers: List<McpServerSetting>,
         ) {
-            var count = 0
-            servers.forEach { server ->
-                server.activeTools.forEach { tool ->
-                    if (count >= MAX_RUN_TOOLS) return
-                    val description = buildString {
-                        append("MCP 服务器「").append(server.name).append("」提供的工具")
-                        tool.description.trim().takeIf { it.isNotBlank() }?.let {
-                            append("。 ").append(it)
-                        }
-                    }
-                    runCatching {
-                        destination.put(
-                            JSONObject()
-                                .put("type", "function")
-                                .put(
-                                    "function",
-                                    JSONObject()
-                                        .put("name", modelToolName(server.id, tool.name))
-                                        .put("description", description)
-                                        .put("parameters", JSONObject(tool.inputSchemaJson)),
-                                ),
-                        )
-                        count++
-                    }
+            val candidates = servers.flatMap { server ->
+                server.activeTools.map { tool ->
+                    McpRunTool(modelToolName(server.id, tool.name), server, tool, null)
                 }
             }
+            prioritizeAlwaysLoadWithinBudget(candidates) { it.server.alwaysLoad || it.definition.alwaysLoad }
+                .forEach { tool ->
+                    runCatching { appendTool(destination, tool) }
+                }
         }
 
         suspend fun load(): McpRunSnapshot {
@@ -218,7 +227,7 @@ internal class McpRunSnapshot(
                 }.awaitAll().toMap()
             }
             val issues = mutableMapOf<String, McpUnavailableServer>()
-            val projected = mutableListOf<McpRunTool>()
+            val candidates = mutableListOf<McpRunTool>()
             configured.forEach { (configuredServer, bearerToken) ->
                 // An expired cache stays valid for THIS frozen run; refresh it for the next one
                 // instead of putting an MCP round trip in front of the model request.
@@ -240,14 +249,16 @@ internal class McpRunSnapshot(
                     )
                 }
                 for (tool in server.activeTools) {
-                    if (projected.size >= MAX_RUN_TOOLS) break
-                    projected += McpRunTool(
+                    candidates += McpRunTool(
                         modelName = modelToolName(server.id, tool.name),
                         server = server,
                         definition = tool,
                         bearerToken = bearerToken,
                     )
                 }
+            }
+            val projected = prioritizeAlwaysLoadWithinBudget(candidates) {
+                it.server.alwaysLoad || it.definition.alwaysLoad
             }
             return McpRunSnapshot(projected, issues)
         }
@@ -292,8 +303,6 @@ internal class McpRunSnapshot(
                 .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
             return "mcp_${serverPart}_${normalized}_$digest"
         }
-
-        private const val MAX_RUN_TOOLS = 64
     }
 }
 
