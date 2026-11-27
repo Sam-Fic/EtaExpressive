@@ -69,7 +69,7 @@ class SubAgentProfileDialogContractTest(unittest.TestCase):
     def test_every_open_is_owner_application_and_snapshot_bound(self):
         text = self.source('ui/components/SubAgentProfileConfigDialog.kt')
         for required in ('val openToken = Any()', 'editor.isDisposed', 'currentEditor !== editor',
-                         'currentEditor?.owner != owner', 'current.presetApplicationToken == expectedApplicationToken',
+                         'currentEditor?.owner != owner',
                          'config.detached()', 'expectedProfile ?: editor.newProfileDraft()',
                          'DisposableEffect(session)', 'onDispose { session.dismiss() }',
                          'session.canCommit(latestEditor, latestEnabled, capturedTicket)'):
@@ -81,7 +81,7 @@ class SubAgentProfileDialogContractTest(unittest.TestCase):
         text = self.source('ui/components/SubAgentProfileConfigDialog.kt')
         submission = text.split('// Snapshot every argument before suspension;', 1)[1].split('if (usable && modelPicker)', 1)[0]
         for required in ('val capturedDraft', 'val capturedTicket', 'val capturedExpected',
-                         'val capturedApplication', 'val capturedParallel', 'session.submitting = true',
+                         'val capturedParallel', 'session.submitting = true',
                          'scope.launch', 'commitProfileDraft(', 'WriteResult.Saved',
                          'R.string.sap_not_saved', 'finally { session.submitting = false }'):
             self.assertIn(required, submission)
@@ -113,12 +113,12 @@ class SubAgentProfileDialogContractTest(unittest.TestCase):
         self.assertIn('Icon(Icons.Rounded.MoreVert, stringResource(R.string.spr_config_for, profile.name)', row)
         self.assertIn('SubAgentProfileDraftSession.open(editor, profile)', row)
         self.assertIn('onLongClickLabel = stringResource(R.string.spr_adjust_thinking_for, profile.name)', row)
-        # 新增入口只在预设详情页（FAB）与行内溢出菜单；任何入口都不得预落一条代理。
-        settings = self.source('ui/SubAgentPresetDetailScreen.kt')
+        # 新增入口只在设置页目录（FAB）与行内溢出菜单；任何入口都不得预落一条代理。
+        settings = self.source('ui/SubAgentSettingsScreen.kt')
         self.assertNotIn('editor.add()', settings)
-        self.assertIn('SubAgentProfileDraftSession.open(editor)', settings)
-        self.assertIn('R.string.action_rename', settings)
-        self.assertIn('editor.remove(profile.id)', settings)
+        self.assertIn('SubAgentProfileDraftSession.open(catalogEditor)', settings)
+        self.assertIn('R.string.sas_rename_agent', settings)
+        self.assertIn('catalogEditor.remove(profile.id)', settings)
 
     def test_window_dialog_works_without_scaffold_and_scrolls_body_not_actions(self):
         text = self.source('ui/components/SubAgentProfileConfigDialog.kt')
@@ -142,8 +142,8 @@ class SubAgentProfileDialogContractTest(unittest.TestCase):
         # 官方 IconButton 内部已 minimumInteractiveComponentSize()，48dp 触摸目标不再手写。
         self.assertIn('IconButton(enabled = usable, onClick =', row)
         self.assertNotIn('Modifier.size(48.dp)', row)
-        # 详情页的新增 FAB 同样走官方容器尺寸，不手写 48dp 魔法数。
-        detail = self.source('ui/SubAgentPresetDetailScreen.kt')
+        # 设置页的新增 FAB 同样走官方容器尺寸，不手写 48dp 魔法数。
+        detail = self.source('ui/SubAgentSettingsScreen.kt')
         self.assertNotIn('Modifier.size(48.dp)', detail)
 
     def test_ui_fixture_uses_production_theme_without_overlay_host_workaround(self):

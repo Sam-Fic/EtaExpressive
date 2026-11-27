@@ -5,7 +5,6 @@ import io.github.mangi.eta.agent.delegation.ConversationSubAgentPreferences
 import io.github.mangi.eta.agent.delegation.SubAgentConfigKey
 import io.github.mangi.eta.agent.delegation.SubAgentModelDefaults
 import io.github.mangi.eta.agent.delegation.SubAgentPreferences
-import io.github.mangi.eta.agent.delegation.SubAgentPresetCatalog
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,10 +21,14 @@ internal object BackupSubAgentConfig {
     /** Full backup values use Prefs' type prefix. Validate BEFORE clearing local preferences. */
     fun containsPreferences(values: Map<String, String>): Boolean = values.keys.any(::isSubAgentPreference)
 
-    private fun isSubAgentPreference(key: String): Boolean = key == SEED || key == SubAgentPresetCatalog.KEY ||
-        key == SubAgentModelDefaults.KEY || key == MARKER || key == ConversationSubAgentPreferences.UI_DRAFT_KEY ||
+    private fun isSubAgentPreference(key: String): Boolean =
+        key == SEED || key == SubAgentModelDefaults.KEY || key == MARKER || key == ConversationSubAgentPreferences.UI_DRAFT_KEY ||
         key.startsWith(PREFIX) ||
         key.startsWith(ConversationSubAgentPreferences.BIND_PREFIX)
+
+    /** 旧版 p_ 预设组 owner 与目录键：迁移 v3 后已不存在，恢复时必须丢弃，不能写回设备。 */
+    private fun isLegacyPresetOwner(key: String): Boolean =
+        key == "agent_conversation_child_preset_catalog_v1" || key.startsWith(PREFIX + "p_")
 
     /** Exact historical namespaces only; never filter provider, chat or general model settings. */
     private fun isLegacyPreference(key: String): Boolean = key == SubAgentPreferences.PROFILES_KEY ||
@@ -75,14 +78,14 @@ internal object BackupSubAgentConfig {
         }
         validateExternalPreferences(incoming, store)
         return if (incoming[MARKER] == COMPLETED_MARKER) {
-            incoming.filterKeys { !isLegacyPreference(it) } + mapOf(
+            incoming.filterKeys { !isLegacyPreference(it) && !isLegacyPresetOwner(it) } + mapOf(
                 MARKER to COMPLETED_MARKER,
                 SubAgentPreferences.PROFILES_KEY to "s:${JSONObject().put("version", 1).put("agents", JSONArray())}",
                 ConversationSubAgentPreferences.UI_DRAFT_KEY to
                     (incoming[ConversationSubAgentPreferences.UI_DRAFT_KEY] ?: "s:"),
             )
         } else {
-            incoming.filterKeys { !isSubAgentPreference(it) && !isLegacyPreference(it) } +
+            incoming.filterKeys { !isSubAgentPreference(it) && !isLegacyPreference(it) && !isLegacyPresetOwner(it) } +
                 current.filterKeys(::isCurrentGenerationPreference)
         }
     }

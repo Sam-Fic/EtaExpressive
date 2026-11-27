@@ -83,52 +83,45 @@ class ConversationSubAgentPreferencesSafetyTest {
         assertEquals(before, b.export(c("a")))
     }
 
-    @Test fun failedPresetCreationFencesCatalogAndPayloadUntilOriginalsAreRecovered() {
+    @Test fun failedGlobalCatalogWriteFencesEveryInstanceUntilExplicitRecovery() {
         val prefs = FalseAfterMemory(prefs())
         val a = ConversationSubAgentPreferences(prefs)
         val b = ConversationSubAgentPreferences(prefs)
         val before = prefs.all.toMap()
         val revision = a.revision.value
         prefs.failures = 2
-        assertThrows(IllegalStateException::class.java) { a.addPreset("Explicit group") }
+        assertThrows(IllegalStateException::class.java) {
+            a.update(SubAgentConfigKey.Global) { it.copy(profiles = listOf(SubAgentProfile("g", "显式代理"))) }
+        }
         assertEquals(revision, b.revision.value)
-        assertThrows(IllegalStateException::class.java) { b.presetExists(SubAgentPresetCatalog.DEFAULT_ID) }
-        assertThrows(IllegalStateException::class.java) { b.addPreset("不能绕过") }
-        assertThrows(IllegalStateException::class.java) { b.presets() }
+        assertThrows(IllegalStateException::class.java) { b.snapshot(SubAgentConfigKey.Global) }
         assertTrue(a.recoverDurability())
         assertEquals(before, prefs.all)
         assertEquals(revision, a.revision.value)
-        assertTrue(b.presets().isEmpty())
+        assertTrue(b.snapshot(SubAgentConfigKey.Global).profiles.isEmpty())
         b.validateRestoredPreferences()
     }
 
-    @Test fun failedPresetAddRenameDeleteEditAndApplyShareFenceAndKeepOriginalRevisions() {
+    @Test fun failedGlobalAndSessionWritesShareFenceAndKeepOriginalRevisions() {
         val prefs = FalseAfterMemory(prefs())
         val a = ConversationSubAgentPreferences(prefs)
         val b = ConversationSubAgentPreferences(prefs)
-        val preset = a.addPreset("安全组")
         val owner = c("target")
         a.createConversation(owner)
-        val presetOwner = SubAgentConfigKey.Preset(preset.id)
         val operations: List<() -> Unit> = listOf(
-            { a.addPreset("新组"); Unit },
-            { a.renamePreset(preset.id, "重命名"); Unit },
-            { a.removePreset(preset.id); Unit },
-            { a.update(presetOwner) { it.copy(enabled = false) }; Unit },
-            { a.applyPreset(owner, preset.id); Unit },
+            { a.update(SubAgentConfigKey.Global) { it.copy(profiles = listOf(SubAgentProfile("g", "目录代理"))) }; Unit },
+            { a.update(owner) { it.copy(enabled = false) }; Unit },
+            { a.update(owner) { it.copy(hiddenProfileIds = setOf("g")) }; Unit },
         )
         operations.forEach { operation ->
             val before = prefs.all.toMap()
             val revision = a.revision.value
             val targetRevision = a.revision(owner).value
-            val presetRevision = a.revision(presetOwner).value
             prefs.failures = 2
             assertThrows(IllegalStateException::class.java) { operation() }
             assertEquals(revision, b.revision.value)
             assertEquals(targetRevision, b.revision(owner).value)
-            assertEquals(presetRevision, b.revision(presetOwner).value)
-            assertThrows(IllegalStateException::class.java) { b.presets() }
-            assertThrows(IllegalStateException::class.java) { b.applyPreset(owner, preset.id) }
+            assertThrows(IllegalStateException::class.java) { b.snapshot(SubAgentConfigKey.Global) }
             assertTrue(b.recoverDurability())
             assertEquals(before, prefs.all)
             assertEquals(revision, a.revision.value)
@@ -226,10 +219,11 @@ class ConversationSubAgentPreferencesSafetyTest {
         assertEquals("preserved", storage.getString("chat_history", null))
         assertFalse(storage.contains("agent_child_0_enabled")); assertFalse(storage.contains(pool.legacyKey()))
         assertFalse(storage.contains("agent_collaboration_old"))
-        assertFalse(repo.snapshot(c("new")).enabled); assertTrue(repo.snapshot(c("new")).profiles.isEmpty())
-        assertTrue(repo.presets().isEmpty()); SubAgentModelDefaults.validate(storage.getString(SubAgentModelDefaults.KEY, null)!!)
+        assertTrue(repo.snapshot(c("new")).enabled); assertTrue(repo.snapshot(c("new")).profiles.isEmpty())
+        assertTrue(repo.snapshot(SubAgentConfigKey.Global).profiles.isEmpty())
+        SubAgentModelDefaults.validate(storage.getString(SubAgentModelDefaults.KEY, null)!!)
         val owner = repo.createDraft(); repo.update(owner) { it.copy(profiles = listOf(SubAgentProfile("new", "New")), enabled = true) }
-        repo.addPreset("New preset")
+        repo.update(SubAgentConfigKey.Global) { it.copy(profiles = listOf(SubAgentProfile("global", "Global"))) }
         val after = storage.all.toMap(); val afterRevision = repo.revision.value
         assertTrue(ConversationSubAgentPreferences(storage).resetLegacyConfigurationOnce())
         assertEquals(after, storage.all); assertEquals(afterRevision, repo.revision.value)

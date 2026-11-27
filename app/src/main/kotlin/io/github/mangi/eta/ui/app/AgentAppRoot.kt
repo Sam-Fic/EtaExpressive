@@ -1739,14 +1739,6 @@ fun AgentAppRoot(
             entry<AppRoute.SubAgents>(swipeDismiss = navSwipeDismiss) {
                 io.github.mangi.eta.ui.SubAgentSettingsScreen(
                     onBack = ::popRoute,
-                    onOpenPreset = { presetId -> pushRoute(AppRoute.SubAgentPresetDetail(presetId)) },
-                )
-            }
-            entry<AppRoute.SubAgentPresetDetail>(swipeDismiss = navSwipeDismiss) { route ->
-                io.github.mangi.eta.ui.SubAgentPresetDetailScreen(
-                    presetId = route.presetId,
-                    onBack = ::popRoute,
-                    isCurrentRoute = currentRoute == route,
                 )
             }
             entry<AppRoute.TitleModel>(swipeDismiss = navSwipeDismiss) {

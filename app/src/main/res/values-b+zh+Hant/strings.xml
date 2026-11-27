@@ -2646,6 +2646,11 @@
   <string name="sas_conversation_readonly">本工作階段設定目前無法修改</string>
   <string name="sas_auto_delegation">自動委派</string>
   <string name="sas_auto_delegation_desc">自動把委派任務交給子代理處理</string>
+  <string name="sas_catalog_title">子代理目錄</string>
+  <string name="sas_catalog_empty">尚無子代理，點右下角新增</string>
+  <string name="sas_session_visible_for">本工作階段顯示 %1$s</string>
+  <string name="sas_session_hint">點按代理列可覆寫模型與思考檔位；關閉開關後本工作階段不再下發該代理</string>
+  <string name="sas_session_no_catalog">目錄為空，請先在子代理目錄中新增</string>
   <string name="sas_conversation_tap_hint">點按代理列可調整模型與思考檔位</string>
   <string name="sas_apply_to_conversation">套用此群組到本工作階段</string>
   <string name="sas_applied_to_conversation">已套用到本工作階段</string>

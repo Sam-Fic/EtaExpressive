@@ -3,7 +3,6 @@ package io.github.mangi.eta.agent.tool
 import io.github.mangi.eta.agent.delegation.ConversationSubAgentPreferences
 import io.github.mangi.eta.agent.delegation.SubAgentConfigKey
 import io.github.mangi.eta.agent.delegation.SubAgentParallelModel
-import io.github.mangi.eta.agent.delegation.SubAgentPreset
 import io.github.mangi.eta.agent.delegation.SubAgentProfile
 import io.github.mangi.eta.agent.delegation.SubAgentTaskTier
 import io.github.mangi.eta.agent.model.ImageResolutionTier
@@ -19,215 +18,176 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 管理 Eta 自己的子代理组：组的增删改，以及组内子代理（名称、角色、模型、任务档位、推理强度）。
+ * 管理 Eta 的子代理。
  *
- * 复用设置页同一份存储（预设目录 + 每个 p_ 拥有者的配置），所以这里的改动与人手编辑完全等价。
- * 子代理配置在任务开始时冻结，因此任何改动都从下一次回复生效。
+ * 子代理属于一层全局目录（Global owner），所有会话默认继承目录里 enabled 的代理；
+ * 当前会话可以关掉自动委派（set_delegation）或逐条隐藏代理（set_visible）。
+ * 与设置页复用同一份存储，因此这里的改动与人手编辑完全等价，并从下一次回复生效。
  */
 internal class AgentSelfSubAgentTools(private val conversationId: String = "") {
 
     fun execute(args: JSONObject): String = io {
-        // 校验失败（组名不合法、存档损坏、存储耐久性未知）会抛出异常；
+        // 校验失败（名称不合法、存储耐久性未知）会抛出异常；
         // 工具门禁本身不捕获，所以在这里转成结构化错误回报给模型。
         try {
             when (val action = args.optString("action").trim()) {
                 "list" -> list()
-                "create_group" -> createGroup(args)
-                "rename_group" -> renameGroup(args)
-                "delete_group" -> deleteGroup(args)
-                "set_delegation" -> setDelegation(args)
                 "add_agent" -> addAgent(args)
                 "update_agent" -> updateAgent(args)
                 "remove_agent" -> removeAgent(args)
-                "apply" -> apply(args)
+                "set_delegation" -> setDelegation(args)
+                "set_visible" -> setVisible(args)
                 else -> error("INVALID_ARGUMENT", "action 取值无效：$action")
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Throwable) {
-            error("INTERNAL_ERROR", failure.message ?: "子代理组操作失败")
+            error("INTERNAL_ERROR", failure.message ?: "子代理操作失败")
         }
     }
 
     private suspend fun list(): String {
         val repository = ConversationSubAgentPreferences()
         val providers = ProviderRepository.allProviders()
-        val presets = repository.presets()
-        val appliedId = conversationId.takeIf { it.isNotBlank() }?.let { id ->
-            runCatching { repository.snapshot(SubAgentConfigKey.Conversation(id)).appliedPresetId }.getOrNull()
+        val catalog = repository.snapshot(SubAgentConfigKey.Global)
+        val session = conversationId.takeIf { it.isNotBlank() }?.let { id ->
+            runCatching { repository.snapshot(SubAgentConfigKey.Conversation(id)) }.getOrNull()
         }
-        val groups = JSONArray()
-        presets.forEach { preset ->
-            val agents = JSONArray()
-            preset.config.profiles.forEach { agents.put(profileDetail(it, providers)) }
-            groups.put(
-                JSONObject()
-                    .put("id", preset.id)
-                    .put("name", preset.name)
-                    .put("auto_delegation", preset.config.enabled)
-                    .put("sub_agent_count", preset.config.profiles.size)
-                    .put("applied_to_this_conversation", preset.id == appliedId)
-                    .put("sub_agents", agents),
+        val agents = JSONArray()
+        catalog.profiles.forEach { profile ->
+            agents.put(
+                profileDetail(profile, providers)
+                    .put("visible", session?.hiddenProfileIds?.contains(profile.id) != true),
             )
         }
         return JSONObject()
             .put("ok", true)
             .put("action", "list")
-            .put("applied_group_id", appliedId ?: "")
-            .put("groups", groups)
+            .put("auto_delegation", session?.enabled ?: true)
+            .put("sub_agent_count", catalog.profiles.size)
+            .put("sub_agents", agents)
             .toString()
-    }
-
-    private fun createGroup(args: JSONObject): String {
-        val name = args.optString("name").trim()
-        if (name.isBlank()) return error("INVALID_ARGUMENT", "create_group 需要提供 name")
-        if (name.length > MAX_NAME) return error("INVALID_ARGUMENT", "组名不能超过 $MAX_NAME 个字符")
-        val created = ConversationSubAgentPreferences().addPreset(name)
-        return groupResult("create_group", created)
-    }
-
-    private fun renameGroup(args: JSONObject): String {
-        val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
-        val name = args.optString("name").trim()
-        if (name.isBlank()) return error("INVALID_ARGUMENT", "rename_group 需要提供 name")
-        if (name.length > MAX_NAME) return error("INVALID_ARGUMENT", "组名不能超过 $MAX_NAME 个字符")
-        if (!repository.renamePreset(group.id, name)) return error("WRITE_FAILED", "重命名子代理组失败")
-        return groupResult("rename_group", group.copy(name = name))
-    }
-
-    private fun deleteGroup(args: JSONObject): String {
-        val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
-        if (!repository.removePreset(group.id)) return error("WRITE_FAILED", "删除子代理组失败")
-        return JSONObject()
-            .put("ok", true)
-            .put("action", "delete_group")
-            .put("group", groupSummary(group))
-            .put("effect", "next_reply")
-            .toString()
-    }
-
-    private fun setDelegation(args: JSONObject): String {
-        if (!args.has("enabled")) return error("INVALID_ARGUMENT", "set_delegation 需要提供 enabled")
-        val enabled = args.optBoolean("enabled")
-        val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
-        val result = repository.update(SubAgentConfigKey.Preset(group.id)) { it.copy(enabled = enabled) }
-        if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "写入子代理组失败")
-        return groupResult("set_delegation", result.config.let { group.copy(config = it) })
     }
 
     private suspend fun addAgent(args: JSONObject): String {
         val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
-        if (group.config.profiles.size >= MAX_AGENTS) return error("GROUP_FULL", "一个组最多 $MAX_AGENTS 个子代理")
+        val catalog = repository.snapshot(SubAgentConfigKey.Global)
+        if (catalog.profiles.size >= MAX_AGENTS) return error("CATALOG_FULL", "最多 $MAX_AGENTS 个子代理")
         val name = args.optString("agent_name").trim()
         if (name.isBlank()) return error("INVALID_ARGUMENT", "add_agent 需要提供 agent_name")
         if (name.length > MAX_NAME) return error("INVALID_ARGUMENT", "子代理名称不能超过 $MAX_NAME 个字符")
         val role = args.optString("role").trim().ifBlank { "implementation" }
         if (role !in ROLES) return error("INVALID_ARGUMENT", "role 取值无效：$role")
-        if (group.config.profiles.any { it.name.equals(name, ignoreCase = true) }) {
-            return error("NAME_TAKEN", "该组已有同名子代理：$name")
+        if (catalog.profiles.any { it.name.equals(name, ignoreCase = true) }) {
+            return error("NAME_TAKEN", "已有同名子代理：$name")
         }
         val base = SubAgentProfile(
             id = UUID.randomUUID().toString(), name = name, role = role,
             enabled = if (args.has("enabled")) args.optBoolean("enabled") else true,
         )
         val providers = ProviderRepository.allProviders()
-        when (val outcome = applyProfileFields(base, args, providers)) {
-            is Outcome.Failure -> return error(outcome.code, outcome.message)
+        return when (val outcome = applyProfileFields(base, args, providers)) {
+            is Outcome.Failure -> error(outcome.code, outcome.message)
             is Outcome.Ok -> {
                 val result = repository.updateConfirmedProfile(
-                    owner = SubAgentConfigKey.Preset(group.id),
+                    owner = SubAgentConfigKey.Global,
                     profileId = outcome.profile.id,
                     binding = outcome.binding,
                 ) { config -> config.copy(profiles = config.profiles + outcome.profile) }
                 if (result !is ConversationSubAgentPreferences.WriteResult.Saved) {
-                    return error("WRITE_FAILED", "写入子代理失败")
+                    error("WRITE_FAILED", "写入子代理失败")
+                } else {
+                    agentResult("add_agent", outcome.profile, providers)
                 }
-                return agentResult("add_agent", group, outcome.profile, providers)
             }
         }
     }
 
     private suspend fun updateAgent(args: JSONObject): String {
         val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
+        val catalog = repository.snapshot(SubAgentConfigKey.Global)
         val agentInput = args.optString("agent").trim()
         if (agentInput.isBlank()) return error("INVALID_ARGUMENT", "update_agent 需要提供 agent")
-        val current = group.config.profiles.firstOrNull { it.id == agentInput || it.name.equals(agentInput, ignoreCase = true) }
-            ?: return error("AGENT_NOT_FOUND", "组 ${group.name} 中没有子代理：$agentInput")
+        val current = catalog.profiles.firstOrNull { it.id == agentInput || it.name.equals(agentInput, ignoreCase = true) }
+            ?: return error("AGENT_NOT_FOUND", "目录中没有子代理：$agentInput")
         val providers = ProviderRepository.allProviders()
         val outcome = when (val value = applyProfileFields(current, args, providers)) {
             is Outcome.Failure -> return error(value.code, value.message)
             is Outcome.Ok -> value
         }
-        if (group.config.profiles.any { it.id != current.id && it.name.equals(outcome.profile.name, ignoreCase = true) }) {
-            return error("NAME_TAKEN", "该组已有同名子代理：${outcome.profile.name}")
+        if (catalog.profiles.any { it.id != current.id && it.name.equals(outcome.profile.name, ignoreCase = true) }) {
+            return error("NAME_TAKEN", "已有同名子代理：${outcome.profile.name}")
         }
         val result = repository.updateConfirmedProfile(
-            owner = SubAgentConfigKey.Preset(group.id),
+            owner = SubAgentConfigKey.Global,
             profileId = current.id,
             binding = outcome.binding,
         ) { config -> config.copy(profiles = config.profiles.map { if (it.id == current.id) outcome.profile else it }) }
         if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "写入子代理失败")
-        return agentResult("update_agent", group, outcome.profile, providers)
+        return agentResult("update_agent", outcome.profile, providers)
     }
 
     private fun removeAgent(args: JSONObject): String {
         val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
+        val catalog = repository.snapshot(SubAgentConfigKey.Global)
         val agentInput = args.optString("agent").trim()
         if (agentInput.isBlank()) return error("INVALID_ARGUMENT", "remove_agent 需要提供 agent")
-        val current = group.config.profiles.firstOrNull { it.id == agentInput || it.name.equals(agentInput, ignoreCase = true) }
-            ?: return error("AGENT_NOT_FOUND", "组 ${group.name} 中没有子代理：$agentInput")
-        val result = repository.update(SubAgentConfigKey.Preset(group.id)) { config ->
+        val current = catalog.profiles.firstOrNull { it.id == agentInput || it.name.equals(agentInput, ignoreCase = true) }
+            ?: return error("AGENT_NOT_FOUND", "目录中没有子代理：$agentInput")
+        val result = repository.update(SubAgentConfigKey.Global) { config ->
             config.copy(profiles = config.profiles.filterNot { it.id == current.id })
         }
         if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "删除子代理失败")
         return JSONObject()
             .put("ok", true)
             .put("action", "remove_agent")
-            .put("group", groupSummary(group))
             .put("agent_id", current.id)
             .put("agent_name", current.name)
             .put("effect", "next_reply")
             .toString()
     }
 
-    private fun apply(args: JSONObject): String {
-        if (conversationId.isBlank()) return error("CONVERSATION_UNAVAILABLE", "当前没有可应用子代理组的会话")
-        val repository = ConversationSubAgentPreferences()
-        val group = requireGroup(repository, args) ?: return groupError(args)
-        val result = repository.applyPreset(SubAgentConfigKey.Conversation(conversationId), group.id)
-        if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "应用子代理组失败")
+    private fun setDelegation(args: JSONObject): String {
+        if (!args.has("enabled")) return error("INVALID_ARGUMENT", "set_delegation 需要提供 enabled")
+        val owner = sessionOwner() ?: return error("CONVERSATION_UNAVAILABLE", "当前没有可修改的会话")
+        val enabled = args.optBoolean("enabled")
+        val result = ConversationSubAgentPreferences().update(owner) { it.copy(enabled = enabled) }
+        if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "写入自动委派失败")
         return JSONObject()
             .put("ok", true)
-            .put("action", "apply")
-            .put("group", groupSummary(group))
-            .put("sub_agent_count", result.config.profiles.size)
+            .put("action", "set_delegation")
+            .put("auto_delegation", result.config.enabled)
             .put("effect", "next_reply")
             .toString()
     }
 
-    private fun requireGroup(repository: ConversationSubAgentPreferences, args: JSONObject): SubAgentPreset? {
-        val input = args.optString("group").trim()
-        if (input.isBlank()) return null
-        val presets = repository.presets()
-        return presets.firstOrNull { it.id.equals(input, ignoreCase = true) }
-            ?: presets.firstOrNull { it.name.equals(input, ignoreCase = true) }
-            ?: presets.firstOrNull { it.name.contains(input, ignoreCase = true) }
+    private fun setVisible(args: JSONObject): String {
+        if (!args.has("visible")) return error("INVALID_ARGUMENT", "set_visible 需要提供 visible")
+        val owner = sessionOwner() ?: return error("CONVERSATION_UNAVAILABLE", "当前没有可修改的会话")
+        val repository = ConversationSubAgentPreferences()
+        val agentInput = args.optString("agent").trim()
+        if (agentInput.isBlank()) return error("INVALID_ARGUMENT", "set_visible 需要提供 agent")
+        val catalog = repository.snapshot(SubAgentConfigKey.Global)
+        val agent = catalog.profiles.firstOrNull { it.id == agentInput || it.name.equals(agentInput, ignoreCase = true) }
+            ?: return error("AGENT_NOT_FOUND", "目录中没有子代理：$agentInput")
+        val visible = args.optBoolean("visible")
+        val result = repository.update(owner) { config ->
+            config.copy(hiddenProfileIds = if (visible) config.hiddenProfileIds - agent.id
+            else config.hiddenProfileIds + agent.id)
+        }
+        if (result !is ConversationSubAgentPreferences.WriteResult.Saved) return error("WRITE_FAILED", "写入可见性失败")
+        return JSONObject()
+            .put("ok", true)
+            .put("action", "set_visible")
+            .put("agent_id", agent.id)
+            .put("agent_name", agent.name)
+            .put("visible", visible)
+            .put("effect", "next_reply")
+            .toString()
     }
 
-    private fun groupError(args: JSONObject): String {
-        val input = args.optString("group").trim()
-        return if (input.isBlank()) {
-            error("INVALID_ARGUMENT", "该 action 需要提供 group")
-        } else {
-            error("GROUP_NOT_FOUND", "找不到子代理组：$input")
-        }
-    }
+    private fun sessionOwner(): SubAgentConfigKey.Conversation? =
+        conversationId.takeIf { it.isNotBlank() }?.let { SubAgentConfigKey.Conversation(it) }
 
     /** 把一个 profile 的字段改动落成新值；provider/model 会解析成真实实体并给出运行池绑定。 */
     private fun applyProfileFields(
@@ -310,29 +270,13 @@ internal class AgentSelfSubAgentTools(private val conversationId: String = "") {
         return SubAgentParallelModel(provider.id, model.modelId)
     }
 
-    private fun groupResult(action: String, preset: SubAgentPreset): String =
+    private fun agentResult(action: String, profile: SubAgentProfile, providers: List<ProviderSetting>): String =
         JSONObject()
             .put("ok", true)
             .put("action", action)
-            .put("group", groupSummary(preset))
-            .put("effect", "next_reply")
-            .toString()
-
-    private fun agentResult(action: String, preset: SubAgentPreset, profile: SubAgentProfile, providers: List<ProviderSetting>): String =
-        JSONObject()
-            .put("ok", true)
-            .put("action", action)
-            .put("group", groupSummary(preset))
             .put("sub_agent", profileDetail(profile, providers))
             .put("effect", "next_reply")
             .toString()
-
-    private fun groupSummary(preset: SubAgentPreset): JSONObject =
-        JSONObject()
-            .put("id", preset.id)
-            .put("name", preset.name)
-            .put("auto_delegation", preset.config.enabled)
-            .put("sub_agent_count", preset.config.profiles.size)
 
     private fun profileDetail(profile: SubAgentProfile, providers: List<ProviderSetting>): JSONObject {
         val provider = providers.firstOrNull { it.id == profile.providerId }

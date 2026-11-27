@@ -31,7 +31,7 @@ class SubAgentModelDefaultsEditorTest {
         val editor = ConversationSubAgentEditor(owner, repo, { provider }) { true }
         val confirmed = editor.changeProfileModel(editor.newProfileDraft(), selection).copy(role = "review", enabled = false,
             reasoning = ReasoningEffort.HIGH, gptSpeedByModel = mapOf("p\u0000selection" to GptSpeedMode.ULTRA_FAST))
-        assertTrue(editor.commitProfileDraft(confirmed, null, null, SubAgentParallelLimitChange(pool, 0, 1))
+        assertTrue(editor.commitProfileDraft(confirmed, null, SubAgentParallelLimitChange(pool, 0, 1))
             is ConversationSubAgentPreferences.WriteResult.Saved)
         val before = storage.all.toMap(); val revision = repo.revision.value
         val draft = editor.newProfileDraft()
@@ -52,7 +52,7 @@ class SubAgentModelDefaultsEditorTest {
         val first = editor.changeProfileModel(editor.newProfileDraft(), selection).copy(tier = SubAgentTaskTier.COMPLEX,
             enabled = false, reasoning = ReasoningEffort.HIGH,
             gptSpeedByModel = mapOf("p\u0000selection" to GptSpeedMode.FAST))
-        assertTrue(editor.commitProfileDraft(first, null, null, SubAgentParallelLimitChange(pool, 0, 1))
+        assertTrue(editor.commitProfileDraft(first, null, SubAgentParallelLimitChange(pool, 0, 1))
             is ConversationSubAgentPreferences.WriteResult.Saved)
         assertTrue(editor.saveModel(first.id, selection.copy(modelId = "second"), first) is ConversationSubAgentPreferences.WriteResult.Saved)
         assertTrue(editor.saveModel(first.id, selection) is ConversationSubAgentPreferences.WriteResult.Saved)
@@ -61,7 +61,7 @@ class SubAgentModelDefaultsEditorTest {
         assertEquals(GptSpeedMode.FAST, switched.gptSpeedForModel()); assertEquals(0, repo.snapshot(owner).parallelLimit(pool))
         editor.remove(first.id)
         val draft = editor.changeProfileModel(editor.newProfileDraft(), selection)
-        assertTrue(editor.commitProfileDraft(draft, null, null, SubAgentParallelLimitChange(pool, 0, 0))
+        assertTrue(editor.commitProfileDraft(draft, null, SubAgentParallelLimitChange(pool, 0, 0))
             is ConversationSubAgentPreferences.WriteResult.Saved)
         assertEquals(0, repo.modelDefaults(draft)?.parallelLimit)
     }
@@ -72,7 +72,7 @@ class SubAgentModelDefaultsEditorTest {
         val editor = ConversationSubAgentEditor(owner, repo, { imageProvider }) { true }
         val draft = editor.newProfileDraft().copy(role = "image_generation", providerId = "p", modelId = "selection",
             imageResolution = io.github.mangi.eta.agent.model.ImageResolutionTier.values.first(), reasoning = ReasoningEffort.OFF)
-        assertTrue(editor.commitProfileDraft(draft, null, null, null) is ConversationSubAgentPreferences.WriteResult.Saved)
+        assertTrue(editor.commitProfileDraft(draft, null, null) is ConversationSubAgentPreferences.WriteResult.Saved)
         val restored = editor.changeProfileModel(editor.newProfileDraft(), selection)
         assertEquals("image_generation", restored.role); assertEquals(draft.imageResolution, restored.imageResolution)
         assertEquals(selection.providerId, restored.providerId); assertEquals(selection.modelId, restored.modelId)
@@ -83,11 +83,11 @@ class SubAgentModelDefaultsEditorTest {
         var running = false
         val editor = ConversationSubAgentEditor(owner, repo, { provider }) { !running }
         val draft = editor.changeProfileModel(editor.newProfileDraft(), selection)
-        editor.commitProfileDraft(draft, null, null, null)
-        suspend fun rejected(profile: SubAgentProfile = draft, expected: SubAgentProfile? = null, token: String? = null,
+        editor.commitProfileDraft(draft, null, null)
+        suspend fun rejected(profile: SubAgentProfile = draft, expected: SubAgentProfile? = null,
             limit: SubAgentParallelLimitChange? = null, gate: () -> Boolean = { true }) {
             val before = storage.all.toMap(); val revision = repo.revision.value
-            assertEquals(ConversationSubAgentPreferences.WriteResult.Rejected, editor.commitProfileDraft(profile, expected, token, limit, gate))
+            assertEquals(ConversationSubAgentPreferences.WriteResult.Rejected, editor.commitProfileDraft(profile, expected, limit, gate))
             assertEquals(before, storage.all); assertEquals(revision, repo.revision.value)
         }
         rejected() // repeated add
@@ -98,7 +98,7 @@ class SubAgentModelDefaultsEditorTest {
         rejected(latest, latest, limit = SubAgentParallelLimitChange(SubAgentParallelModel("p", "selection"), 2, 1))
         rejected(latest, latest, gate = { false })
         running = true; rejected(latest, latest); running = false
-        val preset = repo.addPreset("Replacement"); editor.applyPreset(preset.id)
+        editor.updateProfile(draft.id) { it.copy(name = "Replacement") }
         rejected(latest, null)
     }
 
@@ -109,7 +109,7 @@ class SubAgentModelDefaultsEditorTest {
         val lookup = CompletableDeferred<ProviderSetting?>()
         val editor = ConversationSubAgentEditor(owner, repo, { lookup.await() }) { true }
         val pending = async(start = CoroutineStart.UNDISPATCHED) {
-            editor.commitProfileDraft(original.copy(reasoning = ReasoningEffort.HIGH), original, null, null)
+            editor.commitProfileDraft(original.copy(reasoning = ReasoningEffort.HIGH), original, null)
         }
         assertFalse(pending.isCompleted)
         // Progress here while provider lookup is suspended proves the owner transaction has not begun.
@@ -129,7 +129,7 @@ class SubAgentModelDefaultsEditorTest {
         val editor = ConversationSubAgentEditor(owner, repo, { lookup.await() }) { true }
         val draft = editor.changeProfileModel(editor.newProfileDraft(), selection)
         assertFalse(repo.ownerState(owner).exists); assertEquals(before, storage.all); assertEquals(revision, repo.revision.value)
-        val pending = async(start = CoroutineStart.UNDISPATCHED) { editor.commitProfileDraft(draft, null, null, null) }
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { editor.commitProfileDraft(draft, null, null) }
         assertFalse(pending.isCompleted); assertEquals(before, storage.all); assertEquals(revision, repo.revision.value)
         repo.createDraft() // An unrelated owner's revision must not reject the first explicit save.
         assertFalse(repo.ownerState(owner).exists)
@@ -145,7 +145,7 @@ class SubAgentModelDefaultsEditorTest {
         val editor = ConversationSubAgentEditor(owner, repo, { lookup.await() }) { true }
         val draft = editor.changeProfileModel(editor.newProfileDraft(), selection).copy(reasoning = ReasoningEffort.HIGH)
         val pending = async(start = CoroutineStart.UNDISPATCHED) {
-            editor.commitProfileDraft(draft, null, null, SubAgentParallelLimitChange(pool, 0, 1))
+            editor.commitProfileDraft(draft, null, SubAgentParallelLimitChange(pool, 0, 1))
         }
         assertFalse(pending.isCompleted)
         assertTrue(repo.delete(owner)) // Deletion progresses while provider lookup is suspended.
@@ -166,7 +166,7 @@ class SubAgentModelDefaultsEditorTest {
             val editor = ConversationSubAgentEditor(owner, repo, { lookup.await() }) { true }
             val draft = editor.changeProfileModel(editor.newProfileDraft(), selection).copy(reasoning = ReasoningEffort.HIGH)
             val pending = async(start = CoroutineStart.UNDISPATCHED) {
-                editor.commitProfileDraft(draft, null, null, SubAgentParallelLimitChange(pool, 0, 1))
+                editor.commitProfileDraft(draft, null, SubAgentParallelLimitChange(pool, 0, 1))
             }
             assertFalse(pending.isCompleted)
             val other = ConversationSubAgentPreferences(storage)
@@ -181,18 +181,17 @@ class SubAgentModelDefaultsEditorTest {
         }
     }
 
-    @Test fun presetApplicationAndSwitchesDoNotCollectAndPayloadRemainsIndependent() = runBlocking {
+    @Test fun sessionOverridesDoNotCollectDefaultsAndCatalogPayloadRemainsIndependent() = runBlocking {
         val storage = prefs(); val repo = ConversationSubAgentPreferences(storage); val owner = repo.createDraft()
-        val preset = repo.addPreset("Source"); val presetOwner = SubAgentConfigKey.Preset(preset.id)
-        repo.update(presetOwner) { it.copy(profiles = listOf(SubAgentProfile("source", "Source", providerId = "p", modelId = "selection"))) }
-        val payload = repo.export(presetOwner)
+        val catalogProfile = SubAgentProfile("source", "Source", providerId = "p", modelId = "selection")
+        repo.update(SubAgentConfigKey.Global) { it.copy(profiles = listOf(catalogProfile)) }
+        val payload = repo.export(SubAgentConfigKey.Global)
         val editor = ConversationSubAgentEditor(owner, repo, { provider }) { true }
-        editor.applyPreset(preset.id); editor.setEnabled(true); repo.presets()
+        editor.setEnabled(true)
         assertFalse(storage.contains(SubAgentModelDefaults.KEY))
-        val old = repo.snapshot(owner).profiles.single(); val token = repo.snapshot(owner).presetApplicationToken
-        assertTrue(editor.commitProfileDraft(old.copy(reasoning = ReasoningEffort.LOW), old, token, null)
+        assertTrue(editor.commitProfileDraft(catalogProfile.copy(reasoning = ReasoningEffort.LOW), catalogProfile, null)
             is ConversationSubAgentPreferences.WriteResult.Saved)
-        assertEquals(payload, repo.export(presetOwner))
-        assertEquals(ReasoningEffort.LOW, repo.modelDefaults(old)?.reasoning)
+        assertEquals(payload, repo.export(SubAgentConfigKey.Global))
+        assertEquals(ReasoningEffort.LOW, repo.modelDefaults(catalogProfile)?.reasoning)
     }
 }

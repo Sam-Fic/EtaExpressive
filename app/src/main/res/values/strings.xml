@@ -2481,6 +2481,11 @@
   <string name="sas_conversation_readonly">This conversation cannot be modified right now</string>
   <string name="sas_auto_delegation">Auto-delegation</string>
   <string name="sas_auto_delegation_desc">Hand delegated tasks to sub-agents automatically</string>
+  <string name="sas_catalog_title">Sub-agent catalog</string>
+  <string name="sas_catalog_empty">No sub-agents yet. Add one with the button at the bottom right</string>
+  <string name="sas_session_visible_for">Show %1$s in this conversation</string>
+  <string name="sas_session_hint">Tap an agent row to override its model or thinking tier; turn the switch off to exclude it from this conversation</string>
+  <string name="sas_session_no_catalog">The catalog is empty. Add sub-agents first</string>
   <string name="sas_conversation_tap_hint">Tap an agent row to adjust its model or thinking tier</string>
   <string name="sas_apply_to_conversation">Apply to this conversation</string>
   <string name="sas_applied_to_conversation">Applied to this conversation</string>

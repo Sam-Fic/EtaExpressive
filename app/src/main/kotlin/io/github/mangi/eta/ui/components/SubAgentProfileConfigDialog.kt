@@ -44,7 +44,6 @@ import kotlinx.coroutines.launch
 internal class SubAgentProfileDraftSession private constructor(
     val editor: ConversationSubAgentEditor,
     val expectedProfile: SubAgentProfile?,
-    val expectedApplicationToken: String?,
     private val openedConfig: ConversationSubAgentConfig,
     initialDraft: SubAgentProfile,
 ) {
@@ -66,8 +65,7 @@ internal class SubAgentProfileDraftSession private constructor(
     fun isCurrent(currentEditor: ConversationSubAgentEditor?, allowed: Boolean): Boolean {
         if (!active || !allowed || editor.isDisposed || currentEditor !== editor || currentEditor?.owner != owner) return false
         // A durability failure is recoverable in this form; never discard its draft just for Error.
-        val current = (editor.state as? SubAgentEditorState.Loaded)?.config ?: return true
-        return editor.canEdit() && current.presetApplicationToken == expectedApplicationToken
+        return editor.canEdit()
     }
     fun canCommit(currentEditor: ConversationSubAgentEditor?, allowed: Boolean, ticket: Any = openToken): Boolean =
         ticket === openToken && isCurrent(currentEditor, allowed) && editor.enabled
@@ -120,8 +118,8 @@ internal class SubAgentProfileDraftSession private constructor(
         fun open(editor: ConversationSubAgentEditor, expectedProfile: SubAgentProfile? = null): SubAgentProfileDraftSession? {
             if (!editor.enabled) return null
             val config = (editor.state as? SubAgentEditorState.Loaded)?.config ?: return null
-            if (expectedProfile != null && config.profiles.singleOrNull { it.id == expectedProfile.id } != expectedProfile) return null
-            return SubAgentProfileDraftSession(editor, expectedProfile, config.presetApplicationToken,
+            // 提交时以 expectedProfile 做 CAS；会话尚未建立覆盖时也允许打开（目录基线仍有效）。
+            return SubAgentProfileDraftSession(editor, expectedProfile,
                 config.detached(), expectedProfile ?: editor.newProfileDraft())
         }
     }
@@ -233,14 +231,13 @@ internal fun SubAgentProfileConfigDialog(
                                         val capturedDraft = session.draft.copy(name = session.name.trim())
                                         val capturedTicket = session.openToken
                                         val capturedExpected = session.expectedProfile
-                                        val capturedApplication = session.expectedApplicationToken
                                         val capturedParallel = session.parallelChange()
                                         session.submitting = true
                                         session.error = null
                                         scope.launch {
                                             try {
                                                 val result = session.editor.commitProfileDraft(capturedDraft, capturedExpected,
-                                                    capturedApplication, capturedParallel, canCommit = {
+                                                    capturedParallel, canCommit = {
                                                         session.canCommit(latestEditor, latestEnabled, capturedTicket)
                                                     })
                                                 if (result is ConversationSubAgentPreferences.WriteResult.Saved &&

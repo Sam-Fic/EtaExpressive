@@ -112,10 +112,6 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object SubAgents : AppRoute
 
-    /** 子代理预设组详情：组内子代理配置。独立路由才能获得与兄弟页面一致的入栈/出栈转场。 */
-    @Serializable
-    data class SubAgentPresetDetail(val presetId: String) : AppRoute
-
     @Serializable
     data object VoiceModeSettings : AppRoute
 

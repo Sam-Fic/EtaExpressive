@@ -76,7 +76,7 @@ class SubAgentResetLifecycleContractTest(unittest.TestCase):
         policy = boundary.split('fun preferencesForRestore(', 1)[1].split(
             'fun restoreExactPreferences(', 1)[0]
         marked, old = policy.split('} else {', 1)
-        self.assertIn('incoming.filterKeys { !isLegacyPreference(it) }', marked)
+        self.assertIn('incoming.filterKeys { !isLegacyPreference(it) && !isLegacyPresetOwner(it) }', marked)
         self.assertIn('SubAgentPreferences.PROFILES_KEY to "s:${JSONObject().put("version", 1).put("agents", JSONArray())}"', marked)
         self.assertIn('(incoming[ConversationSubAgentPreferences.UI_DRAFT_KEY] ?: "s:")', marked)
         # Incoming current owners/defaults are not overlaid with device-local ones or frozen seed.

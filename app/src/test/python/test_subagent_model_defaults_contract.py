@@ -21,7 +21,7 @@ class SubAgentModelDefaultsContractTest(unittest.TestCase):
         self.assertIn('internal object SubAgentModelDefaults', self.defaults)
         self.assertIn('const val KEY = "agent_subagent_model_defaults_v1"', self.defaults)
         self.assertIn('fun validate(raw: String)', self.defaults)
-        self.assertIn('RESET_MARKER_KEY = "agent_subagent_configuration_reset_v2"', self.repo)
+        self.assertIn('RESET_MARKER_KEY = "agent_subagent_configuration_reset_v3"', self.repo)
         self.assertIn('fun resetLegacyConfigurationOnce(): Boolean', self.repo)
         self.assertIn('fun isConfigurationResetComplete(): Boolean', self.repo)
 
@@ -42,7 +42,7 @@ class SubAgentModelDefaultsContractTest(unittest.TestCase):
         self.assertLess(confirm.index('providerLookup('), confirm.index('repository.updateConfirmedProfile('))
         self.assertIn('owner is SubAgentConfigKey.Draft && !capturedOwnerState.exists', confirm)
         self.assertIn('expectedOwnerState = capturedOwnerState', confirm)
-        for check in ('current != expectedProfile', 'current != null', 'old.presetApplicationToken != expectedApplicationToken',
+        for check in ('current != expectedProfile', 'existing != null',
                       'old.parallelLimit(parallelLimitChange.model) != parallelLimitChange.expected',
                       'parallelLimitChange.model != binding', 'model.supportsSpeechSynthesis',
                       'old.parallelLimits', 'enabled && canCommit()'):
@@ -78,10 +78,10 @@ class SubAgentModelDefaultsContractTest(unittest.TestCase):
         self.assertIn('transaction(mapOf(key(owner) to encode(config.detached())), owner)', recreate)
 
     def test_reset_is_explicit_typed_and_whitelisted(self):
-        reset = self.repo.split('fun resetLegacyConfigurationOnce()', 1)[1].split('private fun seed()', 1)[0]
+        reset = self.repo.split('fun resetLegacyConfigurationOnce()', 1)[1].split('private fun legacyCatalogEntries()', 1)[0]
         self.assertIn('if (isConfigurationResetComplete())', reset)
         for write in ('changes[RESET_MARKER_KEY] = "1"', 'changes[UI_DRAFT_KEY] = ""',
-                      'enabled = false', 'SubAgentPresetCatalog.encode(emptyList())', 'SubAgentModelDefaults.encode(emptyMap())'):
+                      'key(SubAgentConfigKey.Global)', 'SubAgentModelDefaults.encode(emptyMap())'):
             self.assertIn(write, reset)
         self.assertNotIn('.clear()', self.repo)
         self.assertEqual(1, self.repo.count('resetLegacyConfigurationOnce()'))
@@ -91,14 +91,14 @@ class SubAgentModelDefaultsContractTest(unittest.TestCase):
         self.assertIn('state.pending = old', self.repo)
 
     def test_no_frozen_seed_import_or_default_workers(self):
-        catalog = self.repo.split('private fun catalogForWrite()', 1)[1].split('private fun validatePresetOwners(', 1)[0]
-        self.assertNotIn('seed(', catalog)
-        self.assertNotIn('DEFAULT_ID', catalog)
-        self.assertIn('emptyList<SubAgentPresetCatalog.Entry>()', catalog)
-        self.assertIn('ConversationSubAgentConfig(emptyList(), enabled = false)', self.repo)
+        self.assertNotIn('SubAgentPresetCatalog', self.repo)
+        self.assertNotIn('DEFAULT_ID', self.repo)
+        self.assertIn('flattenPresets', self.repo)
+        self.assertIn('legacyPresetConfigs', self.repo)
         archives = self.repo.split('fun validatePreferenceArchives(', 1)[1].split('fun validateRestoredPreferences()', 1)[0]
         self.assertIn('values[SubAgentModelDefaults.KEY]?.let(SubAgentModelDefaults::validate)', archives)
         self.assertIn('values[RESET_MARKER_KEY]', archives)
+        self.assertIn('suffix.startsWith("p_")', archives)
 
 
 if __name__ == '__main__':

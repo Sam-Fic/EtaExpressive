@@ -9,7 +9,7 @@ SRC = Path(__file__).resolve().parents[2] / 'main/kotlin/io/github/mangi/eta'
 class ChildCurrentDispatchContractTest(unittest.TestCase):
     def test_run_builds_plan_from_current_conversation_candidates(self):
         executor = (SRC / 'agent/runtime/AgentRuntimeRunExecutor.kt').read_text()
-        self.assertIn('ConversationSubAgentPreferences().snapshot(ownerKey)', executor)
+        self.assertIn('ConversationSubAgentPreferences().effective(ownerKey)', executor)
         self.assertIn('ChildTaskOrdinaryDispatchSelection.plan(childCandidates)', executor)
         self.assertIn('groupGeneration = createChildGroup(childDispatchPlan.ordinary)', executor)
         self.assertNotIn('ordinaryDispatchPlan(', executor)

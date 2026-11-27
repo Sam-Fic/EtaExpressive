@@ -429,7 +429,6 @@ private fun titleForRoute(route: AppRoute?, currentConversationTitle: String? = 
     is AppRoute.SpeechSettings -> stringResource(R.string.speech_title)
     is AppRoute.AuxiliaryVision -> stringResource(R.string.auxiliary_vision_title)
     is AppRoute.SubAgents -> stringResource(R.string.settings_subagent_title)
-    is AppRoute.SubAgentPresetDetail -> stringResource(R.string.settings_subagent_title)
     is AppRoute.TitleModel -> stringResource(R.string.title_model_title)
     is AppRoute.ErrorReconnectSettings -> stringResource(R.string.error_reconnect_title)
     is AppRoute.LiveActivitySettings -> stringResource(R.string.live_activity_settings_title)

@@ -287,18 +287,21 @@ class SubAgentMaterialControlsTest {
     @Config(qualifiers = "zh-rCN-w320dp-h480dp")
     fun settingsAddActionStaysVisibleWhileAgentListScrolls() {
         val fixture = SubAgentUiFixture()
-        val group = fixture.createPreset()
         compose.setSubAgentContent(fixture) {
-            MaterialTheme { SubAgentPresetRouteHost(fixture) }
+            MaterialTheme {
+                io.github.mangi.eta.ui.SubAgentSettingsScreen(
+                    onBack = {},
+                    repositoryFactory = { fixture.repository },
+                    conversationEditor = fixture.editor,
+                )
+            }
         }
-        compose.onNodeWithText("添加子代理组", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("编辑子代理组 ${group.name}").performClick()
-        compose.onNodeWithText("设置各提供商模型并行上限").assertDoesNotExist()
         // M3E 下新增入口是右下角 FAB（EtaExtendedFab），随列表滚动常驻可见。
         compose.onNodeWithText("添加子代理", useUnmergedTree = true).assertIsDisplayed()
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
-        // 折叠后的 FAB 隐藏文字，图标以 contentDescription 承载标签，入口仍常驻可见。
-        compose.onNodeWithContentDescription("添加子代理").assertIsDisplayed()
+        // 折叠后 FAB 隐藏文字、图标以 contentDescription 承载标签；两种形态都应常驻可见。
+        compose.onNode(hasText("添加子代理") or hasContentDescription("添加子代理"), useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test fun boundParallelRowsObserveTheSharedModelLimit() {

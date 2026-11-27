@@ -512,7 +512,8 @@ internal class AgentRuntimeRunExecutor(
             // Retain all exact-selection candidates, including explicit unavailable reasons.
             // This never re-resolves a retained child's healthy configuration for continue.
             val ownerKey = SubAgentConfigKey.Conversation(request.effectiveModelSessionId)
-            val childConfig = ConversationSubAgentPreferences().snapshot(ownerKey)
+            // 目录 × 会话稀疏覆盖：catalog 里 enabled 且本会话未隐藏的代理才会下发。
+            val childConfig = ConversationSubAgentPreferences().effective(ownerKey)
             val childCandidates = runBlocking { ChildWorkerConfigResolver.resolve(childSessionId, childConfig, parentConfig = request.config) }
             val childDispatchPlan = ChildTaskOrdinaryDispatchSelection.plan(childCandidates)
             val workspaceEnvironment = LinuxEnvironmentSettingsRepository.current(appContext).wireName

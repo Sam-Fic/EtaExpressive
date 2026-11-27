@@ -36,7 +36,7 @@ class ConversationSubAgentPreferencesTest {
         assertEquals(before, prefs.all)
         assertEquals(revision, repo.revision.value)
         assertFalse(prefs.contains(ConversationSubAgentPreferences.SEED_KEY))
-        assertFalse(preview.enabled)
+        assertTrue(preview.enabled)
         assertTrue(preview.profiles.isEmpty())
         assertEquals(1, preview.parallelLimit(pool))
         assertEquals(repo.snapshot(c("old")), preview)
@@ -60,18 +60,18 @@ class ConversationSubAgentPreferencesTest {
         assertEquals(before, prefs.all)
     }
 
-    @Test fun explicitSeedStillReadsButIsNotAutomaticallyImportedIntoPresets() {
+    @Test fun seedIsNotImportedIntoNewConversations() {
         val prefs = prefs(); val repo = ConversationSubAgentPreferences(prefs)
         repo.update(c("source")) { it.copy(profiles = listOf(profile()), parallelLimits = mapOf(pool to 3), enabled = true) }
         prefs.edit().putString(ConversationSubAgentPreferences.SEED_KEY, repo.export(c("source"))).commit()
         repo.createConversation(c("old"))
-        assertEquals(3, repo.snapshot(c("old")).parallelLimit(pool))
-        assertEquals("worker", repo.snapshot(c("old")).profiles.single().id)
-        assertTrue(repo.presets().isEmpty())
+        // 目录 + 稀疏覆盖模型下，新会话只从目录继承；seed 不再被当作会话内容来源。
+        assertEquals(1, repo.snapshot(c("old")).parallelLimit(pool))
+        assertTrue(repo.snapshot(c("old")).profiles.isEmpty())
+        assertTrue(repo.snapshot(c("old")).enabled)
         prefs.edit().putString(ConversationSubAgentPreferences.SEED_KEY, "bad JSON").commit()
-        assertEquals(3, repo.snapshot(c("old")).parallelLimit(pool))
-        assertThrows(Exception::class.java) { repo.snapshot(c("new")) }
-        assertTrue(repo.presets().isEmpty())
+        assertEquals(1, repo.snapshot(c("old")).parallelLimit(pool))
+        assertTrue(repo.snapshot(c("new")).profiles.isEmpty())
     }
     @Test fun draftsCopyDeeplyAndBindingDoesNotDeleteUntilConfirmed() {
         val prefs = prefs()
@@ -120,7 +120,7 @@ class ConversationSubAgentPreferencesTest {
         assertEquals(before, repo.snapshot(c("running")))
         repo.update(c("idle")) { it.copy(enabled = false) }
         assertFalse(repo.flow(c("idle")).first().enabled)
-        assertFalse(repo.snapshot(c("running")).enabled)
+        assertTrue(repo.snapshot(c("running")).enabled)
     }
     @Test fun invalidArchivesCannotEraseExplicitEmptyOrExistingConfig() {
         val prefs = prefs()
@@ -169,7 +169,9 @@ class ConversationSubAgentPreferencesTest {
         prefs.edit().putString(ownerKey, legacy).putString(ConversationSubAgentPreferences.SEED_KEY, legacy).commit()
         val before = prefs.all.toMap()
         assertEquals(expected, repo.snapshot(source))
-        assertEquals(expected, repo.snapshot(c("diagnostic-seed")))
+        // seed 是已退役的回退来源：读取只返回目录派生前的空会话配置。
+        assertTrue(repo.snapshot(c("diagnostic-seed")).profiles.isEmpty())
+        assertTrue(repo.snapshot(c("diagnostic-seed")).enabled)
         assertEquals(before, prefs.all)
         val draft = repo.createDraft(source)
         assertEquals(expected, repo.snapshot(draft))
@@ -182,11 +184,11 @@ class ConversationSubAgentPreferencesTest {
         val repo = ConversationSubAgentPreferences(prefs)
         val before = prefs.all.toMap()
         assertTrue(repo.snapshot(c("x")).profiles.isEmpty())
-        assertFalse(repo.snapshot(c("x")).enabled)
+        assertTrue(repo.snapshot(c("x")).enabled)
         assertEquals(before, prefs.all) // Reads do not reset or overwrite even obsolete data.
         val a = repo.createDraft(); val b = repo.createDraft()
         assertNotEquals(a, b)
-        repo.update(a) { it.copy(enabled = true) }
-        assertFalse(repo.snapshot(b).enabled)
+        repo.update(a) { it.copy(enabled = false) }
+        assertTrue(repo.snapshot(b).enabled)
     }
 }

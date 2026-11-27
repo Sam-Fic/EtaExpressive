@@ -6,7 +6,6 @@ import io.github.mangi.eta.agent.delegation.SubAgentConfigKey
 import io.github.mangi.eta.agent.delegation.SubAgentModelDefaults
 import io.github.mangi.eta.agent.delegation.SubAgentParallelModel
 import io.github.mangi.eta.agent.delegation.SubAgentPreferences
-import io.github.mangi.eta.agent.delegation.SubAgentPresetCatalog
 import io.github.mangi.eta.agent.delegation.SubAgentProfile
 import java.lang.reflect.Proxy
 import org.json.JSONObject
@@ -86,16 +85,14 @@ class BackupSubAgentConfigTest {
         val prefs = preferences()
         val store = ConversationSubAgentPreferences(prefs)
         store.resetLegacyConfigurationOnce()
-        val preset = store.addPreset("当前预设")
-        val presetOwner = SubAgentConfigKey.Preset(preset.id)
         val model = SubAgentParallelModel("current-provider", "current-api-model")
         val profile = SubAgentProfile(id = "current-agent", name = "当前配置",
             providerId = model.providerId, modelId = "current-selection")
-        assertTrue(store.updateConfirmedProfile(presetOwner, profile.id, model) {
+        assertTrue(store.updateConfirmedProfile(SubAgentConfigKey.Global, profile.id, model) {
             it.copy(profiles = listOf(profile), parallelLimits = mapOf(model to 4))
         } is ConversationSubAgentPreferences.WriteResult.Saved)
         val owner = SubAgentConfigKey.Conversation("current")
-        store.applyPreset(owner, preset.id)
+        store.update(owner) { it.copy(enabled = true, hiddenProfileIds = setOf("current-agent")) }
         val draft = store.createDraft(owner)
         val bound = SubAgentConfigKey.Conversation("bound")
         store.bindDraft(draft, bound)
@@ -110,7 +107,7 @@ class BackupSubAgentConfigTest {
             ConversationSubAgentPreferences.OWNER_PREFIX + "d_b2xk" to "s:{obsolete",
             ConversationSubAgentPreferences.OWNER_PREFIX + "p_b2xk" to "s:{obsolete",
             ConversationSubAgentPreferences.BIND_PREFIX + "c_b2xk" to "s:obsolete",
-            SubAgentPresetCatalog.KEY to "s:{obsolete",
+            "agent_conversation_child_preset_catalog_v1" to "s:{obsolete",
             SubAgentModelDefaults.KEY to "s:{obsolete",
             SubAgentPreferences.PROFILES_KEY to "s:{obsolete",
             "agent_collaboration_draft" to "s:true",
@@ -172,7 +169,7 @@ class BackupSubAgentConfigTest {
             put(SubAgentParallelModel("old-provider", "old-model").legacyKey(), "i:99")
             put("agent_collaboration_old", "b:true")
             put(ConversationSubAgentPreferences.SEED_KEY, "s:{obsolete")
-            put(SubAgentPresetCatalog.KEY, "s:{obsolete")
+            put("agent_conversation_child_preset_catalog_v1", "s:{obsolete")
         }
         val unrelated = mapOf(
             "agent_child_4_provider" to "s:unrelated",
@@ -184,8 +181,8 @@ class BackupSubAgentConfigTest {
         val current = encoded(prefs)
         val restored = BackupSubAgentConfig.preferencesForRestore(obsolete + unrelated, current, store)
         assertEquals(current + unrelated, restored)
-        assertTrue(store.presets().isEmpty())
-        assertFalse(store.snapshot(SubAgentConfigKey.Conversation("missing")).enabled)
+        assertTrue(store.snapshot(SubAgentConfigKey.Global).profiles.isEmpty())
+        assertTrue(store.snapshot(SubAgentConfigKey.Conversation("missing")).enabled)
         assertTrue(store.snapshot(SubAgentConfigKey.Conversation("missing")).profiles.isEmpty())
         assertEquals(current, encoded(prefs))
     }
@@ -204,7 +201,7 @@ class BackupSubAgentConfigTest {
         assertEquals(0, JSONObject(restored.getValue(SubAgentPreferences.PROFILES_KEY).substring(2)).getJSONArray("agents").length())
         assertFalse(restored.containsKey(SubAgentModelDefaults.KEY))
         assertFalse(restored.containsKey(ConversationSubAgentPreferences.SEED_KEY))
-        assertFalse(restored.containsKey(SubAgentPresetCatalog.KEY))
+        assertFalse(restored.containsKey("agent_conversation_child_preset_catalog_v1"))
         assertFalse(restored.keys.any { it.startsWith(ConversationSubAgentPreferences.OWNER_PREFIX) })
     }
 
@@ -212,9 +209,10 @@ class BackupSubAgentConfigTest {
         val prefs = preferences()
         val store = ConversationSubAgentPreferences(prefs)
         assertTrue(store.resetLegacyConfigurationOnce())
-        val preset = store.addPreset("归档预设")
+        val catalogProfile = SubAgentProfile(id = "catalog", name = "目录代理")
+        store.update(SubAgentConfigKey.Global) { it.copy(profiles = listOf(catalogProfile)) }
         val draft = store.createDraft()
-        store.applyPreset(draft, preset.id)
+        store.update(draft) { it.copy(hiddenProfileIds = setOf("catalog")) }
         prefs.edit().putString(ConversationSubAgentPreferences.UI_DRAFT_KEY, draft.value).commit()
         val current = encoded(prefs)
         val incoming = current + mapOf(
@@ -279,7 +277,7 @@ class BackupSubAgentConfigTest {
             assertTrue(config.profiles.isEmpty())
             assertTrue(config.parallelLimits.isEmpty())
             assertTrue(config.legacyParallelLimits.isEmpty())
-            assertNull(config.appliedPresetId)
+            assertTrue(config.hiddenProfileIds.isEmpty())
         }
     }
 

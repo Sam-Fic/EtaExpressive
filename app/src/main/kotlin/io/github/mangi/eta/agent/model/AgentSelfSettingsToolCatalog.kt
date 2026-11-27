@@ -256,14 +256,14 @@ internal object AgentSelfSettingsToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = MANAGE_SUBAGENTS,
-                    description = "Create and manage the sub-agent groups of Eta, the assistant app you are running. " +
-                        "A group is a reusable preset of sub-agents that the main agent delegates to with delegate_task, and it can be applied to a conversation. " +
-                        "action=list returns every group with its sub-agents and which group this conversation applied, and needs no other field. " +
-                        "create_group, rename_group, delete_group and set_delegation manage a group itself, where set_delegation turns its automatic delegation on or off. " +
-                        "add_agent, update_agent and remove_agent manage the sub-agents inside one group. " +
-                        "apply copies a group onto this conversation. " +
+                    description = "Manage the sub-agents of Eta, the assistant app you are running. " +
+                        "There is ONE global catalog of sub-agents that every conversation inherits; the main agent delegates to them with delegate_task. " +
+                        "list returns the catalog with each sub-agent and whether this conversation can see it, and needs no other field. " +
+                        "add_agent, update_agent and remove_agent manage the catalog itself. " +
+                        "set_delegation turns automatic delegation on or off for THIS conversation. " +
+                        "set_visible shows or hides one catalog sub-agent in THIS conversation; hiding only affects this conversation. " +
                         "Only change what the user actually asked for, and state the result in your reply. " +
-                        "Every change applies from the next reply, not to the answer you are writing now; editing a group does not change conversations that already applied it.",
+                        "Every change applies from the next reply, not to the answer you are writing now.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -277,37 +277,26 @@ internal object AgentSelfSettingsToolCatalog {
                                             "enum",
                                             JSONArray()
                                                 .put("list")
-                                                .put("create_group")
-                                                .put("rename_group")
-                                                .put("delete_group")
-                                                .put("set_delegation")
                                                 .put("add_agent")
                                                 .put("update_agent")
                                                 .put("remove_agent")
-                                                .put("apply"),
+                                                .put("set_delegation")
+                                                .put("set_visible"),
                                         )
-                                        .put("description", "Required. What to do with a group or one of its sub-agents."),
-                                )
-                                .put(
-                                    "group",
-                                    JSONObject()
-                                        .put("type", "string")
-                                        .put("maxLength", 80)
-                                        .put("description", "Group id or displayed name. Required by every action except list and create_group."),
-                                )
-                                .put(
-                                    "name",
-                                    JSONObject()
-                                        .put("type", "string")
-                                        .put("maxLength", 80)
-                                        .put("description", "create_group and rename_group only: the group's name, which is the new name when renaming."),
+                                        .put("description", "Required. What to do with the catalog or a sub-agent."),
                                 )
                                 .put(
                                     "agent",
                                     JSONObject()
                                         .put("type", "string")
                                         .put("maxLength", 80)
-                                        .put("description", "update_agent and remove_agent only: the sub-agent's id or displayed name."),
+                                        .put("description", "update_agent, remove_agent and set_visible only: the sub-agent's id or displayed name."),
+                                )
+                                .put(
+                                    "visible",
+                                    JSONObject()
+                                        .put("type", "boolean")
+                                        .put("description", "set_visible only: whether this conversation can delegate to the sub-agent. Other conversations are unaffected."),
                                 )
                                 .put(
                                     "agent_name",
@@ -344,7 +333,7 @@ internal object AgentSelfSettingsToolCatalog {
                                     "enabled",
                                     JSONObject()
                                         .put("type", "boolean")
-                                        .put("description", "set_delegation: the group's automatic delegation. add_agent and update_agent: whether this sub-agent is enabled; a new sub-agent starts enabled."),
+                                        .put("description", "set_delegation: this conversation's automatic delegation. add_agent and update_agent: whether this sub-agent is enabled in the catalog; a new sub-agent starts enabled."),
                                 )
                                 .put(
                                     "task_tier",

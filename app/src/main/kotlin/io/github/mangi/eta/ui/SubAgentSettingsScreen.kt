@@ -2,17 +2,16 @@ package io.github.mangi.eta.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,24 +22,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.delegation.ConversationSubAgentConfig
 import io.github.mangi.eta.agent.delegation.ConversationSubAgentPreferences
-import io.github.mangi.eta.agent.delegation.SubAgentPreset
+import io.github.mangi.eta.agent.delegation.SubAgentConfigKey
+import io.github.mangi.eta.agent.delegation.SubAgentProfile
 import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.ui.adaptive.EtaDialog
@@ -50,295 +47,212 @@ import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
 import io.github.mangi.eta.ui.adaptive.EtaMenuItemShape
 import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
-import io.github.mangi.eta.ui.adaptive.EtaTooltip
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedItemContainer
-import io.github.mangi.eta.ui.adaptive.EtaSegmentedTitleSpacing
-import io.github.mangi.eta.ui.adaptive.EtaSegmentedRow
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
-import io.github.mangi.eta.ui.adaptive.EtaTrailingChevron
+import io.github.mangi.eta.ui.adaptive.EtaTooltip
 import io.github.mangi.eta.ui.adaptive.rememberFabExpandedState
 import io.github.mangi.eta.ui.components.ConversationSubAgentEditor
 import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.components.LocalConversationSubAgentEditor
-import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.components.SubAgentDropdownMenu
 import io.github.mangi.eta.ui.components.SubAgentEditorState
-import io.github.mangi.eta.ui.components.SubAgentPresetDirectoryStatus
 import io.github.mangi.eta.ui.components.SubAgentPresetNameDialog
 import io.github.mangi.eta.ui.components.SubAgentProfileConfigDialog
 import io.github.mangi.eta.ui.components.SubAgentProfileDraftSession
+import io.github.mangi.eta.ui.components.SubAgentProfileHeaderCard
 import io.github.mangi.eta.ui.components.SubAgentProfileRow
 import io.github.mangi.eta.ui.components.WithoutPressRipple
 import io.github.mangi.eta.ui.components.etaRippleConfiguration
-import io.github.mangi.eta.ui.components.rememberSubAgentPresetDirectory
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 
 /**
- * 子代理预设组列表。
+ * 子代理设置：一层全局目录 + 本会话覆盖。
  *
- * 骨架统一走 [EtaScaffoldPage]（大标题折叠顶栏 + surfaceContainer 底），列表统一走
- * KernelSU 式分段列表；新增入口换成右下角 Small Extended FAB，随列表滚动收起为纯图标。
- *
- * 详情是同级的独立导航目标（[io.github.mangi.eta.ui.navigation.AppRoute.SubAgentPresetDetail]），
- * 不在本页内部切换——这样入栈/出栈由 miuix `NavDisplay` 统一转场，返回手势也能走预测性返回。
- *
- * 页面同时承载「本会话」区块：应用了哪个预设组、自动委派开关与会话级代理行都经
- * [conversationEditor]（App 级，owner=当前会话/草稿）及其应用绑定副本编辑，与预设
- * 目录互不影响——编辑预设不会改写任何会话，编辑本会话也不会改写预设。
+ * 目录是所有会话的默认来源（Global owner）；「本会话」区块只保存稀疏覆盖（模型/思考等执行字段）
+ * 与逐条可见性。会话覆盖缺失时以目录为基线，因此目录里 enabled 的代理默认对所有会话生效。
  */
 @Composable
 internal fun SubAgentSettingsScreen(
     onBack: () -> Unit,
-    onOpenPreset: (String) -> Unit,
     repositoryFactory: () -> ConversationSubAgentPreferences = { ConversationSubAgentPreferences() },
-    // 由 AgentAppRoot 按当前会话/草稿提供；列表页只消费，不另行创建编辑器。
+    // 由 AgentAppRoot 按当前会话/草稿提供；本页只消费，不另行创建会话编辑器。
     conversationEditor: ConversationSubAgentEditor? = LocalConversationSubAgentEditor.current,
 ) {
-    // Deliberately independent of the app's conversation editor (and its running-task lock).
     val repository = remember { repositoryFactory() }
-    val directory = rememberSubAgentPresetDirectory(repository)
-    var add by remember { mutableStateOf(false) }
-    var rename by remember { mutableStateOf<SubAgentPreset?>(null) }
-    var delete by remember { mutableStateOf<SubAgentPreset?>(null) }
-    var name by remember { mutableStateOf("") }
+    val catalogEditor = remember { ConversationSubAgentEditor(SubAgentConfigKey.Global, repository) { true } }
+    DisposableEffect(catalogEditor) { onDispose { catalogEditor.dispose() } }
+    val catalogState = catalogEditor.observe()
+    val catalogConfig = (catalogState as? SubAgentEditorState.Loaded)?.config
+    val catalogEditable = catalogEditor.enabled && catalogConfig != null
+
+    val conversationState = conversationEditor?.observe()
+    val sessionConfig = (conversationState as? SubAgentEditorState.Loaded)?.config
+    val sessionEnabled = conversationEditor?.enabled == true && sessionConfig != null && catalogConfig != null
+    val effective = remember(sessionConfig, catalogConfig) {
+        if (sessionConfig == null || catalogConfig == null) null else sessionConfig.effectiveWith(catalogConfig)
+    }
+
+    val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
     val view = LocalView.current
-    val context = LocalContext.current
-    val editable = !directory.loading && directory.error == null
+    var addedDraft by remember(catalogEditor) { mutableStateOf<SubAgentProfileDraftSession?>(null) }
+    var rename by remember(catalogEditor) { mutableStateOf<SubAgentProfile?>(null) }
+    var delete by remember(catalogEditor) { mutableStateOf<SubAgentProfile?>(null) }
+    var name by remember(catalogEditor) { mutableStateOf("") }
     val listState = rememberLazyListState()
     val fabExpanded by rememberFabExpandedState(listState)
-    // —— 本会话：应用绑定副本承载行内编辑，切换组后旧 token 的编辑全部失效。
-    val conversationState = conversationEditor?.observe()
-    val conversationConfig = (conversationState as? SubAgentEditorState.Loaded)?.config
-    val appliedPresetId = conversationConfig?.appliedPresetId
-    val panelEditor = remember(conversationEditor, conversationConfig?.presetApplicationToken) {
-        conversationEditor?.scoped(conversationConfig?.presetApplicationToken)
-    }
-    val panelState = panelEditor?.observe()
-    val panelConfig = (panelState as? SubAgentEditorState.Loaded)?.config
-    val panelEnabled = conversationEditor?.enabled == true && panelEditor?.enabled == true && panelConfig != null
-    val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
-    var addedDraft by remember(panelEditor) { mutableStateOf<SubAgentProfileDraftSession?>(null) }
-    LaunchedEffect(panelEditor, panelEnabled) { if (!panelEnabled && addedDraft != null) addedDraft = null }
+    LaunchedEffect(catalogEditable) { if (!catalogEditable) { rename = null; delete = null } }
     CompositionLocalProvider(LocalRippleConfiguration provides etaRippleConfiguration()) {
         WithoutPressRipple {
             EtaScaffoldPage(
-                title = stringResource(R.string.sas_groups_title),
+                title = stringResource(R.string.settings_subagent_title),
                 onBack = onBack,
                 listState = listState,
-                floatingActionButton = if (editable) {
+                floatingActionButton = if (catalogEditable) {
                     {
                         EtaExtendedFab(
-                            text = stringResource(R.string.sas_add_group),
+                            text = stringResource(R.string.sap_add_profile),
                             icon = Icons.Rounded.Add,
                             expanded = fabExpanded,
-                            onClick = { TouchHaptics.click(view); name = ""; add = true },
+                            onClick = {
+                                TouchHaptics.click(view)
+                                SubAgentProfileDraftSession.open(catalogEditor)?.let { addedDraft = it }
+                            },
                         )
                     }
                 } else {
                     null
                 },
             ) {
-                item(key = "conversation") {
-                    SubAgentConversationSection(
-                        conversationEditor = conversationEditor,
-                        panelEditor = panelEditor,
-                        panelConfig = panelConfig,
-                        panelEnabled = panelEnabled,
-                        providers = providers,
-                        appliedPresetId = appliedPresetId,
-                        appliedPresetName = conversationConfig?.appliedPresetName,
-                        conversationError = (conversationState as? SubAgentEditorState.Error)?.reason,
-                        onAddProfile = {
-                            if (panelEditor != null && panelEditor.enabled) {
-                                SubAgentProfileDraftSession.open(panelEditor)?.let {
-                                    TouchHaptics.click(view)
-                                    addedDraft = it
-                                }
-                            }
-                        },
-                        onRetry = {
-                            TouchHaptics.click(view)
-                            conversationEditor?.retry()
-                            panelEditor?.retry()
-                        },
-                    )
-                }
-                item(key = "hint") {
-                    Text(
-                        text = stringResource(R.string.sas_group_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            start = EtaGroupHorizontalPadding,
-                            end = EtaGroupHorizontalPadding,
-                            bottom = EtaSegmentedTitleSpacing,
-                        ),
-                    )
-                    Box(Modifier.padding(horizontal = EtaGroupHorizontalPadding)) {
-                        if (editable && directory.entries.isEmpty()) {
-                            // 空态参考 MCP servers 页：分段容器做底板，文案居中，避免裸文本悬空。
-                            EtaSegmentedItemContainer {
-                                ListEmptyState(title = stringResource(R.string.spc_empty))
-                            }
-                        } else {
-                            SubAgentPresetDirectoryStatus(directory)
-                        }
-                    }
-                }
-                item(key = "groups") {
-                    EtaSegmentedColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = EtaGroupHorizontalPadding,
-                                end = EtaGroupHorizontalPadding,
-                                bottom = EtaSegmentedGroupSpacing,
-                            ),
-                    ) {
-                        directory.entries.forEach { preset ->
-                            item(key = preset.id) {
-                                var groupMenuExpanded by remember(preset.id) { mutableStateOf(false) }
-                                LaunchedEffect(editable) { if (!editable) groupMenuExpanded = false }
-                                EtaSegmentedRow(
-                                    // 保留原卡片行的可访问名，TalkBack 与 UI 测试都依赖它区分同名分组。
-                                    modifier = Modifier.semantics {
-                                        contentDescription = context.getString(R.string.sas_edit_group_for, preset.name)
-                                    },
-                                    onClick = {
-                                        if (editable && directory.change {
-                                                check(repository.presetExists(preset.id)) {
-                                                    context.getString(R.string.sas_group_missing)
-                                                }
-                                            }) {
-                                            onOpenPreset(preset.id)
-                                        }
-                                    },
-                                    enabled = editable,
-                                    // 行首类别图标走共享 PreferenceIcon（中性 onSurfaceVariant）；
-                                    // 不可编辑时随官方禁用档（onSurface × 0.38）压暗，
-                                    // 此前硬编码 primary，禁用后仍全亮。
-                                    leadingContent = {
-                                        PreferenceIcon(icon = Icons.Rounded.AccountTree, enabled = editable)
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            // 三段各自拼好再连接。原先用 `+` 直接串 if/else，
-                                            // 优先级会让末尾的标记只在「未自动委派」时出现，
-                                            // 已应用的组在启用状态下反而看不到「本会话已应用」。
-                                            text = buildString {
-                                                append(stringResource(R.string.sas_profiles_count, preset.config.profiles.size))
-                                                append(" · ")
-                                                append(stringResource(
-                                                    if (preset.config.enabled) R.string.sas_auto_delegation_on
-                                                    else R.string.sas_auto_delegation_off,
-                                                ))
-                                                if (preset.id == appliedPresetId) {
-                                                    append(" · ")
-                                                    append(stringResource(R.string.sas_applied_marker))
-                                                }
-                                            },
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            // 溢出操作走就地弹出菜单，与详情页子代理标题行保持一致，不再拉起底部面板。
-                                            Box {
-                                                val groupMoreDescription =
-                                                    stringResource(R.string.sas_group_more_for, preset.name)
-                                                EtaTooltip(text = groupMoreDescription) {
-                                                    IconButton(
-                                                        enabled = editable,
-                                                        modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
-                                                        onClick = {
-                                                            if (editable) { TouchHaptics.click(view); groupMenuExpanded = true }
-                                                        },
-                                                        shapes = IconButtonDefaults.shapes(),
-                                                    ) { Icon(Icons.Rounded.MoreVert, groupMoreDescription) }
-                                                }
-                                                if (editable) SubAgentDropdownMenu(
-                                                    expanded = groupMenuExpanded,
-                                                    onDismissRequest = { groupMenuExpanded = false },
-                                                    itemCount = 2,
-                                                ) {
-                                                    DropdownMenuItem(
-                                                        text = { Text(stringResource(R.string.spa_rename_group)) },
-                                                        leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                                                        shape = EtaMenuItemShape(index = 0, count = 2),
-                                                        onClick = {
-                                                            groupMenuExpanded = false
-                                                            if (editable) { name = preset.name; rename = preset }
-                                                        },
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text(stringResource(R.string.spa_delete_group), color = MaterialTheme.colorScheme.error) },
-                                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
-                                                        shape = EtaMenuItemShape(index = 1, count = 2),
-                                                        onClick = {
-                                                            groupMenuExpanded = false
-                                                            if (editable) delete = preset
-                                                        },
-                                                    )
+                item(key = "catalog") {
+                    CompositionLocalProvider(LocalConversationSubAgentEditor provides catalogEditor) {
+                        EtaSegmentedColumn(
+                            title = stringResource(R.string.sas_catalog_title),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = EtaGroupHorizontalPadding,
+                                    end = EtaGroupHorizontalPadding,
+                                    bottom = EtaSegmentedGroupSpacing,
+                                ),
+                        ) {
+                            when {
+                                catalogConfig == null -> item(key = "status") {
+                                    EtaSegmentedItemContainer {
+                                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                            Text(
+                                                text = when (catalogState) {
+                                                    is SubAgentEditorState.Error -> stringResource(R.string.sas_read_error, catalogState.reason)
+                                                    else -> stringResource(R.string.sas_loading)
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (catalogState is SubAgentEditorState.Error)
+                                                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (catalogState is SubAgentEditorState.Error) {
+                                                TextButton(onClick = { TouchHaptics.click(view); catalogEditor.retry() }) {
+                                                    Text(stringResource(R.string.sas_retry_restore))
                                                 }
                                             }
-                                            EtaTrailingChevron()
                                         }
-                                    },
-                                ) {
-                                    Text(text = preset.name)
+                                    }
+                                }
+                                catalogConfig.profiles.isEmpty() -> item(key = "empty") {
+                                    EtaSegmentedItemContainer {
+                                        ListEmptyState(title = stringResource(R.string.sas_catalog_empty))
+                                    }
+                                }
+                                else -> catalogConfig.profiles.forEach { profile ->
+                                    item(key = profile.id) {
+                                        SubAgentProfileRow(
+                                            profile = profile,
+                                            providers = providers,
+                                            enabled = catalogEditable,
+                                            settings = true,
+                                            header = {
+                                                SubAgentCatalogHeaderRow(
+                                                    profile = profile,
+                                                    editable = catalogEditable,
+                                                    onEnabledChange = { active ->
+                                                        if (catalogEditor.enabled) {
+                                                            TouchHaptics.click(view)
+                                                            catalogEditor.updateProfile(profile.id) { it.copy(enabled = active) }
+                                                        }
+                                                    },
+                                                    onConfigure = {
+                                                        if (catalogEditor.enabled) SubAgentProfileDraftSession.open(catalogEditor, profile)?.let {
+                                                            TouchHaptics.click(view)
+                                                            addedDraft = it
+                                                        }
+                                                    },
+                                                    onRename = { name = profile.name; rename = profile },
+                                                    onDelete = { delete = profile },
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (add || rename != null) SubAgentPresetNameDialog(
-                title = if (add) stringResource(R.string.sas_add_group) else stringResource(R.string.sas_rename_group),
-                name = name,
-                onNameChange = { name = it },
-                saveEnabled = editable && name.trim().isNotBlank(),
-                onDismiss = { add = false; rename = null },
-                onSave = {
-                    if (directory.change {
-                        if (add) repository.addPreset(name.trim())
-                        else check(repository.renamePreset(requireNotNull(rename).id, name.trim())) { context.getString(R.string.sas_group_missing) }
-                    }) { add = false; rename = null }
-                },
-            )
-            delete?.let { preset ->
-                EtaDialog(
-                    show = true,
-                    title = stringResource(R.string.sas_delete_group_title),
-                    onDismissRequest = { delete = null },
-                    summary = stringResource(R.string.sas_delete_group_note, preset.name),
-                    actions = {
-                        EtaDialogActions(
-                            confirmText = stringResource(R.string.action_delete),
-                            onCancel = { delete = null },
-                            onConfirm = {
-                                if (directory.change { check(repository.removePreset(preset.id)) { context.getString(R.string.sas_group_missing) } }) delete = null
-                            },
-                            confirmEnabled = editable,
-                            destructive = true,
+                if (conversationEditor != null) {
+                    item(key = "session") {
+                        SubAgentConversationSection(
+                            conversationEditor = conversationEditor,
+                            conversationState = conversationState ?: SubAgentEditorState.Loading,
+                            sessionConfig = sessionConfig,
+                            effective = effective,
+                            catalogConfig = catalogConfig,
+                            enabled = sessionEnabled,
+                            providers = providers,
+                            onRetry = { TouchHaptics.click(view); conversationEditor.retry() },
                         )
-                    },
-                )
+                    }
+                }
             }
-            // 会话级新增草稿的配置弹窗挂在屏幕级（而非懒列表条目内）：滚动不应收起弹窗。
             addedDraft?.let { session ->
                 SubAgentProfileConfigDialog(
                     session = session,
-                    currentEditor = panelEditor,
+                    currentEditor = catalogEditor,
                     providers = providers,
-                    enabled = panelEnabled,
+                    enabled = catalogEditable,
                     onDismiss = {
                         session.dismiss()
                         if (addedDraft === session) addedDraft = null
                     },
-                    onRetry = {
-                        TouchHaptics.click(view)
-                        conversationEditor?.retry()
-                        panelEditor?.retry()
+                )
+            }
+            rename?.let { profile ->
+                if (catalogEditable) SubAgentPresetNameDialog(
+                    title = stringResource(R.string.sas_rename_agent),
+                    fieldHint = stringResource(R.string.sap_name),
+                    name = name,
+                    onNameChange = { if (catalogEditor.enabled) name = it },
+                    saveEnabled = name.trim().isNotBlank(),
+                    onDismiss = { rename = null },
+                    onSave = {
+                        if (catalogEditor.enabled && catalogEditor.updateProfile(profile.id) { it.copy(name = name.trim()) } is ConversationSubAgentPreferences.WriteResult.Saved)
+                            rename = null
+                    },
+                )
+            }
+            delete?.let { profile ->
+                if (catalogEditable) EtaDialog(
+                    show = true,
+                    title = stringResource(R.string.sas_delete_agent_title),
+                    onDismissRequest = { delete = null },
+                    summary = stringResource(R.string.sas_delete_agent_note, profile.name),
+                    actions = {
+                        EtaDialogActions(
+                            confirmText = stringResource(R.string.action_delete),
+                            destructive = true,
+                            onCancel = { delete = null },
+                            onConfirm = {
+                                if (catalogEditor.enabled && catalogEditor.remove(profile.id) is ConversationSubAgentPreferences.WriteResult.Saved)
+                                    delete = null
+                            },
+                        )
                     },
                 )
             }
@@ -347,29 +261,23 @@ internal fun SubAgentSettingsScreen(
 }
 
 /**
- * 「本会话」区块：当前会话应用了哪个预设组、自动委派开关与会话级代理行。
+ * 「本会话」区块：自动委派开关 + 目录代理的可见性与执行字段覆盖。
  *
- * 未应用时只说明现状与下一步（选组即下方分组列表）；已应用后经应用绑定副本
- * （[ConversationSubAgentEditor.scoped]）编辑， token 不匹配的旧编辑全部失效，
- * 与预设目录形成两道互不越界的写入口。
+ * 行内容来自 [effective]（目录 × 会话覆盖）；会话行不展示职责编辑，职责永远来自目录。
+ * 关闭某行的可见性开关后，该 id 记入 `hiddenProfileIds`，下一次回复不再下发该代理。
  */
 @Composable
 private fun SubAgentConversationSection(
-    conversationEditor: ConversationSubAgentEditor?,
-    panelEditor: ConversationSubAgentEditor?,
-    panelConfig: ConversationSubAgentConfig?,
-    panelEnabled: Boolean,
+    conversationEditor: ConversationSubAgentEditor,
+    conversationState: SubAgentEditorState,
+    sessionConfig: ConversationSubAgentConfig?,
+    effective: ConversationSubAgentConfig?,
+    catalogConfig: ConversationSubAgentConfig?,
+    enabled: Boolean,
     providers: List<ProviderSetting>,
-    appliedPresetId: String?,
-    appliedPresetName: String?,
-    conversationError: String?,
-    onAddProfile: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    // 行内编辑器改绑应用副本：模型/思考档位/并行上限都写会话作用域。
-    // Provider 必须包住整个 EtaSegmentedColumn 调用——条目内容由列内部的 Layout 延迟调用，
-    // 写在 scope lambda 里会变成兄弟节点而完全不生效（与已删除的协作页同一结构）。
-    CompositionLocalProvider(LocalConversationSubAgentEditor provides panelEditor) {
+    CompositionLocalProvider(LocalConversationSubAgentEditor provides conversationEditor) {
         EtaSegmentedColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,18 +286,14 @@ private fun SubAgentConversationSection(
                     end = EtaGroupHorizontalPadding,
                     bottom = EtaSegmentedGroupSpacing,
                 ),
-            title = if (appliedPresetId != null && appliedPresetName != null) {
-                stringResource(R.string.sas_applied_prefix, appliedPresetName)
-            } else {
-                stringResource(R.string.sas_conversation_title)
-            },
+            title = stringResource(R.string.sas_conversation_title),
         ) {
             when {
-                conversationError != null -> item(key = "error") {
+                conversationState is SubAgentEditorState.Error -> item(key = "error") {
                     EtaSegmentedItemContainer {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(
-                                text = stringResource(R.string.sas_read_error, conversationError),
+                                text = stringResource(R.string.sas_read_error, conversationState.reason),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -397,78 +301,147 @@ private fun SubAgentConversationSection(
                         }
                     }
                 }
-                appliedPresetId == null -> item(key = "unapplied") {
+                sessionConfig == null || catalogConfig == null || effective == null -> item(key = "loading") {
                     EtaSegmentedItemContainer {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.sas_conversation_unapplied),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(R.string.sas_conversation_unapplied_hint),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.sas_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
                     }
                 }
                 else -> {
-                    if (!panelEnabled) {
-                        // 运行中/恢复中：开关与代理行照旧呈现但置灰，配置本身保持可见。
-                        item(key = "readonly") {
-                            EtaSegmentedItemContainer {
-                                Text(
-                                    text = stringResource(R.string.sas_conversation_readonly),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                )
-                            }
+                    if (!enabled) item(key = "readonly") {
+                        EtaSegmentedItemContainer {
+                            Text(
+                                text = stringResource(R.string.sas_conversation_readonly),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
                         }
                     }
                     item(key = "auto-delegation") {
                         EtaSwitchRow(
                             title = stringResource(R.string.sas_auto_delegation),
                             summary = stringResource(R.string.sas_auto_delegation_desc),
-                            checked = panelConfig?.enabled == true,
-                            enabled = panelEnabled,
-                            onCheckedChange = { if (panelEnabled) panelEditor?.setEnabled(it) },
-                            // 自动委派是属性开关，不是条目类别：不占行首图标槽，
+                            checked = sessionConfig.enabled,
+                            enabled = enabled,
+                            onCheckedChange = { if (enabled) conversationEditor.setEnabled(it) },
                         )
                     }
-                    panelConfig?.profiles.orEmpty().forEach { profile ->
+                    if (catalogConfig.profiles.isEmpty()) item(key = "no-catalog") {
+                        EtaSegmentedItemContainer {
+                            Text(
+                                text = stringResource(R.string.sas_session_no_catalog),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    } else effective.profiles.forEach { profile ->
                         item(key = profile.id) {
+                            val visible = profile.id !in sessionConfig.hiddenProfileIds
+                            val view = LocalView.current
                             SubAgentProfileRow(
                                 profile = profile,
                                 providers = providers,
-                                enabled = panelEnabled,
-                                draftAllowed = panelEnabled,
-                                draftRetry = onRetry,
+                                enabled = enabled,
+                                settings = true,
+                                roleEditable = false,
+                                header = {
+                                    SubAgentProfileHeaderCard(
+                                        role = profile.role,
+                                        name = profile.name,
+                                        enabled = visible,
+                                        switchEnabled = enabled,
+                                        switchDescription = stringResource(R.string.sas_session_visible_for, profile.name),
+                                        onEnabledChange = { next ->
+                                            if (enabled) {
+                                                TouchHaptics.click(view)
+                                                conversationEditor.setHidden(profile.id, !next)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
                             )
                         }
                     }
-                    item(key = "add", surface = false) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.sas_conversation_tap_hint),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            val addProfileDescription = stringResource(R.string.sap_add_profile)
-                            EtaTooltip(text = addProfileDescription) {
-                                IconButton(enabled = panelEnabled, onClick = onAddProfile, shapes = IconButtonDefaults.shapes(), ) {
-                                    Icon(Icons.Rounded.Add, addProfileDescription)
-                                }
-                            }
-                        }
+                    item(key = "hint", surface = false) {
+                        Text(
+                            text = stringResource(R.string.sas_session_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 目录条目标题行：角色图标 + 名称 + 溢出菜单（配置/重命名/删除）+ 启用开关。
+ * 与配置弹窗 header 卡共用 [SubAgentProfileHeaderCard] 本体。
+ */
+@Composable
+private fun SubAgentCatalogHeaderRow(
+    profile: SubAgentProfile,
+    editable: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onConfigure: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val view = LocalView.current
+    var menuExpanded by remember(profile.id) { mutableStateOf(false) }
+    LaunchedEffect(editable) { if (!editable) menuExpanded = false }
+    SubAgentProfileHeaderCard(
+        role = profile.role,
+        name = profile.name,
+        enabled = profile.enabled,
+        switchEnabled = editable,
+        onEnabledChange = onEnabledChange,
+        modifier = Modifier.fillMaxWidth(),
+        menuContent = {
+            Box {
+                val moreDescription = stringResource(R.string.sas_more_for, profile.name)
+                EtaTooltip(text = moreDescription) {
+                    IconButton(
+                        enabled = editable,
+                        modifier = Modifier.size(IconButtonDefaults.mediumContainerSize()),
+                        onClick = { if (editable) { TouchHaptics.click(view); menuExpanded = true } },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) { Icon(Icons.Rounded.MoreVert, moreDescription) }
+                }
+                if (editable) SubAgentDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    itemCount = 3,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sas_configure)) },
+                        leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+                        shape = EtaMenuItemShape(index = 0, count = 3),
+                        onClick = { menuExpanded = false; onConfigure() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sas_rename_agent)) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                        shape = EtaMenuItemShape(index = 1, count = 3),
+                        onClick = { menuExpanded = false; onRename() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                        shape = EtaMenuItemShape(index = 2, count = 3),
+                        onClick = { menuExpanded = false; onDelete() },
+                    )
+                }
+            }
+        },
+    )
 }

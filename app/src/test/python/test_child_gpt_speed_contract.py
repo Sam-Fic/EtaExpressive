@@ -91,18 +91,16 @@ class ChildGptSpeedContractTest(unittest.TestCase):
         editor = source('ui/components/ConversationSubAgentEditor.kt')
         body = editor.split('fun cycleGptSpeed(', 1)[1].split('fun saveModel(', 1)[0]
         for check in ('val capturedConfig = repository.snapshot(owner)',
-                      'val capturedToken = capturedConfig.presetApplicationToken',
                       'captured.providerId != providerId', 'captured.modelId != modelId',
                       'expected != null && captured != expected',
                       'val binding = SubAgentParallelModel(providerId, model.modelId)',
-                      'confirmedUpdate(id, binding)', 'config.presetApplicationToken != capturedToken',
+                      'confirmedUpdate(id, binding)',
                       'old != (expected ?: captured)', 'old.providerId != providerId', 'old.modelId != modelId',
                       'supportsGptSpeedBinding(provider, model)', 'gptSpeedByModel',
                       'SubAgentProfile.modelReasoningKey(providerId, modelId)'):
             self.assertIn(check, body)
         confirmed = editor.split('private fun confirmedUpdate(', 1)[1].split('fun updateProfile(', 1)[0]
         self.assertIn('repository.updateConfirmedProfile(owner, id, binding, { enabled })', confirmed)
-        self.assertIn('old.presetApplicationToken != token', confirmed)
         self.assertIn('WriteResult.Saved', confirmed)
         self.assertNotIn('SubAgentPreferences.update(', body)
         self.assertNotIn('reasoning =', body)
@@ -122,14 +120,12 @@ class ChildGptSpeedContractTest(unittest.TestCase):
         lookup = body.index('providerLookup(')
         transaction = body.index('confirmedUpdate(id, binding)')
         self.assertLess(body.index('val capturedConfig = repository.snapshot(owner)'), lookup)
-        self.assertLess(body.index('val capturedToken = capturedConfig.presetApplicationToken'), lookup)
         self.assertLess(body.index('expected != null && captured != expected'), lookup)
         self.assertLess(lookup, transaction)
         self.assertLess(body.index('currentCoroutineContext().ensureActive()'), transaction)
         self.assertIn('resolvedProvider?.takeIf { it.id == providerId }', body[:transaction])
         self.assertIn('provider.models.singleOrNull { it.id == modelId }', body[:transaction])
         self.assertIn('old != (expected ?: captured)', body[transaction:])
-        self.assertIn('config.presetApplicationToken != capturedToken', body[transaction:])
         confirmed = editor.split('private fun confirmedUpdate(', 1)[1].split('fun updateProfile(', 1)[0]
         self.assertNotIn('providerLookup(', confirmed)
         self.assertIn('CancellationException', editor)

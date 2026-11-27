@@ -106,16 +106,17 @@ class AgentSelfSettingsToolCatalogTest {
     }
 
     @Test
-    fun subAgentGroupManagementCoversGroupAndAgentActions() {
+    fun subAgentCatalogManagementCoversCatalogAndSessionActions() {
         val manage = catalog().function(AgentSelfSettingsToolCatalog.MANAGE_SUBAGENTS)
         assertEquals(
             listOf(
-                "list", "create_group", "rename_group", "delete_group", "set_delegation",
-                "add_agent", "update_agent", "remove_agent", "apply",
+                "list", "add_agent", "update_agent", "remove_agent", "set_delegation", "set_visible",
             ),
             manage.properties().getJSONObject("action").getJSONArray("enum").stringValues(),
         )
         assertEquals(listOf("action"), manage.parameters().requiredNames())
+        assertEquals("boolean", manage.properties().getJSONObject("visible").getString("type"))
+        assertEquals("string", manage.properties().getJSONObject("agent").getString("type"))
         assertEquals(
             listOf("implementation", "review", "image_generation", "video_generation"),
             manage.properties().getJSONObject("role").getJSONArray("enum").stringValues(),

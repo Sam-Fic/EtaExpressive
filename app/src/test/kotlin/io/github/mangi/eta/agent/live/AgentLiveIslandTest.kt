@@ -741,7 +741,7 @@ class AgentLiveIslandTest {
         glyphs.forEach { glyph ->
             val icon = requireNotNull(
                 MiuiIslandFocus.typeTileIcon(context, glyph, IslandPalette.AgentCompleted),
-                context.resources.getResourceName(glyph),
+                { context.resources.getResourceName(glyph) },
             )
             assertEquals(context.resources.getResourceName(glyph), Icon.TYPE_BITMAP, icon.type)
         }

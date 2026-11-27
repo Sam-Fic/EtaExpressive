@@ -14,11 +14,18 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * 子代理配置的所有者。
+ *
+ * - [Conversation] / [Draft]：会话作用域，`profiles` 是按 id 的稀疏覆盖（只存被改过的执行字段），
+ *   另带本会话可见性（[ConversationSubAgentConfig.hiddenProfileIds]）。
+ * - [Global]：全局目录本体，是所有会话的默认来源。
+ */
 internal sealed class SubAgentConfigKey {
     abstract val value: String
     data class Conversation(override val value: String) : SubAgentConfigKey() { init { require(value.isNotBlank()) } }
     data class Draft(override val value: String) : SubAgentConfigKey() { init { require(value.isNotBlank()) } }
-    data class Preset(override val value: String) : SubAgentConfigKey() { init { require(value.isNotBlank()) } }
+    object Global : SubAgentConfigKey() { override val value: String = "global" }
 }
 
 /** The legacy hash and new pool key both use provider ID + API model (not model selection ID). */
@@ -34,17 +41,46 @@ internal data class ConversationSubAgentConfig(
     val enabled: Boolean = true,
     val parallelLimits: Map<SubAgentParallelModel, Int> = emptyMap(),
     val legacyParallelLimits: Map<String, Int> = emptyMap(),
-    val appliedPresetId: String? = null,
-    val appliedPresetName: String? = null,
-    val presetApplicationToken: String? = null,
+    /** 会话级排除列表：目录里 enabled 的代理默认可见，列在这里的 id 在本会话不下发。 */
+    val hiddenProfileIds: Set<String> = emptySet(),
 ) {
     fun detached(): ConversationSubAgentConfig = copy(
         profiles = profiles.map { it.copy(reasoningByModel = it.reasoningByModel.toMap(), gptSpeedByModel = it.gptSpeedByModel.toMap()) }.toList(),
-        parallelLimits = parallelLimits.toMap(), legacyParallelLimits = legacyParallelLimits.toMap())
+        parallelLimits = parallelLimits.toMap(), legacyParallelLimits = legacyParallelLimits.toMap(),
+        hiddenProfileIds = hiddenProfileIds.toSet())
     fun parallelLimit(model: SubAgentParallelModel): Int =
         parallelLimits[model] ?: legacyParallelLimits[model.legacyKey()] ?: 1
+
+    /**
+     * 以 [catalog] 为目录、本配置为会话覆盖，组装运行时/展示用的生效配置。
+     *
+     * 只合并执行字段（模型、推理强度、任务分工、分辨率、各模型记忆）；名称、职责、启用状态
+     * 永远来自目录，避免会话覆盖悄悄改了代理身份。目录里 disabled 或被本会话隐藏的代理不出现。
+     */
+    fun effectiveWith(catalog: ConversationSubAgentConfig): ConversationSubAgentConfig {
+        val overrides = profiles.associateBy { it.id }
+        val merged = catalog.profiles.filter { it.enabled && it.id !in hiddenProfileIds }.map { base ->
+            overrides[base.id]?.let { override ->
+                base.copy(
+                    providerId = override.providerId, modelId = override.modelId, reasoning = override.reasoning,
+                    tier = override.tier, imageResolution = override.imageResolution,
+                    reasoningByModel = override.reasoningByModel, gptSpeedByModel = override.gptSpeedByModel,
+                ).normalizedTaskTier()
+            } ?: base
+        }
+        return ConversationSubAgentConfig(
+            profiles = merged,
+            enabled = enabled,
+            // 目录里的并行上限是默认值，会话可为同一模型覆盖。
+            parallelLimits = catalog.parallelLimits + parallelLimits,
+            legacyParallelLimits = catalog.legacyParallelLimits + legacyParallelLimits,
+            hiddenProfileIds = hiddenProfileIds,
+        ).detached()
+    }
+
     fun validate() {
         require(profiles.map { it.id }.distinct().size == profiles.size) { "Duplicate profile IDs" }
+        require(hiddenProfileIds.all { it.isNotBlank() }) { "Invalid hidden profile IDs" }
         profiles.forEach { profile ->
             require(profile.role == "implementation" || profile.tier == null)
             require(profile.imageResolution == null || profile.imageResolution in ImageResolutionTier.values) {
@@ -59,17 +95,15 @@ internal data class ConversationSubAgentConfig(
                 parts.size == 2 && parts.all { it.isNotBlank() }
             }) { "Invalid GPT-speed-memory model key" }
         }
-        require(listOf(appliedPresetId, appliedPresetName, presetApplicationToken).all { it == null || it.isNotBlank() }) {
-            "Invalid preset application metadata"
-        }
         require(parallelLimits.values.all { it >= 0 })
         require(legacyParallelLimits.all { (key, limit) -> key.matches(Regex("agent_model_parallel_[0-9a-f]{64}")) && limit >= 0 })
     }
+
     fun poolKey(owner: SubAgentConfigKey, model: SubAgentParallelModel): String =
         "subagent:v1:" + when (owner) {
             is SubAgentConfigKey.Conversation -> "c:"
             is SubAgentConfigKey.Draft -> "d:"
-            is SubAgentConfigKey.Preset -> error("Presets cannot own runtime pools")
+            is SubAgentConfigKey.Global -> "g:"
         } +
             Base64.getUrlEncoder().withoutPadding().encodeToString(owner.value.toByteArray(Charsets.UTF_8)) + ":" +
             Base64.getUrlEncoder().withoutPadding().encodeToString(model.providerId.toByteArray(Charsets.UTF_8)) + ":" +
@@ -85,8 +119,10 @@ internal class ConversationSubAgentPreferences(
         internal const val SEED_KEY = "agent_conversation_child_seed_v1"
         internal const val OWNER_PREFIX = "agent_conversation_child_owner_v1_"
         internal const val BIND_PREFIX = "agent_conversation_child_binding_v1_"
-        internal const val RESET_MARKER_KEY = "agent_subagent_configuration_reset_v2"
+        internal const val RESET_MARKER_KEY = "agent_subagent_configuration_reset_v3"
         internal const val UI_DRAFT_KEY = "agent_conversation_child_ui_draft_v1"
+        private const val LEGACY_RESET_MARKER_V2 = "agent_subagent_configuration_reset_v2"
+        private const val LEGACY_CATALOG_KEY = "agent_conversation_child_preset_catalog_v1"
         private const val VERSION = 1
         private val lock = Any()
         private class SharedState {
@@ -121,7 +157,7 @@ internal class ConversationSubAgentPreferences(
         when (owner) {
             is SubAgentConfigKey.Conversation -> "c_"
             is SubAgentConfigKey.Draft -> "d_"
-            is SubAgentConfigKey.Preset -> "p_"
+            is SubAgentConfigKey.Global -> "g_"
         } +
         Base64.getUrlEncoder().withoutPadding().encodeToString(owner.value.toByteArray(Charsets.UTF_8))
     private fun binding(conversation: SubAgentConfigKey.Conversation) = BIND_PREFIX + key(conversation).removePrefix(OWNER_PREFIX)
@@ -189,149 +225,134 @@ internal class ConversationSubAgentPreferences(
     fun isConfigurationResetComplete(): Boolean = synchronized(lock) {
         stored(RESET_MARKER_KEY)?.let { require(it == "1") { "Invalid sub-agent reset marker" }; true } ?: false
     }
+
+    /**
+     * 一次性迁移到「全局目录 + 会话稀疏覆盖」。
+     *
+     * v3 会把旧的 p_ 预设组、各会话 appliedPreset 指向的组摊平进 Global 目录（按
+     * provider+model+role+name 去重，重名加组名前缀），会话只保留自动委派与并行上限，
+     * 然后删除所有 p_/目录键。重复执行是幂等的。
+     */
     fun resetLegacyConfigurationOnce(): Boolean = synchronized(lock) {
         ensureClean()
         if (isConfigurationResetComplete()) return@synchronized true
         val names = preferences.all.keys.filter { name ->
-            name == SEED_KEY || name == SubAgentPreferences.PROFILES_KEY || name == SubAgentPresetCatalog.KEY ||
-                name == UI_DRAFT_KEY || name == SubAgentModelDefaults.KEY ||
+            name == SEED_KEY || name == SubAgentPreferences.PROFILES_KEY || name == LEGACY_CATALOG_KEY ||
+                name == UI_DRAFT_KEY || name == SubAgentModelDefaults.KEY || name == LEGACY_RESET_MARKER_V2 ||
                 name.startsWith(OWNER_PREFIX + "c_") || name.startsWith(OWNER_PREFIX + "d_") ||
-                name.startsWith(OWNER_PREFIX + "p_") || name.startsWith(BIND_PREFIX) ||
+                name.startsWith(OWNER_PREFIX + "p_") || name.startsWith(OWNER_PREFIX + "g_") ||
+                name.startsWith(BIND_PREFIX) ||
                 name.matches(Regex("agent_child_[0-3]_(provider|model|reasoning|task_tier|image_resolution|enabled)")) ||
                 name.matches(Regex("agent_model_parallel_[0-9a-f]{64}")) || name.startsWith("agent_collaboration_")
         }
+        // 先读取旧数据，再统一清空并写回新结构。
+        val legacyPresets = legacyPresetConfigs()
+        val catalogProfiles = flattenPresets(legacyPresets)
+        val sessionPayloads = preferences.all.keys
+            .filter { it.startsWith(OWNER_PREFIX + "c_") || it.startsWith(OWNER_PREFIX + "d_") }
+            .mapNotNull { name ->
+                val config = runCatching { decode(storedUnchecked(name)!!) }.getOrNull() ?: return@mapNotNull null
+                // 会话只保留自动委派与并行上限；代理改为目录 + 覆盖，不再有整份拷贝。
+                val next = ConversationSubAgentConfig(
+                    profiles = emptyList(),
+                    enabled = config.enabled,
+                    parallelLimits = config.parallelLimits,
+                    legacyParallelLimits = config.legacyParallelLimits,
+                )
+                name to encode(next)
+            }
+            .toMap()
         val changes = names.associateWith { null as String? }.toMutableMap()
         changes[RESET_MARKER_KEY] = "1"
         // Empty local tombstones prevent Prefs fallback from resurrecting an old remote pointer/list.
         changes[UI_DRAFT_KEY] = ""
         changes[SubAgentPreferences.PROFILES_KEY] = JSONObject().put("version", 1).put("agents", JSONArray()).toString()
-        changes[SEED_KEY] = encode(ConversationSubAgentConfig(emptyList(), enabled = false))
-        changes[SubAgentPresetCatalog.KEY] = SubAgentPresetCatalog.encode(emptyList())
+        changes[SEED_KEY] = encode(ConversationSubAgentConfig(emptyList()))
         changes[SubAgentModelDefaults.KEY] = SubAgentModelDefaults.encode(emptyMap())
+        changes[key(SubAgentConfigKey.Global)] = encode(ConversationSubAgentConfig(catalogProfiles, enabled = true))
+        sessionPayloads.forEach { (name, payload) -> changes[name] = payload }
         // transaction's typed originals and durability fence also cover legacy non-string values.
         transaction(changes, *state.owners.keys.toTypedArray())
         true
     }
-    private fun seed(): ConversationSubAgentConfig =
-        stored(SEED_KEY)?.let(::decode) ?: ConversationSubAgentConfig(emptyList(), enabled = false)
-    private fun initial(owner: SubAgentConfigKey): ConversationSubAgentConfig {
-        require(owner !is SubAgentConfigKey.Preset) { "Presets have no seed fallback" }
-        return seed().detached()
-    }
-    private fun catalog(): List<SubAgentPresetCatalog.Entry>? = stored(SubAgentPresetCatalog.KEY)?.let(SubAgentPresetCatalog::decode)
 
-    /** Missing means empty, never an implicit import of frozen seed data. */
-    private fun catalogForWrite(): Pair<List<SubAgentPresetCatalog.Entry>, Map<String, String?>> {
-        catalog()?.let { entries ->
-            validatePresetOwners(entries)
-            return entries to emptyMap()
+    /** 兼容 v2 的预设目录（id, name）读取；目录不存在时返回空。 */
+    private fun legacyCatalogEntries(): List<Pair<String, String>> = try {
+        val raw = storedUnchecked(LEGACY_CATALOG_KEY).orEmpty()
+        if (raw.isBlank()) emptyList() else {
+            val array = JSONObject(raw).optJSONArray("presets") ?: JSONArray()
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val id = item.opt("id") as? String ?: return@mapNotNull null
+                val name = item.opt("name") as? String ?: return@mapNotNull null
+                if (id.isBlank() || name.isBlank()) null else id to name
+            }
         }
-        validatePresetOwners(emptyList())
-        return emptyList<SubAgentPresetCatalog.Entry>() to emptyMap()
-    }
+    } catch (_: Exception) { emptyList() }
 
-    private fun validatePresetOwners(entries: List<SubAgentPresetCatalog.Entry>) {
-        val expected = entries.map { key(SubAgentConfigKey.Preset(it.id)) }.toSet()
-        val actual = preferences.all.keys.filter { it.startsWith(OWNER_PREFIX + "p_") }.toSet()
-        require(expected == actual) { "Preset catalog and payloads disagree" }
-        expected.forEach { decode(stored(it) ?: error("Missing preset payload")) }
-    }
-
-    fun presets(): List<SubAgentPreset> = synchronized(lock) {
-        val (entries, migration) = catalogForWrite()
-        // A read is never a confirmation or a migration write.
-        check(migration.isEmpty())
-        entries.map { SubAgentPreset(it.id, it.name, read(SubAgentConfigKey.Preset(it.id)).detached()) }
-    }
-
-    fun presetsFlow() = state.changes.map { presets() }.distinctUntilChanged()
-
-    /** Read-only existence probe: it must not initialize either the directory or frozen seed. */
-    fun presetExists(id: String): Boolean = synchronized(lock) {
-        ensureClean()
-        if (id.isBlank() || catalog()?.none { it.id == id } != false) return@synchronized false
-        val payload = stored(key(SubAgentConfigKey.Preset(id))) ?: return@synchronized false
-        decode(payload)
-        true
-    }
-
-    fun addPreset(name: String): SubAgentPreset = synchronized(lock) {
-        SubAgentPresetCatalog.validateName(name)
-        val (entries, migration) = catalogForWrite()
-        val id = UUID.randomUUID().toString()
-        val owner = SubAgentConfigKey.Preset(id)
-        val config = ConversationSubAgentConfig(profiles = emptyList())
-        val next = entries + SubAgentPresetCatalog.Entry(id, name)
-        transaction(migration + mapOf(SubAgentPresetCatalog.KEY to SubAgentPresetCatalog.encode(next), key(owner) to encode(config)),
-            *(migration.keys.filter { it.startsWith(OWNER_PREFIX) }.map { ownerFromSuffix(it.removePrefix(OWNER_PREFIX)) } + owner).toTypedArray())
-        SubAgentPreset(id, name, config.detached())
-    }
-
-    fun renamePreset(id: String, name: String): Boolean = synchronized(lock) {
-        ensureClean()
-        val entries = catalog() ?: return@synchronized false
-        if (entries.none { it.id == id }) return@synchronized false
-        SubAgentPresetCatalog.validateName(name)
-        validatePresetOwners(entries)
-        val owner = SubAgentConfigKey.Preset(id)
-        transaction(mapOf(SubAgentPresetCatalog.KEY to SubAgentPresetCatalog.encode(entries.map {
-            if (it.id == id) it.copy(name = name) else it
-        })), owner)
-        true
-    }
-
-    fun removePreset(id: String): Boolean = synchronized(lock) {
-        ensureClean()
-        val entries = catalog() ?: return@synchronized false
-        if (entries.none { it.id == id }) return@synchronized false
-        validatePresetOwners(entries)
-        val owner = SubAgentConfigKey.Preset(id)
-        transaction(mapOf(SubAgentPresetCatalog.KEY to SubAgentPresetCatalog.encode(entries.filterNot { it.id == id }),
-            key(owner) to null), owner)
-        true
-    }
-
-    fun applyPreset(owner: SubAgentConfigKey, presetId: String, canApply: () -> Boolean = { true }): WriteResult = synchronized(lock) {
-        ensureClean()
-        if (owner is SubAgentConfigKey.Preset || !canEdit(owner) || !canApply()) return@synchronized WriteResult.Rejected
-        val entry = catalog()?.firstOrNull { it.id == presetId } ?: return@synchronized WriteResult.Rejected
-        val payload = stored(key(SubAgentConfigKey.Preset(entry.id))) ?: return@synchronized WriteResult.Rejected
-        // A preset switch is not a repair operation: never hide an unreadable existing target.
-        stored(key(owner))?.let(::decode)
-        val next = decode(payload).detached().copy(appliedPresetId = entry.id, appliedPresetName = entry.name,
-            presetApplicationToken = UUID.randomUUID().toString())
-        transaction(mapOf(key(owner) to encode(next)), owner)
-        WriteResult.Saved(revision(owner).value, next.detached())
-    }
-
-    private fun read(owner: SubAgentConfigKey): ConversationSubAgentConfig {
-        if (owner is SubAgentConfigKey.Preset) {
-            require(catalog()?.any { it.id == owner.value } == true) { "Preset is absent: ${owner.value}" }
-            return decode(stored(key(owner)) ?: error("Preset payload is absent: ${owner.value}"))
+    private fun legacyPresetConfigs(): List<Pair<String, ConversationSubAgentConfig>> =
+        legacyCatalogEntries().mapNotNull { (id, name) ->
+            val raw = storedUnchecked(OWNER_PREFIX + "p_" + encodeId(id)) ?: return@mapNotNull null
+            val config = runCatching { decode(raw) }.getOrNull() ?: return@mapNotNull null
+            name to config
         }
-        return stored(key(owner))?.let(::decode) ?: initial(owner)
+
+    /** 摊平预设组：同 provider+model+role+name 去重，重名加组名前缀，id 冲突时另生成。 */
+    private fun flattenPresets(presets: List<Pair<String, ConversationSubAgentConfig>>): List<SubAgentProfile> {
+        val usedIds = mutableSetOf<String>()
+        val seen = mutableSetOf<String>()
+        val result = mutableListOf<SubAgentProfile>()
+        presets.forEach { (presetName, config) ->
+            config.profiles.forEach { profile ->
+                val id = if (usedIds.add(profile.id)) profile.id
+                    else UUID.randomUUID().toString().also { usedIds.add(it) }
+                var candidate = profile.copy(id = id)
+                fun identity(p: SubAgentProfile) = listOf(p.providerId, p.modelId, p.role, p.name).joinToString("\u0000")
+                if (!seen.add(identity(candidate))) {
+                    candidate = candidate.copy(name = "$presetName/${profile.name}".take(80))
+                    seen.add(identity(candidate))
+                }
+                result.add(candidate)
+            }
+        }
+        return result
     }
+
+    private fun encodeId(id: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(Charsets.UTF_8))
+
+    private fun initial(owner: SubAgentConfigKey): ConversationSubAgentConfig = ConversationSubAgentConfig(emptyList())
+
+    private fun read(owner: SubAgentConfigKey): ConversationSubAgentConfig =
+        stored(key(owner))?.let(::decode) ?: initial(owner)
+
+    /**
+     * 运行时/展示用的生效配置：Global 直接返回目录本体；其余读取目录 + 本 owner 的稀疏覆盖并合并。
+     * Missing owner 按空覆盖处理（新会话默认自动委派开启）。
+     */
+    fun effective(owner: SubAgentConfigKey): ConversationSubAgentConfig = synchronized(lock) {
+        if (owner is SubAgentConfigKey.Global) return@synchronized read(owner).detached()
+        read(owner).detached().effectiveWith(read(SubAgentConfigKey.Global).detached())
+    }
+
     fun snapshot(owner: SubAgentConfigKey): ConversationSubAgentConfig = synchronized(lock) { read(owner).detached() }
-    /** Same owner/legacy selection as runtime, without initializing or persisting the seed. */
+    /** Same owner/legacy selection as runtime, without initializing or persisting anything. */
     fun previewSnapshot(owner: SubAgentConfigKey): ConversationSubAgentConfig = synchronized(lock) {
-        (if (owner is SubAgentConfigKey.Preset) read(owner)
-        else stored(key(owner))?.let(::decode) ?: initial(owner)).detached()
-    }
+        stored(key(owner))?.let(::decode) ?: initial(owner).detached()
+    }.detached()
     /** No seed fallback: pointer recovery must distinguish absence from unreadable storage. */
     fun existingDraftOrNull(owner: SubAgentConfigKey.Draft): ConversationSubAgentConfig? = synchronized(lock) {
         stored(key(owner))?.let { decode(it).detached() }
     }
 
     fun createConversation(owner: SubAgentConfigKey.Conversation, source: SubAgentConfigKey? = null): ConversationSubAgentConfig = synchronized(lock) {
-        require(source !is SubAgentConfigKey.Preset) { "Use applyPreset to copy presets" }
         stored(key(owner))?.let { return@synchronized decode(it).detached() }
         val config = (source?.let { read(it) } ?: initial(owner)).detached()
         transaction(mapOf(key(owner) to encode(config)), owner)
         config.detached()
     }
     fun createDraft(source: SubAgentConfigKey? = null): SubAgentConfigKey.Draft = synchronized(lock) {
-        require(source !is SubAgentConfigKey.Preset) { "Use applyPreset to copy presets" }
-        val config = (source?.let { read(it) } ?: seed()).detached()
+        val config = (source?.let { read(it) } ?: initial(SubAgentConfigKey.Draft("draft"))).detached()
         val owner = SubAgentConfigKey.Draft(UUID.randomUUID().toString())
         transaction(mapOf(key(owner) to encode(config)), owner)
         owner
@@ -371,10 +392,8 @@ internal class ConversationSubAgentPreferences(
     }
     fun update(owner: SubAgentConfigKey, change: (ConversationSubAgentConfig) -> ConversationSubAgentConfig): WriteResult = synchronized(lock) {
         ensureClean()
-        if (owner is SubAgentConfigKey.Preset && !presetExists(owner.value)) return@synchronized WriteResult.Rejected
-        if (owner !is SubAgentConfigKey.Preset && !canEdit(owner)) return@synchronized WriteResult.Rejected
+        if (!canEdit(owner)) return@synchronized WriteResult.Rejected
         val next = change(read(owner).detached()).detached()
-        if (owner is SubAgentConfigKey.Preset && !presetExists(owner.value)) return@synchronized WriteResult.Rejected
         next.validate()
         transaction(mapOf(key(owner) to encode(next)), owner)
         WriteResult.Saved(revision(owner).value, next.detached())
@@ -399,10 +418,9 @@ internal class ConversationSubAgentPreferences(
         change: (ConversationSubAgentConfig) -> ConversationSubAgentConfig,
     ): WriteResult = synchronized(lock) {
         ensureClean()
-        if (!canCommit() || (owner !is SubAgentConfigKey.Preset && !canEdit(owner)) ||
+        if (!canCommit() || !canEdit(owner) ||
             (owner is SubAgentConfigKey.Draft && stored(key(owner)) == null) ||
-            (expectedOwnerState != null && ownerState(owner) != expectedOwnerState) ||
-            (owner is SubAgentConfigKey.Preset && !presetExists(owner.value))) return@synchronized WriteResult.Rejected
+            (expectedOwnerState != null && ownerState(owner) != expectedOwnerState)) return@synchronized WriteResult.Rejected
         val next = change(read(owner).detached()).detached()
         next.validate()
         val profile = next.profiles.singleOrNull { it.id == profileId } ?: return@synchronized WriteResult.Rejected
@@ -416,10 +434,9 @@ internal class ConversationSubAgentPreferences(
             val remembered = SubAgentModelDefaults.confirmed(profile, previous, resolved, resolved?.let(next::parallelLimit))
             changes[SubAgentModelDefaults.KEY] = SubAgentModelDefaults.encode(entries + (identity to remembered))
         }
-        if (!canCommit() || (owner !is SubAgentConfigKey.Preset && !canEdit(owner)) ||
+        if (!canCommit() || !canEdit(owner) ||
             (owner is SubAgentConfigKey.Draft && stored(key(owner)) == null) ||
-            (expectedOwnerState != null && ownerState(owner) != expectedOwnerState) ||
-            (owner is SubAgentConfigKey.Preset && !presetExists(owner.value))) return@synchronized WriteResult.Rejected
+            (expectedOwnerState != null && ownerState(owner) != expectedOwnerState)) return@synchronized WriteResult.Rejected
         transaction(changes, owner)
         WriteResult.Saved(revision(owner).value, next.detached())
     }
@@ -475,10 +492,9 @@ internal class ConversationSubAgentPreferences(
     }
     fun delete(owner: SubAgentConfigKey): Boolean = synchronized(lock) {
         ensureClean()
-        if (owner is SubAgentConfigKey.Preset) return@synchronized removePreset(owner.value)
         if (owner is SubAgentConfigKey.Draft) require(bindings().values.none { it == owner.value }) { "Draft still bound" }
         if (stored(key(owner)) == null) return@synchronized false
-        val names = mutableMapOf(key(owner) to null as String?)
+        val names = mutableMapOf<String, String?>(key(owner) to null as String?)
         if (owner is SubAgentConfigKey.Conversation && stored(binding(owner)) != null) names[binding(owner)] = null
         transaction(names, owner)
         true
@@ -488,7 +504,7 @@ internal class ConversationSubAgentPreferences(
     fun validateArchive(raw: String) { decode(raw) }
     fun importOwner(owner: SubAgentConfigKey, archive: String, overwrite: Boolean = false): Boolean = synchronized(lock) {
         ensureClean()
-        require(owner !is SubAgentConfigKey.Preset) { "Preset imports must not bypass the catalog" }
+        require(owner !is SubAgentConfigKey.Global) { "Global catalog is not imported as a conversation archive" }
         val config = decode(archive)
         if (!overwrite && stored(key(owner)) != null) {
             decode(stored(key(owner))!!)
@@ -498,14 +514,14 @@ internal class ConversationSubAgentPreferences(
         true
     }
     private fun ownerFromSuffix(suffix: String): SubAgentConfigKey {
-        require(suffix.take(2) in setOf("c_", "d_", "p_")) { "Invalid owner key" }
+        require(suffix.take(2) in setOf("c_", "d_", "g_")) { "Invalid owner key" }
         val encoded = suffix.substring(2)
         val value = String(Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
         require(value.isNotBlank() && Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8)) == encoded)
         return when (suffix.take(2)) {
             "c_" -> SubAgentConfigKey.Conversation(value)
             "d_" -> SubAgentConfigKey.Draft(value)
-            "p_" -> SubAgentConfigKey.Preset(value)
+            "g_" -> { require(value == SubAgentConfigKey.Global.value); SubAgentConfigKey.Global }
             else -> error("Invalid owner key")
         }
     }
@@ -515,15 +531,13 @@ internal class ConversationSubAgentPreferences(
         values[RESET_MARKER_KEY]?.let { require(it == "1") { "Invalid sub-agent reset marker" } }
         values[SubAgentModelDefaults.KEY]?.let(SubAgentModelDefaults::validate)
         values[SEED_KEY]?.let(::decode)
-        val entries = values[SubAgentPresetCatalog.KEY]?.let(SubAgentPresetCatalog::decode).orEmpty()
-        val expected = entries.map { key(SubAgentConfigKey.Preset(it.id)) }.toSet()
-        val presets = mutableSetOf<String>()
         values.filterKeys { it.startsWith(OWNER_PREFIX) }.forEach { (name, payload) ->
-            val owner = ownerFromSuffix(name.removePrefix(OWNER_PREFIX))
+            val suffix = name.removePrefix(OWNER_PREFIX)
+            // Legacy p_ preset payloads predate the global catalog; they are dropped on restore.
+            if (suffix.startsWith("p_")) return@forEach
+            ownerFromSuffix(suffix)
             decode(payload)
-            if (owner is SubAgentConfigKey.Preset) presets.add(name)
         }
-        require(expected == presets) { "Preset catalog and payloads disagree" }
         val boundDrafts = mutableSetOf<String>()
         values.filterKeys { it.startsWith(BIND_PREFIX) }.forEach { (name, draftId) ->
             val owner = ownerFromSuffix(name.removePrefix(BIND_PREFIX))
@@ -532,14 +546,14 @@ internal class ConversationSubAgentPreferences(
                 "Invalid or shared bound draft association"
             }
         }
-        // appliedPresetId/name/token are provenance, not foreign keys into this directory.
     }
 
     fun validateRestoredPreferences() = synchronized(lock) {
         ensureClean()
         val values = preferences.all.keys.filter {
-            it == SEED_KEY || it == SubAgentPresetCatalog.KEY || it == SubAgentModelDefaults.KEY ||
-                it == RESET_MARKER_KEY || it.startsWith(OWNER_PREFIX) || it.startsWith(BIND_PREFIX)
+            it == SEED_KEY || it == SubAgentModelDefaults.KEY || it == RESET_MARKER_KEY ||
+                (it.startsWith(OWNER_PREFIX) && !it.removePrefix(OWNER_PREFIX).startsWith("p_")) ||
+                it.startsWith(BIND_PREFIX)
         }.associateWith { stored(it) ?: error("Missing sub-agent value: $it") }
         validatePreferenceArchives(values)
     }
@@ -552,9 +566,7 @@ internal class ConversationSubAgentPreferences(
     private fun encode(config: ConversationSubAgentConfig): String {
         config.validate()
         return JSONObject().put("version", VERSION).put("enabled", config.enabled)
-            .put("applied_preset_id", config.appliedPresetId ?: JSONObject.NULL)
-            .put("applied_preset_name", config.appliedPresetName ?: JSONObject.NULL)
-            .put("preset_application_token", config.presetApplicationToken ?: JSONObject.NULL)
+            .put("hidden", JSONArray(config.hiddenProfileIds.toList()))
             .put("agents", JSONArray(config.profiles.map { it.toJson() }))
             .put("parallel_limits", JSONArray(config.parallelLimits.map { (model, limit) ->
                 JSONObject().put("provider", model.providerId).put("api_model", model.apiModel).put("limit", limit)
@@ -566,10 +578,6 @@ internal class ConversationSubAgentPreferences(
     private fun string(j: JSONObject, name: String): String {
         require(j.has(name) && j.opt(name) is String) { "Invalid string: $name" }
         return j.getString(name)
-    }
-    private fun optionalString(j: JSONObject, name: String): String? {
-        if (!j.has(name) || j.isNull(name)) return null
-        return string(j, name).also { require(it.isNotBlank()) { "Invalid preset metadata: $name" } }
     }
     private fun bool(j: JSONObject, name: String): Boolean {
         require(j.has(name) && j.opt(name) is Boolean) { "Invalid boolean: $name" }
@@ -628,22 +636,28 @@ internal class ConversationSubAgentPreferences(
             SubAgentParallelModel(string(item, "provider"), string(item, "api_model")) to int(item, "limit")
         }
         require(models.map { it.first }.distinct().size == models.size)
-        // Earlier seed archives did not include this field; wrong-typed PRESENT values are never ignored.
+        // Earlier archives did not include this field; wrong-typed PRESENT values are never ignored.
         val legacy = if (json.has("legacy_parallel_limits")) array(json, "legacy_parallel_limits") else JSONArray()
         val hashes = (0 until legacy.length()).map { index ->
             val item = legacy.getJSONObject(index)
             string(item, "hash") to int(item, "limit")
         }
         require(hashes.map { it.first }.distinct().size == hashes.size)
+        // Older archives predate the global catalog and have no hidden list.
+        val hidden = if (json.has("hidden")) {
+            val array = array(json, "hidden")
+            (0 until array.length()).map { index ->
+                require(array.opt(index) is String) { "Invalid hidden entry" }
+                array.getString(index)
+            }.toSet()
+        } else emptySet()
         val config = ConversationSubAgentConfig(
             profiles = (0 until agents.length()).map { index -> profile(agents.getJSONObject(index)) },
             enabled = bool(json, "enabled"), parallelLimits = models.toMap(),
             // Retired diagnostics_enabled is deliberately ignored, including absent/wrong-typed
             // legacy values. Only the global diagnostic logger controls child diagnostics.
             legacyParallelLimits = hashes.toMap(),
-            appliedPresetId = optionalString(json, "applied_preset_id"),
-            appliedPresetName = optionalString(json, "applied_preset_name"),
-            presetApplicationToken = optionalString(json, "preset_application_token"))
+            hiddenProfileIds = hidden)
         config.validate()
         return config.detached()
     }

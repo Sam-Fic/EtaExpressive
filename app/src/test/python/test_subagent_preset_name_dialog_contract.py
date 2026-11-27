@@ -1,13 +1,12 @@
-"""Preset name form wiring guards; Compose/Robolectric CI is still required for layout validation."""
+"""共享名称表单契约：仍用于子代理改名，M3-only 宿主与输入行为不变。"""
 from pathlib import Path
 import unittest
 
 SRC = Path(__file__).resolve().parents[2]
 MAIN = SRC / 'main/kotlin/io/github/mangi/eta'
-TEST = SRC / 'test/kotlin/io/github/mangi/eta'
 
 
-class SubAgentPresetNameDialogContractTest(unittest.TestCase):
+class SubAgentNameDialogContractTest(unittest.TestCase):
     def test_real_name_form_uses_existing_window_host_and_preserves_input_and_actions(self):
         form = (MAIN / 'ui/components/SubAgentPresetNameDialog.kt').read_text()
         # M3-only：弹窗宿主走自适应 EtaDialog（官方 AlertDialog 包装），动作行走共享 EtaDialogActions。
@@ -29,40 +28,16 @@ class SubAgentPresetNameDialogContractTest(unittest.TestCase):
         self.assertNotIn('BasicTextField(', form)
         self.assertNotIn('weight(', form)
 
-    def test_catalog_still_performs_named_real_repository_writes_only_on_save(self):
+    def test_settings_page_renames_catalog_agents_through_the_editor(self):
         screen = (MAIN / 'ui/SubAgentSettingsScreen.kt').read_text()
-        # 组名弹窗只属于列表页；详情页是独立路由文件。
-        shell = screen
-        dialog = shell.split('if (add || rename != null) SubAgentPresetNameDialog(', 1)[1]
-        dialog = dialog.split('delete?.let', 1)[0]
-        before_save, save = dialog.split('onSave = {', 1)
-        self.assertIn('onNameChange = { name = it }', before_save)
-        self.assertIn('saveEnabled = editable && name.trim().isNotBlank()', before_save)
-        self.assertIn('onDismiss = { add = false; rename = null }', before_save)
-        self.assertNotIn('repository.', before_save)
-        self.assertIn('if (directory.change {', save)
-        self.assertIn('if (add) repository.addPreset(name.trim())', save)
-        self.assertIn('repository.renamePreset(requireNotNull(rename).id, name.trim())', save)
-        self.assertIn('}) { add = false; rename = null }', save)
-        self.assertNotIn('owner', save)  # No writes to the live conversation owner.
-
-    def test_regression_keeps_default_sync_and_checks_before_focus_then_real_input(self):
-        tests = (TEST / 'ui/components/SubAgentPresetSettingsTest.kt').read_text()
-        scenario = tests.split('fun addNamedEmptyGroupRenameAndDeleteDoNotChangeConversation()', 1)[1]
-        for needle in ('compose.mainClock.autoAdvance', 'onNodeWithContentDescription("组名称")',
-                       'nameField.assertIsDisplayed().assertIsNotFocused()',
-                       'nameField.performTextInput(', 'nameField.performTextReplacement(',
-                       'onNodeWithText("取消").performClick()', 'onNodeWithText("保存")',
-                       'onNodeWithText("删除", substring = false).performClick()',
-                       'assertTrue(created.config.profiles.isEmpty())',
-                       'assertEquals("新组", fixture.repository.presets().single { it.id == createdId }.name)',
-                       'assertEquals("改名组", renamed.name)', 'assertEquals(before, fixture.snapshot())'):
-            self.assertIn(needle, scenario)
-        self.assertLess(scenario.index('nameField.assertIsDisplayed().assertIsNotFocused()'),
-                        scenario.index('nameField.performTextInput('))
-        for forbidden in ('autoAdvance =', 'advanceTimeBy', 'runWithoutImplicitWait',
-                          'invokeOnClick', 'SemanticsActions.SetText', '@Ignore', 'Thread.sleep'):
-            self.assertNotIn(forbidden, tests)
+        dialog = screen.split('rename?.let { profile ->', 1)[1].split('delete?.let', 1)[0]
+        self.assertIn('SubAgentPresetNameDialog(', dialog)
+        self.assertIn('title = stringResource(R.string.sas_rename_agent)', dialog)
+        self.assertIn('onNameChange = {', dialog)
+        self.assertIn('catalogEditor.updateProfile(profile.id) { it.copy(name = name.trim()) }', dialog)
+        # 不再有组名新增/重命名写入口。
+        self.assertNotIn('addPreset(', screen)
+        self.assertNotIn('renamePreset(', screen)
 
 
 if __name__ == '__main__':

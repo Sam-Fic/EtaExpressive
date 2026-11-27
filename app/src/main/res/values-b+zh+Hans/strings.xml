@@ -2646,6 +2646,11 @@
   <string name="sas_conversation_readonly">本会话配置暂时不可修改</string>
   <string name="sas_auto_delegation">自动委派</string>
   <string name="sas_auto_delegation_desc">自动把委派任务交给子代理处理</string>
+  <string name="sas_catalog_title">子代理目录</string>
+  <string name="sas_catalog_empty">还没有子代理，点右下角添加</string>
+  <string name="sas_session_visible_for">本会话显示 %1$s</string>
+  <string name="sas_session_hint">点按代理行可覆盖模型与思考档位；关闭开关后本会话不再下发该代理</string>
+  <string name="sas_session_no_catalog">目录为空，请先在子代理目录中添加</string>
   <string name="sas_conversation_tap_hint">点按代理行可调整模型与思考档位</string>
   <string name="sas_apply_to_conversation">应用此组到本会话</string>
   <string name="sas_applied_to_conversation">已应用到本会话</string>

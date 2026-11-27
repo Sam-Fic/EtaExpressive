@@ -40,7 +40,7 @@ import io.github.mangi.eta.ui.haptics.TouchHaptics
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SubAgentProfileRow(profile: SubAgentProfile, providers: List<ProviderSetting>, enabled: Boolean = true,
-    settings: Boolean = false, header: (@Composable () -> Unit)? = null,
+    settings: Boolean = false, header: (@Composable () -> Unit)? = null, roleEditable: Boolean = true,
     draftAllowed: Boolean = enabled, draftRetry: (() -> Unit)? = null) {
     val editor = LocalConversationSubAgentEditor.current
     val usable = enabled && editor?.enabled == true
@@ -78,7 +78,7 @@ internal fun SubAgentProfileRow(profile: SubAgentProfile, providers: List<Provid
                         onLongClick = { if (currentUsable && canThink) thinkingPicker = true },
                         trailing = { SubAgentGptSpeedButton(profile, providers, usable) })
                 }
-                item(key = "role") {
+                if (roleEditable) item(key = "role") {
                     // 与配置弹窗、上下文压缩页「请求接口」行同款：原位弹出锚定菜单，点选即写入。
                     SubAgentProfileRoleRow(
                         currentRole = profile.role,
@@ -417,6 +417,7 @@ internal fun SubAgentProfileHeaderCard(
     onEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     nameText: String = name,
+    switchDescription: String? = null,
     onRowClick: (() -> Unit)? = null,
     menuContent: (@Composable () -> Unit)? = null,
 ) {
@@ -449,7 +450,7 @@ internal fun SubAgentProfileHeaderCard(
                     checked = enabled,
                     enabled = switchEnabled,
                     modifier = Modifier.semantics {
-                        contentDescription = context.getString(R.string.sas_enable_for, name)
+                        contentDescription = switchDescription ?: context.getString(R.string.sas_enable_for, name)
                     },
                     onCheckedChange = onEnabledChange,
                 )
