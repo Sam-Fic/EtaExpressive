@@ -40,6 +40,8 @@ class AppRouteSerializationTest {
             AppRoute.ModelProviderNew(NewProviderType.DoubaoSpeech),
             AppRoute.ModelProviderNew(NewProviderType.CompatibleSpeech),
             AppRoute.SubAgents,
+            AppRoute.SubAgentDetail("agent", false),
+            AppRoute.SubAgentDetail("agent", true),
             AppRoute.McpServerAdd,
             AppRoute.ModelProviderModelEdit("provider", "model", true),
             AppRoute.ModelProviderModelEdit("provider", "", false),

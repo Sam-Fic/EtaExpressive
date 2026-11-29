@@ -112,6 +112,13 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object SubAgents : AppRoute
 
+    /** 单个子代理的整屏配置页；sessionScoped 表示编辑本会话覆盖而非全局目录。 */
+    @Serializable
+    data class SubAgentDetail(
+        val agentId: String,
+        val sessionScoped: Boolean = false,
+    ) : AppRoute
+
     @Serializable
     data object VoiceModeSettings : AppRoute
 

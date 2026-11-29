@@ -28,16 +28,17 @@ class SubAgentNameDialogContractTest(unittest.TestCase):
         self.assertNotIn('BasicTextField(', form)
         self.assertNotIn('weight(', form)
 
-    def test_settings_page_renames_catalog_agents_through_the_editor(self):
-        screen = (MAIN / 'ui/SubAgentSettingsScreen.kt').read_text()
-        dialog = screen.split('rename?.let { profile ->', 1)[1].split('delete?.let', 1)[0]
+    def test_detail_page_renames_catalog_agents_through_the_editor(self):
+        detail = (MAIN / 'ui/SubAgentDetailScreen.kt').read_text()
+        dialog = detail.split('if (nameDialog && catalogProfile != null) {', 1)[1].split('if (deleteDialog', 1)[0]
         self.assertIn('SubAgentPresetNameDialog(', dialog)
         self.assertIn('title = stringResource(R.string.sas_rename_agent)', dialog)
         self.assertIn('onNameChange = {', dialog)
-        self.assertIn('catalogEditor.updateProfile(profile.id) { it.copy(name = name.trim()) }', dialog)
+        self.assertIn('catalogEditor.updateProfile(agentId) { it.copy(name = name.trim()) }', dialog)
         # 不再有组名新增/重命名写入口。
-        self.assertNotIn('addPreset(', screen)
-        self.assertNotIn('renamePreset(', screen)
+        for screen in (detail, (MAIN / 'ui/SubAgentSettingsScreen.kt').read_text()):
+            self.assertNotIn('addPreset(', screen)
+            self.assertNotIn('renamePreset(', screen)
 
 
 if __name__ == '__main__':

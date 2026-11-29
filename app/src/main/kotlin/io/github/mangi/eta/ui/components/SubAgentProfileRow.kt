@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -228,6 +229,7 @@ internal fun SubAgentSettingsRow(
     description: String,
     enabled: Boolean = true,
     badge: String? = null,
+    destructive: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -238,9 +240,9 @@ internal fun SubAgentSettingsRow(
         onLongClick = onLongClick,
         enabled = enabled,
         leadingContent = {
-            // 与同组下拉行共用 PreferenceIcon（onSurfaceVariant + 禁用 38%），
+            // 与同组下拉行共用 PreferenceIcon（onSurfaceVariant / 禁用 38% / destructive error），
             // 不再裸 Icon 吃 LocalContentColor（onSurface，偏亮）。
-            PreferenceIcon(icon = icon, enabled = enabled)
+            PreferenceIcon(icon = icon, enabled = enabled, destructive = destructive)
         },
         supportingContent = {
             Text(
@@ -274,6 +276,7 @@ internal fun SubAgentSettingsRow(
             text = label,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
         )
     }
 }
@@ -400,6 +403,14 @@ internal fun SubAgentProfileThinkingRow(
     )
 }
 
+/** 角色 → 行首图标：目录/会话列表行与详情标题卡共用同一映射。 */
+internal fun subAgentRoleIcon(role: String): ImageVector = when (role) {
+    "review" -> Icons.AutoMirrored.Rounded.FactCheck
+    "image_generation" -> Icons.Rounded.Image
+    "video_generation" -> Icons.Rounded.Videocam
+    else -> Icons.Rounded.AccountTree
+}
+
 /**
  * profile 标题行：页面 [SubAgentProfileHeaderRow] 与配置弹窗 header 卡的共享本体。
  *
@@ -431,15 +442,7 @@ internal fun SubAgentProfileHeaderCard(
             // 行首类别图标统一走 PreferenceIcon：正常态 onSurfaceVariant、禁用随官方
             // 38% 压暗——此前裸 Icon 吃 LocalContentColor（onSurface），比同组下拉行的
             // 图标亮一档，禁用态也只靠容器色而非图标自身。
-            PreferenceIcon(
-                icon = when (role) {
-                    "review" -> Icons.AutoMirrored.Rounded.FactCheck
-                    "image_generation" -> Icons.Rounded.Image
-                    "video_generation" -> Icons.Rounded.Videocam
-                    else -> Icons.Rounded.AccountTree
-                },
-                enabled = switchEnabled,
-            )
+            PreferenceIcon(icon = subAgentRoleIcon(role), enabled = switchEnabled)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -292,7 +292,6 @@ class SubAgentMaterialControlsTest {
                 io.github.mangi.eta.ui.SubAgentSettingsScreen(
                     onBack = {},
                     repositoryFactory = { fixture.repository },
-                    conversationEditor = fixture.editor,
                 )
             }
         }

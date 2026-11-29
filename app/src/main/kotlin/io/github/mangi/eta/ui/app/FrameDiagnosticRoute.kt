@@ -38,6 +38,7 @@ internal fun AppRoute.frameDiagnosticPage(): FrameDiagnosticPage = when (this) {
     AppRoute.MijiaOAuth -> FrameDiagnosticPage.Settings
     AppRoute.MijiaSearch -> FrameDiagnosticPage.Settings
     AppRoute.SubAgents -> FrameDiagnosticPage.SubAgents
+    is AppRoute.SubAgentDetail -> FrameDiagnosticPage.SubAgents
     AppRoute.VoiceModeSettings -> FrameDiagnosticPage.VoiceSettings
     AppRoute.AppearanceSettings -> FrameDiagnosticPage.AppearanceSettings
     AppRoute.DataBackup -> FrameDiagnosticPage.DataBackup

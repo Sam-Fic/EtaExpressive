@@ -1579,10 +1579,13 @@ fun AgentAppRoot(
                 )
             }
             entry<AppRoute.SubAgentStatus>(swipeDismiss = navSwipeDismiss) {
-                // 与旧弹窗同源：取当前会话的实时子助手名册。
+                // 会话作用域的「子代理」页：本会话委派开关 + 可见性 + 实时运行名册。
                 SubAgentStatusScreen(
                     agents = shellHomeState.childStatusRoster,
                     onBack = ::popRoute,
+                    onOpenAgent = { agentId ->
+                        pushRoute(AppRoute.SubAgentDetail(agentId, sessionScoped = true))
+                    },
                 )
             }
             entry<AppRoute.Settings>(swipeDismiss = navSwipeDismiss) {
@@ -1738,6 +1741,16 @@ fun AgentAppRoot(
             }
             entry<AppRoute.SubAgents>(swipeDismiss = navSwipeDismiss) {
                 io.github.mangi.eta.ui.SubAgentSettingsScreen(
+                    onBack = ::popRoute,
+                    onOpenAgent = { agentId, sessionScoped ->
+                        pushRoute(AppRoute.SubAgentDetail(agentId, sessionScoped))
+                    },
+                )
+            }
+            entry<AppRoute.SubAgentDetail>(swipeDismiss = navSwipeDismiss) { route ->
+                io.github.mangi.eta.ui.SubAgentDetailScreen(
+                    agentId = route.agentId,
+                    sessionScoped = route.sessionScoped,
                     onBack = ::popRoute,
                 )
             }

@@ -29,6 +29,18 @@ internal fun resolveSubAgentProfileConfig(profile: SubAgentProfile, providers: L
     return runCatching { RuntimeConfigRepository.buildRuntimeConfig(provider, model) }.getOrNull()
 }
 
+/** 列表行的模型摘要：优先展示模型名；无绑定时区分「未选择」与「模型不可用」。 */
+@Composable
+internal fun subAgentModelLabel(profile: SubAgentProfile, providers: List<ProviderSetting>): String {
+    val config = resolveSubAgentProfileConfig(profile, providers)
+    return config?.modelDisplayName?.ifBlank { config.model }
+        ?: if (profile.modelId.isBlank()) {
+            stringResource(R.string.sap_none)
+        } else {
+            stringResource(R.string.sap_model_unavailable)
+        }
+}
+
 /** Grok 图像端点判定（extraBody 合并后交给 `GrokImageProfile.applies`）；config 为 null 一律 false。 */
 internal fun grokImageBinding(config: AgentModelClient.ModelConfig?): Boolean = config?.let { runtime ->
     runCatching {

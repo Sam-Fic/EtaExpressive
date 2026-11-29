@@ -49,6 +49,7 @@ private val appRouteTypes: List<KClass<out AppRoute>> = listOf(
     AppRoute.MijiaOAuth::class,
     AppRoute.MijiaSearch::class,
     AppRoute.SubAgents::class,
+    AppRoute.SubAgentDetail::class,
     AppRoute.VoiceModeSettings::class,
     AppRoute.AppearanceSettings::class,
     AppRoute.DataBackup::class,

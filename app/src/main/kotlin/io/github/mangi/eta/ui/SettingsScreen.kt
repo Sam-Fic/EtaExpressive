@@ -615,6 +615,8 @@ internal fun SettingsScreen(
                         context = context,
                         prefs = agentPrefs,
                         title = stringResource(R.string.settings_subagent_tools),
+                        // 全局总开关：与子代理页里「本会话 / 允许委派」区分开，此处说明作用域。
+                        summary = stringResource(R.string.settings_subagent_tools_summary),
                         key = Prefs.Keys.AGENT_SUBAGENT_TOOLS,
                         icon = SettingsIcons.of(SettingsKeys.TOOL_SUBAGENT),
                     )

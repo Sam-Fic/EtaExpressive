@@ -330,7 +330,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.SUB_AGENTS,
                 title = stringResource(R.string.settings_subagent_title),
-                summary = null,
+                summary = stringResource(R.string.settings_subagent_entry_summary),
                 keywords = "subagent sub agent 子代理 子助手 分身 并行 委派",
                 icon = SettingsIcons.of(SettingsKeys.SUB_AGENTS),
                 group = groupContextExtensions,

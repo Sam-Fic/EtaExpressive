@@ -113,12 +113,14 @@ class SubAgentProfileDialogContractTest(unittest.TestCase):
         self.assertIn('Icon(Icons.Rounded.MoreVert, stringResource(R.string.spr_config_for, profile.name)', row)
         self.assertIn('SubAgentProfileDraftSession.open(editor, profile)', row)
         self.assertIn('onLongClickLabel = stringResource(R.string.spr_adjust_thinking_for, profile.name)', row)
-        # 新增入口只在设置页目录（FAB）与行内溢出菜单；任何入口都不得预落一条代理。
+        # 列表页的新增只创建默认代理并跳详情；配置/改名/删除都在详情页，列表不再弹配置窗。
         settings = self.source('ui/SubAgentSettingsScreen.kt')
-        self.assertNotIn('editor.add()', settings)
-        self.assertIn('SubAgentProfileDraftSession.open(catalogEditor)', settings)
-        self.assertIn('R.string.sas_rename_agent', settings)
-        self.assertIn('catalogEditor.remove(profile.id)', settings)
+        detail = self.source('ui/SubAgentDetailScreen.kt')
+        self.assertIn('catalogEditor.add()', settings)
+        self.assertNotIn('SubAgentProfileDraftSession.open(', settings)
+        self.assertNotIn('SubAgentProfileConfigDialog(', settings)
+        self.assertIn('R.string.sas_rename_agent', detail)
+        self.assertIn('catalogEditor.remove(agentId)', detail)
 
     def test_window_dialog_works_without_scaffold_and_scrolls_body_not_actions(self):
         text = self.source('ui/components/SubAgentProfileConfigDialog.kt')

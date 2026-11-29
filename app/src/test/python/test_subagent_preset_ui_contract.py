@@ -1,4 +1,4 @@
-"""子代理设置页源码契约：一层全局目录 + 本会话稀疏覆盖；不再有预设组。"""
+"""子代理设置页源码契约：设置页只做全局目录，会话覆盖在对话顶栏的「子代理」页。"""
 from pathlib import Path
 import unittest
 
@@ -10,26 +10,58 @@ class SubAgentCatalogUiContractTest(unittest.TestCase):
     def source(self, path):
         return (ROOT / path).read_text()
 
-    def test_settings_page_is_one_global_catalog_plus_session_section(self):
-        shell = self.source('ui/SubAgentSettingsScreen.kt')
+    def test_settings_page_is_global_catalog_only(self):
+        settings = self.source('ui/SubAgentSettingsScreen.kt')
         for needle in (
-            'conversationEditor: ConversationSubAgentEditor? = LocalConversationSubAgentEditor.current',
+            'onOpenAgent: (agentId: String, sessionScoped: Boolean) -> Unit',
             'ConversationSubAgentEditor(SubAgentConfigKey.Global, repository)',
-            'LocalConversationSubAgentEditor provides catalogEditor',
-            'SubAgentProfileRow(', 'settings = true', 'roleEditable = false',
-            'conversationEditor.setEnabled(it)', 'conversationEditor.setHidden(profile.id, !next)',
-            'R.string.sas_catalog_title', 'R.string.sas_conversation_title',
-            'R.string.sas_session_visible_for',
+            # 列表页只列代理：每行一个 SubAgentSettingsRow + 行尾快捷开关，配置点进详情页。
+            'SubAgentSettingsRow(', 'subAgentRoleIcon(profile.role)',
+            'catalogEditor.add()', 'onOpenAgent(profile.id, false)',
+            'R.string.sas_catalog_title',
         ):
-            self.assertIn(needle, shell)
-        # 组列表、应用组、组详情路由都必须消失。
-        for gone in ('SubAgentPresetCatalog', 'appliedPreset', 'presetApplicationToken', 'applyPreset(',
+            self.assertIn(needle, settings)
+        # 设置页不再消费任何会话编辑器，也不再出现「本会话」区块。
+        for gone in ('conversationEditor', 'LocalConversationSubAgentEditor',
+                     'R.string.sas_conversation_title', 'R.string.sas_auto_delegation',
+                     'R.string.sas_session_visible_for', 'Prefs.Keys.AGENT_SUBAGENT_TOOLS',
+                     'conversationEditor.setEnabled', 'conversationEditor.setHidden',
+                     'SubAgentProfileRow(', 'settings = true', 'roleEditable = false',
+                     'SubAgentProfileDraftSession', 'SubAgentProfileConfigDialog',
+                     'SubAgentPresetCatalog', 'appliedPreset', 'presetApplicationToken', 'applyPreset(',
                      'addPreset(', 'SubAgentPresetDetail', 'onOpenPreset', 'SubAgentPresetDirectory',
                      'scoped('):
-            self.assertNotIn(gone, shell)
+            self.assertNotIn(gone, settings)
         self.assertFalse((ROOT / 'ui/SubAgentPresetDetailScreen.kt').exists())
         self.assertFalse((ROOT / 'ui/components/SubAgentPresetDirectory.kt').exists())
         self.assertFalse((ROOT / 'agent/delegation/SubAgentPresetCatalog.kt').exists())
+
+    def test_conversation_page_owns_session_configuration(self):
+        page = self.source('ui/screens/chat/SubAgentStatusScreen.kt')
+        for needle in (
+            'conversationEditor: ConversationSubAgentEditor? = LocalConversationSubAgentEditor.current',
+            'ConversationSubAgentEditor(SubAgentConfigKey.Global, repository)',
+            'onOpenAgent: (agentId: String) -> Unit',
+            'onOpenAgent(profile.id)', 'conversationEditor.setEnabled(it)',
+            'conversationEditor.setHidden(profile.id, !next)', 'effectiveWith',
+            'R.string.sas_conversation_title', 'R.string.sas_session_visible_for',
+            'Prefs.Keys.AGENT_SUBAGENT_TOOLS', 'R.string.sas_delegation_global_off',
+            'R.string.sas_running_tasks_title', 'R.string.sas_running_tasks_empty',
+        ):
+            self.assertIn(needle, page)
+        # 会话页只消费目录，新增/删除/改名仍只属于设置页的目录详情。
+        for gone in ('catalogEditor.add(', 'catalogEditor.remove(', 'SubAgentPresetNameDialog'):
+            self.assertNotIn(gone, page)
+
+    def test_detail_page_owns_single_agent_configuration(self):
+        detail = self.source('ui/SubAgentDetailScreen.kt')
+        for needle in (
+            'agentId: String', 'sessionScoped: Boolean',
+            'SubAgentProfileRow(', 'settings = true', 'roleEditable = !sessionScoped',
+            'SubAgentPresetNameDialog(', 'catalogEditor.remove(', 'sessionEditor.setHidden',
+            'sessionEditor.remove(agentId)', 'effectiveWith', 'R.string.sas_agent_missing',
+        ):
+            self.assertIn(needle, detail)
 
     def test_editor_uses_sparse_overrides_and_session_visibility(self):
         editor = self.source('ui/components/ConversationSubAgentEditor.kt')
@@ -84,19 +116,30 @@ class SubAgentCatalogUiContractTest(unittest.TestCase):
 
     def test_session_scope_strings_are_aligned_in_three_languages(self):
         keys = ('sas_catalog_title', 'sas_catalog_empty', 'sas_session_visible_for',
-                'sas_session_hint', 'sas_session_no_catalog')
+                'sas_session_hint', 'sas_session_no_catalog',
+                'sas_detail_title', 'sas_agent_missing', 'sas_reset_override',
+                'sas_disabled_badge', 'sas_hidden_badge',
+                'sas_auto_delegation_off_hint', 'sas_delegation_global_off',
+                'sas_running_tasks_title', 'sas_running_tasks_empty',
+                'settings_subagent_tools_summary', 'settings_subagent_entry_summary')
         for rel in ('values/strings.xml', 'values-b+zh+Hans/strings.xml', 'values-b+zh+Hant/strings.xml'):
             text = (RES / rel).read_text()
             for key in keys:
                 self.assertIn('name="%s"' % key, text, rel)
 
-    def test_detail_route_and_preset_screen_are_gone(self):
+    def test_detail_route_is_registered_everywhere_and_preset_screen_is_gone(self):
         route = self.source('ui/navigation/AppRoute.kt')
         table = self.source('ui/navigation/AgentNavigator.kt')
         root = self.source('ui/app/AgentAppRoot.kt')
-        self.assertNotIn('SubAgentPresetDetail', route)
-        self.assertNotIn('SubAgentPresetDetail', table)
-        self.assertNotIn('SubAgentPresetDetail', root)
+        shell = self.source('ui/app/AgentAppShell.kt')
+        frame = self.source('ui/app/FrameDiagnosticRoute.kt')
+        for text in (route, table, root, shell, frame):
+            self.assertIn('SubAgentDetail', text)
+            self.assertNotIn('SubAgentPresetDetail', text)
+        self.assertIn('AppRoute.SubAgentDetail::class', table)
+        self.assertIn('data class SubAgentDetail(', route)
+        self.assertIn('onOpenAgent = { agentId, sessionScoped ->', root)
+        self.assertIn('entry<AppRoute.SubAgentDetail>(swipeDismiss = navSwipeDismiss)', root)
         state = self.source('ui/app/AgentAppState.kt')
         self.assertIn('is SubAgentConfigKey.Global -> error("全局目录不能作为会话运行配置")', state)
 
