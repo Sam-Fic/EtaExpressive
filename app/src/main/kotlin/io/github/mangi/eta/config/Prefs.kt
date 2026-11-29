@@ -551,7 +551,7 @@ internal object Prefs {
     }
 
 
-    /** 默认深度只接受非 OFF 档；关闭新草稿推理由 AGENT_THINKING_ENABLED 单独表达。 */
+    /** 默认深度只接受非 OFF 档；关闭新草稿推理仍由 AGENT_THINKING_ENABLED 表达（设置页已与深度合并为同一行）。 */
     fun defaultReasoningEffort(): ReasoningEffort = defaultReasoningEffort(localAgent ?: remote)
 
     fun defaultReasoningEffort(preferences: SharedPreferences?): ReasoningEffort {

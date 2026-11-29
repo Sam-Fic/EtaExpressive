@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -109,7 +108,6 @@ internal object SettingsIcons {
         SettingsKeys.SUB_AGENTS -> Icons.Rounded.AccountTree
         SettingsKeys.SYSTEM_ENHANCE -> Icons.Rounded.Bolt
         SettingsKeys.SYSTEM_TAKEOVER -> Icons.Rounded.PowerSettingsNew
-        SettingsKeys.THINKING_DEFAULT -> Icons.Rounded.Lightbulb
         SettingsKeys.THINKING_EFFORT -> Icons.Rounded.Tune
         SettingsKeys.TITLE_MODEL -> Icons.Rounded.AutoAwesome
         SettingsKeys.TOOLS -> Icons.Rounded.Dashboard

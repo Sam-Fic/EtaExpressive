@@ -30,7 +30,6 @@ internal object SettingsKeys {
     const val ERROR_RECONNECT = "error_reconnect"
     const val WEB_TOOLS_SETTINGS = "web_tools_settings"
     const val MIJIA_SETTINGS = "mijia_settings"
-    const val THINKING_DEFAULT = "thinking_default"
     const val THINKING_EFFORT = "thinking_effort"
 
     // 扩展
@@ -248,22 +247,11 @@ internal fun settingsCatalog(): List<SettingsEntry> {
         )
         add(
             SettingsEntry(
-                key = SettingsKeys.THINKING_DEFAULT,
-                title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
-                summary = null,
-                keywords = "thinking reasoning 深度思考 推理 思维链 慢思考 新草稿 默认",
-                // 与设置主页同一行保持一致：灯泡表示「默认思考」，Psychology 归决策模型。
-                icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
-                group = groupModelFeatures,
-                destination = SettingsDestination.Inline,
-            ),
-        )
-        add(
-            SettingsEntry(
                 key = SettingsKeys.THINKING_EFFORT,
                 title = stringResource(R.string.settings_default_reasoning_effort),
                 summary = null,
-                keywords = "thinking reasoning effort 深度思考 推理 思维链 默认 最小 低 中 高 超高 极高",
+                // 开启推理与深度已在同一行：搜索词同时覆盖两种表述。
+                keywords = "thinking reasoning effort 深度思考 推理 思维链 新草稿 默认 最小 低 中 高 超高 极高 关闭",
                 icon = SettingsIcons.of(SettingsKeys.THINKING_EFFORT),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Inline,
@@ -389,21 +377,11 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.APPEARANCE,
                 title = stringResource(R.string.appearance_title),
                 summary = null,
-                keywords = "appearance theme 外观 主题 深色 暗色 夜间 浅色 配色 动态取色 壁纸",
+                // 语言已收进外观页：搜索词同时覆盖两种表述（语言 / 中文 / 英文 …）。
+                keywords = "appearance theme 外观 主题 深色 暗色 夜间 浅色 配色 动态取色 壁纸 language locale 语言 中文 英文 繁体 多语言 国际化 i18n",
                 icon = SettingsIcons.of(SettingsKeys.APPEARANCE),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.AppearanceSettings),
-            ),
-        )
-        add(
-            SettingsEntry(
-                key = SettingsKeys.LANGUAGE,
-                title = stringResource(R.string.settings_language),
-                summary = null,
-                keywords = "language locale 语言 中文 英文 繁体 多语言 国际化 i18n",
-                icon = SettingsIcons.of(SettingsKeys.LANGUAGE),
-                group = groupGeneral,
-                destination = SettingsDestination.Inline,
             ),
         )
         add(

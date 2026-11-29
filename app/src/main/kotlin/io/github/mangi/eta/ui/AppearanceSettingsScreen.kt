@@ -131,6 +131,7 @@ import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextButton
 import io.github.mangi.eta.ui.adaptive.EtaTextField
 import io.github.mangi.eta.ui.adaptive.EtaTonalCard
+import io.github.mangi.eta.ui.components.LanguagePreference
 import io.github.mangi.eta.ui.components.PreferenceIcon
 import io.github.mangi.eta.ui.components.lazyRowEdgeFade
 import io.github.mangi.eta.ui.adaptive.EtaDimens
@@ -284,7 +285,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
 /**
  * Material 3 外观页内容（KernelSU ColorPalette 式）：
  * 主题预览卡 → 色板按钮行 → 主题模式 4 连按钮组 → 配色风格 → 预测性返回 →
- * 图标外观 → 界面行为 → 加载动效 → 界面缩放卡（KernelSU 有对应功能的条目
+ * 图标外观 → 界面行为 → 加载动效 → 语言 → 界面缩放卡（KernelSU 有对应功能的条目
  * 按对方顺序排在前，Eta 独有条目居后，滑杆卡收尾与对方节奏一致）。
  *
  * 以 [androidx.compose.foundation.lazy.LazyListScope] 扩展声明（非 @Composable），
@@ -638,7 +639,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
         }
     }
 
-    // ⑨ 界面缩放滑杆卡（KernelSU TonalCard + Slider 布局）
+    // ⑨ 语言组（应用级语言跟随系统或指定语言；原在设置主页「通用」组，现收进外观页）
+    item(key = "m3_language") {
+        EtaSegmentedColumn(
+            modifier = Modifier.padding(
+                start = EtaGroupHorizontalPadding,
+                end = EtaGroupHorizontalPadding,
+                bottom = EtaSegmentedGroupSpacing,
+            ),
+        ) {
+            item {
+                LanguagePreference()
+            }
+        }
+    }
+
+    // ⑩ 界面缩放滑杆卡（KernelSU TonalCard + Slider 布局）
     item(key = "m3_interface_scale") {
         EtaTonalCard(
             modifier = Modifier.padding(

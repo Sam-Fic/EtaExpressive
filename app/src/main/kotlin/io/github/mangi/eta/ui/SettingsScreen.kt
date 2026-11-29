@@ -66,7 +66,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.mangi.eta.ui.components.LanguagePreference
 import io.github.mangi.eta.ui.components.TrashRetentionPreference
 import io.github.mangi.eta.ui.components.SwitchPreference
 import androidx.compose.material3.IconButtonDefaults
@@ -364,17 +363,6 @@ internal fun SettingsScreen(
                     )
                 }
 
-                row(key = SettingsKeys.THINKING_DEFAULT) {
-                    SwitchPref(
-                        context = context,
-                        prefs = agentPrefs,
-                        title = stringResource(R.string.ui_deep_thinking_enabled_by_default_c032d6),
-                        key = Prefs.Keys.AGENT_THINKING_ENABLED,
-                        // 同组「决策模型」入口已占用 Psychology，这里用灯泡表达「默认思考」，
-                        // 避免同组两行同一图标（RULES §2.15 第 6 条）。
-                        icon = SettingsIcons.of(SettingsKeys.THINKING_DEFAULT),
-                    )
-                }
                 row(key = SettingsKeys.THINKING_EFFORT) {
                     DefaultReasoningEffortRow(prefs = agentPrefs)
                 }
@@ -498,10 +486,6 @@ internal fun SettingsScreen(
                         },
                         onClick = { onNavigate(AppRoute.AppearanceSettings) },
                     )
-                }
-
-                row(key = SettingsKeys.LANGUAGE) {
-                    LanguagePreference()
                 }
 
                 row(key = SettingsKeys.USAGE_STATS) {
@@ -1324,25 +1308,34 @@ private fun ToolLoadingModeRow(
 
 // ── 新草稿默认思考深度 ─────────────────────────────────────────────────────
 
-/** 全局档位固定展示全部非 OFF 选项，避免当前模型能力改变已保存默认值的显示位置。 */
+/**
+ * 新草稿默认思考深度：「是否开启推理」与「开启后的档位」合并为同一行。
+ *
+ * 档位固定展示 OFF + 全部非 OFF 选项，避免当前模型能力改变已保存默认值的显示位置。
+ * 选中「关闭」时写 [Prefs.Keys.AGENT_THINKING_ENABLED] = false 并保留已存深度；重新选中
+ * 任一深度即恢复开启并写入对应档位。既有会话的运行授权不受影响，仍按会话自身配置裁决。
+ */
 @Composable
 private fun DefaultReasoningEffortRow(prefs: SharedPreferences?) {
-    val options = ReasoningEffort.entries.filter { it != ReasoningEffort.OFF }
+    val options = listOf(ReasoningEffort.OFF) +
+        ReasoningEffort.entries.filter { it != ReasoningEffort.OFF }
     val labels = options.map { stringResource(it.labelRes) }
-    val enabledDefault = Prefs.Keys.BOOLEAN_DEFAULTS[Prefs.Keys.AGENT_THINKING_ENABLED] ?: true
-    var selected by remember(prefs) { mutableStateOf(Prefs.defaultReasoningEffort(prefs)) }
-    var enabled by remember(prefs) {
-        mutableStateOf(prefs != null && prefs.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, enabledDefault))
-    }
+    val thinkingDefault = Prefs.Keys.BOOLEAN_DEFAULTS[Prefs.Keys.AGENT_THINKING_ENABLED] ?: true
+    fun selectionOf(source: SharedPreferences?): ReasoningEffort =
+        if (source != null && source.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, thinkingDefault)) {
+            Prefs.defaultReasoningEffort(source)
+        } else {
+            ReasoningEffort.OFF
+        }
+    var selected by remember(prefs) { mutableStateOf(selectionOf(prefs)) }
     DisposableEffect(prefs) {
         val target = prefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-            when (key) {
-                null, Prefs.Keys.AGENT_THINKING_ENABLED -> {
-                    enabled = changed.getBoolean(Prefs.Keys.AGENT_THINKING_ENABLED, enabledDefault)
-                    selected = Prefs.defaultReasoningEffort(changed)
-                }
-                Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT -> selected = Prefs.defaultReasoningEffort(changed)
+            if (key == null ||
+                key == Prefs.Keys.AGENT_THINKING_ENABLED ||
+                key == Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT
+            ) {
+                selected = selectionOf(changed)
             }
         }
         target.registerOnSharedPreferenceChangeListener(listener)
@@ -1353,16 +1346,19 @@ private fun DefaultReasoningEffortRow(prefs: SharedPreferences?) {
         icon = SettingsIcons.of(SettingsKeys.THINKING_EFFORT),
         items = labels,
         selectedIndex = options.indexOf(selected).coerceAtLeast(0),
-        enabled = enabled,
+        enabled = prefs != null,
         onItemSelected = { index ->
             val target = prefs ?: return@EtaSegmentedDropdownRow
             val effort = options.getOrNull(index) ?: return@EtaSegmentedDropdownRow
-            if (effort != selected && putStringSync(
+            if (effort == selected) return@EtaSegmentedDropdownRow
+            val wrote = if (effort == ReasoningEffort.OFF) {
+                putBooleanSync(target, Prefs.Keys.AGENT_THINKING_ENABLED, false)
+            } else {
+                putStringSync(
                     target, Prefs.Keys.AGENT_DEFAULT_REASONING_EFFORT, effort.wireValue,
-                )
-            ) {
-                selected = effort
+                ) && putBooleanSync(target, Prefs.Keys.AGENT_THINKING_ENABLED, true)
             }
+            if (wrote) selected = effort
         },
     )
 }
