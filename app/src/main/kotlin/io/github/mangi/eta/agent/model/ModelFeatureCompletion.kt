@@ -36,7 +36,11 @@ internal object ModelFeatureCompletion {
         }, "eta-model-feature-timeout").apply { isDaemon = true }
         try {
             require(timeoutMs > 0 && outputLimit > 0)
-            require(config.baseUrl.isNotBlank() && config.apiKey.isNotBlank() && config.model.isNotBlank()) { "辅助模型配置不完整" }
+            // Index-Translate 公共端点无需 Key；其余辅助模型仍要求完整三项。
+            require(
+                config.baseUrl.isNotBlank() && config.model.isNotBlank() &&
+                    (config.apiKey.isNotBlank() || config.isIndexTranslateSource),
+            ) { "辅助模型配置不完整" }
             controller.throwIfCancelled()
             watchdog.start()
             val requestConfig = io.github.mangi.eta.agent.runtime.AgentRuntimePolicy.withoutOptionalThinking(config).copy(

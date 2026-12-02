@@ -28,6 +28,8 @@ internal object ProviderSourceTypes {
     const val STEPFUN = "stepfun"
     const val SILICONFLOW = "siliconflow"
     const val OPENROUTER = "openrouter"
+    /** B 站 Index-Translate 公共翻译服务：OpenAI 兼容，但不支持 function calling。 */
+    const val INDEX_TRANSLATE = "index_translate"
     const val DOUBAO_SPEECH = "doubao_speech"
     const val COMPATIBLE_SPEECH = "compatible_speech"
 }

@@ -20,6 +20,7 @@ internal object ProviderSourceRegistry {
         ProviderSourceTypes.STEPFUN,
         ProviderSourceTypes.SILICONFLOW,
         ProviderSourceTypes.OPENROUTER,
+        ProviderSourceTypes.INDEX_TRANSLATE,
         ProviderSourceTypes.DOUBAO_SPEECH,
         ProviderSourceTypes.COMPATIBLE_SPEECH,
     )
@@ -89,6 +90,8 @@ internal object ProviderSourceRegistry {
             httpUrl.host.endsWith(".maas.aliyuncs.com") -> ProviderSourceTypes.BAILIAN
             httpUrl.host == "api.siliconflow.cn" -> ProviderSourceTypes.SILICONFLOW
             httpUrl.host == "openrouter.ai" -> ProviderSourceTypes.OPENROUTER
+            // Index-Translate 公共端点：OpenAI 兼容但拒绝 tools / tool_choice，需在请求层特化。
+            httpUrl.host == "index-translate.bilibili.com" -> ProviderSourceTypes.INDEX_TRANSLATE
             httpUrl.host == "openspeech.bytedance.com" -> ProviderSourceTypes.DOUBAO_SPEECH
             else -> null
         }

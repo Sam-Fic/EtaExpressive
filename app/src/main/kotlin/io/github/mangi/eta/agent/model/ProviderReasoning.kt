@@ -2,7 +2,6 @@ package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
-import io.github.mangi.eta.data.provider.ProviderSourceRegistry
 import io.github.mangi.eta.data.provider.ReasoningCapabilityResolver
 import kotlin.math.max
 import org.json.JSONObject
@@ -14,7 +13,16 @@ internal object ProviderReasoning {
         request: JSONObject,
         config: AgentModelClient.ModelConfig,
     ) {
-        val sourceType = sourceType(config)
+        val sourceType = config.sourceType
+        // Index-Translate 默认不思考，但一旦被请求体打开就会把 `</think>` 直接写进正文。
+        // 这里无条件显式关闭，且不参与下面的推理档位分支（它没有任何思考参数可调）。
+        if (sourceType == ProviderSourceTypes.INDEX_TRANSLATE) {
+            request.put(
+                "chat_template_kwargs",
+                JSONObject().put("enable_thinking", false),
+            )
+            return
+        }
         if (
             config.reasoningCapabilities == null &&
             !isLegacyReasoningModel(sourceType, config.model)
@@ -310,14 +318,6 @@ internal object ProviderReasoning {
         }
         return normalized
     }
-
-    private fun sourceType(config: AgentModelClient.ModelConfig): String =
-        ProviderSourceRegistry.resolve(
-            providerId = config.providerId,
-            sourceType = config.providerSourceType,
-            baseUrl = config.baseUrl,
-            providerType = config.providerType,
-        )
 
     private fun isLegacyReasoningModel(sourceType: String, modelId: String): Boolean {
         val model = modelId.trim().lowercase()

@@ -20,6 +20,7 @@ import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderTypes
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.provider.BuiltinProviders
+import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.provider.ProviderSourceRegistry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -703,7 +704,9 @@ internal object AgentModelClient {
     private fun ModelConfig.validate() {
         require(baseUrl.isNotBlank()) { "请先配置 API 地址" }
         when {
-            authMode == ProviderAuthModes.API_KEY -> require(apiKey.isNotBlank()) { "请先配置 API Key" }
+            // Index-Translate 公共端点无需 API Key：带 Bearer 也能用，但不该被本地校验拦下。
+            authMode == ProviderAuthModes.API_KEY && !isIndexTranslateSource ->
+                require(apiKey.isNotBlank()) { "请先配置 API Key" }
             ProviderAuthModes.isOAuth(authMode) -> {
                 require(providerId.isNotBlank()) { "账号登录缺少服务商标识，请重新选择服务商" }
                 require(apiKey.isEmpty()) { "账号登录配置不能包含 API Key" }
@@ -792,6 +795,29 @@ internal object AgentModelClient {
         /** Responses 接口启用托管搜索时不注册本地 web_search，避免同名工具冲突。 */
         val usesHostedWebSearch: Boolean
             get() = hostedWebSearchEnabled && openAiEndpointMode == OpenAiEndpointMode.RESPONSES
+
+        /**
+         * 解析后的来源类型：显式 sourceType 优先，其次按 providerId 与 baseUrl 推断。
+         *
+         * 请求构建、推理参数与「是否 Index-Translate」原先各写一遍同样的 resolve，
+         * 新增来源时容易漏改；统一收敛到这一个派生属性。
+         */
+        val sourceType: String
+            get() = ProviderSourceRegistry.resolve(
+                providerId = providerId,
+                sourceType = providerSourceType,
+                baseUrl = baseUrl,
+                providerType = providerType,
+            )
+
+        /**
+         * 是否 B 站 Index-Translate 公共端点。
+         *
+         * 该端点无需 API Key，且完全不支持 function calling（请求体带 `tools` / `tool_choice`
+         * 一律 400），所以「必须填 Key」的本地校验与一次性辅助请求都要按此豁免。
+         */
+        val isIndexTranslateSource: Boolean
+            get() = sourceType == ProviderSourceTypes.INDEX_TRANSLATE
     }
 
     /**

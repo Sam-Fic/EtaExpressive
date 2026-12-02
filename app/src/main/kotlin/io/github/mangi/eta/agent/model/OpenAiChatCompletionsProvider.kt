@@ -5,7 +5,6 @@ import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.data.model.OpenAiEndpointMode
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderSourceTypes
-import io.github.mangi.eta.data.provider.ProviderSourceRegistry
 import java.util.UUID
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
@@ -98,12 +97,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         /** 摘要请求禁调工具：见 [ProviderRequest.toolChoiceNone] 的取证说明。 */
         toolChoiceNone: Boolean = false,
     ): JSONObject {
-        val sourceType = ProviderSourceRegistry.resolve(
-            providerId = config.providerId,
-            sourceType = config.providerSourceType,
-            baseUrl = config.baseUrl,
-            providerType = config.providerType,
-        )
+        val sourceType = config.sourceType
         return JSONObject()
             .put("model", config.model)
             .put("stream", true)
@@ -146,6 +140,12 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 // 摘要请求沿用主会话工具目录以复用前缀缓存，但显式禁调工具。
                 // 放在所有分支之后：GROK 分支会重设 auto，自定义请求体也可能覆盖，此处保证权威。
                 if (toolChoiceNone && tools.length() > 0) request.put("tool_choice", "none")
+                // Index-Translate 完全不支持 function calling：正文出现 tools（哪怕是空数组）
+                // 或 tool_choice 一律 400。必须放在最后统一剥离，避免被自定义请求体重新写回。
+                if (sourceType == ProviderSourceTypes.INDEX_TRANSLATE) {
+                    request.remove("tools")
+                    request.remove("tool_choice")
+                }
             }
     }
 
