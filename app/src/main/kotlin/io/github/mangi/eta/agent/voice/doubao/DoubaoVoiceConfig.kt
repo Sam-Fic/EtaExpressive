@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.voice.doubao
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.mangi.eta.core.AndroidAgentLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -56,7 +57,13 @@ internal object DoubaoVoiceConfig {
             if (!p.contains("voice_conversation_asr_cloud")) {
                 editor.putBoolean("voice_conversation_asr_cloud", p.getBoolean("asr", false))
                 if (secrets.read(DoubaoSecretStore.SLOT_CONVERSATION_ASR_KEY).isNullOrBlank()) {
-                    secrets.save(DoubaoSecretStore.SLOT_CONVERSATION_ASR_KEY, secrets.read(DoubaoSecretStore.SLOT_ASR_KEY).orEmpty())
+                    // 加密不可用时保留原槽位，交给下次 load 重试；不因迁移失败阻断启动。
+                    runCatching {
+                        secrets.save(
+                            DoubaoSecretStore.SLOT_CONVERSATION_ASR_KEY,
+                            secrets.read(DoubaoSecretStore.SLOT_ASR_KEY).orEmpty(),
+                        )
+                    }
                 }
                 editor.putString(
                     "voice_conversation_asr_resource",
@@ -76,9 +83,14 @@ internal object DoubaoVoiceConfig {
         for (slot in DoubaoSecretStore.SLOT_KEYS) {
             val plain = p.getString(slot, null)
             if (!plain.isNullOrBlank()) {
-                secrets.save(slot, plain)
-                editor.remove(slot)
-                dirty = true
+                val migrated = runCatching { secrets.save(slot, plain) }.isSuccess
+                if (migrated) {
+                    editor.remove(slot)
+                    dirty = true
+                } else {
+                    // 加密不可用：保留 prefs 明文等下次重试，但不能让 load() 崩掉。
+                    AndroidAgentLogger.warn("Doubao plaintext key migration failed; retry next load")
+                }
             }
         }
         if (dirty) editor.apply()
@@ -87,9 +99,18 @@ internal object DoubaoVoiceConfig {
     fun save(context: Context, value: Config) {
         val secrets = DoubaoSecretStore(context)
         // 密钥入加密存储（blank = 清除槽位）；prefs 只留开关与资源 ID 等非敏感项。
-        secrets.save(DoubaoSecretStore.SLOT_CONVERSATION_ASR_KEY, value.conversationAsrKey.trim())
-        secrets.save(DoubaoSecretStore.SLOT_ASR_KEY, value.asrKey.trim())
-        secrets.save(DoubaoSecretStore.SLOT_CLONE_KEY, value.cloneKey.trim())
+        // 加密失败时整次保存拒绝执行（不落明文），界面开关保持原值。
+        val secretsSaved = runCatching {
+            secrets.save(DoubaoSecretStore.SLOT_CONVERSATION_ASR_KEY, value.conversationAsrKey.trim())
+            secrets.save(DoubaoSecretStore.SLOT_ASR_KEY, value.asrKey.trim())
+            secrets.save(DoubaoSecretStore.SLOT_CLONE_KEY, value.cloneKey.trim())
+        }
+        if (secretsSaved.isFailure) {
+            AndroidAgentLogger.warn(
+                "Doubao voice config save refused: ${secretsSaved.exceptionOrNull()?.javaClass?.simpleName}",
+            )
+            return
+        }
         context.getSharedPreferences("doubao_voice", Context.MODE_PRIVATE).edit().putBoolean("asr", value.cloudAsr).putBoolean("input_enabled", value.inputEnabled)
             .putBoolean("conversation_enabled", value.conversationEnabled).putBoolean("duplex_enabled", value.duplexEnabled)
             .putBoolean("voice_conversation_asr_cloud", value.conversationCloudAsr)

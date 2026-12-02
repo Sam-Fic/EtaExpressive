@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import io.github.mangi.eta.core.AndroidAgentLogger
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -60,8 +61,8 @@ internal class DoubaoSecretStore(context: Context) {
     }
 
     /** 写入一个槽位；blank 等价删除（与旧版「存空串即清除」语义一致）。
-     *  加密失败（无 Keystore 的环境，如 Robolectric 单测）退化为明文落盘并打 warn：
-     *  功能可用性优先，此时该槽与旧版行为一致。 */
+     *  加密失败时拒绝保存（抛错），只有单测环境通过 [allowPlaintextFallbackForTests]
+     *  显式放行明文回退，避免真机 Keystore 异常时凭据静默降级。 */
     @Synchronized
     fun save(slot: String, value: String) {
         val normalized = value.trim()
@@ -75,9 +76,13 @@ internal class DoubaoSecretStore(context: Context) {
             cipher.updateAAD(slot.toByteArray(Charsets.UTF_8))
             val encrypted = cipher.doFinal(normalized.toByteArray(Charsets.UTF_8))
             PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
-        }.getOrElse {
-            AndroidAgentLogger.warn("Doubao voice secret encryption unavailable: ${it.javaClass.simpleName}")
-            normalized
+        }.getOrElse { failure ->
+            if (allowPlaintextFallbackForTests) {
+                AndroidAgentLogger.warn("Doubao voice secret encryption unavailable (test): ${failure.javaClass.simpleName}")
+                normalized
+            } else {
+                throw IllegalStateException("语音凭据加密失败，已拒绝明文落盘", failure)
+            }
         }
         check(
             preferences.edit()
@@ -135,6 +140,13 @@ internal class DoubaoSecretStore(context: Context) {
     }
 
     internal companion object {
+        /**
+         * 仅单测可置 true：无 Keystore 的测试环境允许明文回退。
+         * 生产恒为 false，Keystore 异常时拒绝保存，避免语音凭据静默明文落盘。
+         */
+        @VisibleForTesting
+        internal var allowPlaintextFallbackForTests = false
+
         /** prefs 历史键名即槽位名（AAD 同名绑定）。 */
         const val SLOT_ASR_KEY = "asr_key"
         private const val PREFIX = "enc1."

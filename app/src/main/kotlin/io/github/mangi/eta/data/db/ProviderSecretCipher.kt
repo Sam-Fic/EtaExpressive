@@ -3,6 +3,7 @@ package io.github.mangi.eta.data.db
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import io.github.mangi.eta.core.AndroidAgentLogger
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -21,8 +22,8 @@ import javax.crypto.spec.GCMParameterSpec
  *   宁可丢 key，也不把残缺密文当明文发出去。
  * - 读到不带前缀 → 旧版明文原样返回，存量行免迁移即可读；下次落库（toEntity）或
  *   启动重加密（ProviderRepository.reencryptLegacyApiKeys）时转为密文。
- * - 加密失败（无 Keystore 的环境，如 Robolectric 单测）退化为原样存储并打 warn：
- *   功能可用性优先，此时该列与旧版行为一致。
+ * - 加密失败时**绝不静默落明文**：抛错让上层拒绝保存并提示。只有单测环境
+ *   （Robolectric 无 AndroidKeyStore）通过 [allowPlaintextFallbackForTests] 显式放行。
  */
 internal object ProviderSecretCipher {
     private const val PREFIX = "enc1."
@@ -34,6 +35,13 @@ internal object ProviderSecretCipher {
     /** AAD 绑定列语义，防止密文被挪作他用。 */
     private const val AAD = "model_providers.api_key"
 
+    /**
+     * 仅单测可置 true：无 Keystore 的测试环境允许明文回退。
+     * 生产路径恒为 false，Keystore 异常时直接失败，避免密钥静默明文落库。
+     */
+    @VisibleForTesting
+    internal var allowPlaintextFallbackForTests = false
+
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)
 
     fun encrypt(plain: String): String {
@@ -44,9 +52,13 @@ internal object ProviderSecretCipher {
             cipher.updateAAD(AAD.toByteArray(Charsets.UTF_8))
             val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
             PREFIX + Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
-        }.getOrElse {
-            AndroidAgentLogger.warn("Provider api key encryption unavailable: ${it.javaClass.simpleName}")
-            plain
+        }.getOrElse { failure ->
+            if (allowPlaintextFallbackForTests) {
+                AndroidAgentLogger.warn("Provider api key encryption unavailable (test): ${failure.javaClass.simpleName}")
+                plain
+            } else {
+                throw IllegalStateException("Provider api key 加密失败，已拒绝明文落库", failure)
+            }
         }
     }
 

@@ -203,6 +203,9 @@ internal object ProviderRepository {
             }
             legacyApiKeysReencrypted = true
             if (dirty) AndroidAgentLogger.warn("Provider api keys re-encrypted at rest")
+        }.onFailure {
+            // 加密失败（Keystore 异常）时保留重试机会，不再把明文当成「已加密」。
+            AndroidAgentLogger.warn("Provider api key re-encrypt skipped: ${it.javaClass.simpleName}")
         }
     }
 

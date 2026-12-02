@@ -17,6 +17,7 @@ import io.github.mangi.eta.data.db.ConversationMessageEntity
 import io.github.mangi.eta.data.db.ConversationStateEntity
 import io.github.mangi.eta.data.db.CHUNKED_TOOLS_JSON
 import io.github.mangi.eta.data.db.EtaDatabase
+import io.github.mangi.eta.data.db.ProviderSecretCipher
 import io.github.mangi.eta.data.db.toEntity
 import io.github.mangi.eta.data.model.McpDiscoveryTruncation
 import io.github.mangi.eta.data.model.McpServerSetting
@@ -36,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +64,8 @@ class EtaBackupRepositoryTest {
 
     @Before
     fun setUp() {
+        // Robolectric 没有 AndroidKeyStore：显式允许测试环境明文回退（生产恒拒绝）。
+        ProviderSecretCipher.allowPlaintextFallbackForTests = true
         EtaDatabase.closeForTests()
         context.deleteDatabase("eta.db")
         java.io.File(context.filesDir, "backup-restore").deleteRecursively()
@@ -75,6 +79,11 @@ class EtaBackupRepositoryTest {
         AgentMemoryRepository.init(context)
         AssistantRepository.init(context)
         McpServerRepository.init(context)
+    }
+
+    @After
+    fun tearDownCipherSeam() {
+        ProviderSecretCipher.allowPlaintextFallbackForTests = false
     }
 
     @Test

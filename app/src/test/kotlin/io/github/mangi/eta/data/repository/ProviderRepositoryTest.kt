@@ -10,6 +10,7 @@ import io.github.mangi.eta.agent.auth.ProviderCredential
 import io.github.mangi.eta.agent.auth.ProviderCredentialSessions
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.db.EtaDatabase
+import io.github.mangi.eta.data.db.ProviderSecretCipher
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.OpenAiCompatibleProviderSetting
 import io.github.mangi.eta.data.model.ProviderSetting
@@ -17,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +33,8 @@ class ProviderRepositoryTest {
 
     @Before
     fun setUp() {
+        // Robolectric 没有 AndroidKeyStore：显式允许测试环境明文回退（生产恒拒绝）。
+        ProviderSecretCipher.allowPlaintextFallbackForTests = true
         context = RuntimeEnvironment.getApplication()
         EtaDatabase.closeForTests()
         context.deleteDatabase("eta.db")
@@ -40,6 +44,11 @@ class ProviderRepositoryTest {
         runBlocking {
             SettingsDataStore.setSelection(providerId = null, modelId = null)
         }
+    }
+
+    @After
+    fun tearDownCipherSeam() {
+        ProviderSecretCipher.allowPlaintextFallbackForTests = false
     }
 
     @Test

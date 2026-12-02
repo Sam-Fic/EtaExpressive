@@ -48,6 +48,8 @@ class AgentAppStateDefaultReasoningTest {
 
     @Before
     fun setUp() {
+        // Robolectric 没有 AndroidKeyStore：显式允许测试环境明文回退（生产恒拒绝）。
+        io.github.mangi.eta.data.db.ProviderSecretCipher.allowPlaintextFallbackForTests = true
         context = RuntimeEnvironment.getApplication()
         testContext = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this

@@ -1,15 +1,23 @@
 package io.github.mangi.eta.agent.voice.tts
 
+import io.github.mangi.eta.data.db.ProviderSecretCipher
 import io.github.mangi.eta.data.db.ProviderWithModels
 import io.github.mangi.eta.data.db.toDomain
 import io.github.mangi.eta.data.db.toEntity
 import io.github.mangi.eta.data.db.toModelEntities
 import io.github.mangi.eta.data.model.*
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 
 class SpeechProviderRoundTripTest {
+    // 无 Keystore 的纯 JVM 测试：显式允许 provider 密钥明文回退（生产恒拒绝）。
+    @Before fun allowPlaintextCipher() { ProviderSecretCipher.allowPlaintextFallbackForTests = true }
+
+    @After fun resetPlaintextCipher() { ProviderSecretCipher.allowPlaintextFallbackForTests = false }
+
     @Test fun genericProviderWithUuidModelIdsSurvivesStorageAndOffersCorrectVoices() {
         val provider = CustomProviderSetting(
             id = "relay", name = "relay", baseUrl = "https://example.com/v1", apiKey = "test",
