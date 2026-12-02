@@ -47,6 +47,33 @@ class OpenAiChatCompletionsProviderTest {
     }
 
     @Test
+    fun gatewaySessionRuleWritesChatCompletionsAffinityField() {
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", "你好"))
+        fun request(pathPattern: String, keyField: String = "prompt_cache_key") =
+            OpenAiChatCompletionsProvider.buildRequestJson(
+                config = AgentModelClient.ModelConfig(
+                    providerSourceType = "custom",
+                    baseUrl = "https://gateway.example/v1",
+                    apiKey = "test-key",
+                    model = "test-model",
+                    systemPrompt = "",
+                    sessionModelPattern = "^test-.*$",
+                    sessionPathPattern = pathPattern,
+                    sessionKeyField = keyField,
+                ),
+                messages = messages,
+                tools = JSONArray(),
+                sessionId = "conv-1",
+            )
+        // 中转网关配置了匹配 /v1/chat/completions 的粘滞规则后，会话键必须真正写进请求；
+        // 否则多节点分片会让同一会话的前缀缓存随机落空。
+        assertEquals("conv-1", request("/v1/chat/completions").getString("prompt_cache_key"))
+        assertEquals("conv-1", request("/v1/chat/completions", keyField = "user").getString("user"))
+        // 路径正则不匹配时保持不写，避免给未声明支持的网关塞未知字段。
+        assertFalse(request("/v1/responses").has("prompt_cache_key"))
+    }
+
+    @Test
     fun steeringDiscardsUnfinishedToolBatchEvenWithParseableArguments() {
         for (arguments in listOf("{\"command\":", "{}")) {
             val controller = AgentRunController()

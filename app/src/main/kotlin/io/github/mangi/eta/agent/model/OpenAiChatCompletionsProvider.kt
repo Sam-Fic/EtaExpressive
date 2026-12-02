@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.data.model.OpenAiEndpointMode
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderSourceTypes
+import io.github.mangi.eta.data.model.SessionGatewayRule
 import java.util.UUID
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
@@ -98,6 +99,7 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
         toolChoiceNone: Boolean = false,
     ): JSONObject {
         val sourceType = config.sourceType
+        val url = ProviderUrls.openAiChatCompletionsUrl(config.baseUrl)
         return JSONObject()
             .put("model", config.model)
             .put("stream", true)
@@ -105,10 +107,21 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             .put("tools", tools)
             .put("tool_choice", "auto")
             .also { request ->
-                // 只在官方 OpenAI 写 prompt_cache_key：第三方网关对未知字段可能直接 400，
-                // DeepSeek 等端点的前缀缓存本身不需要它。
-                if (sessionId.isNotBlank() && isOfficialOpenAi(config)) {
-                    request.put("prompt_cache_key", sessionId)
+                // 官方 OpenAI 固定写 prompt_cache_key；第三方网关走用户在供应商详情里配置的
+                // 会话粘滞规则（模型/路径正则 + 字段名）才写，避免未配置的网关因未知字段 400。
+                // Responses 与 Chat Completions 共用同一套规则，否则中转网关只配了路径正则也
+                // 不会生效，多节点分片会让前缀缓存整段归零。
+                if (sessionId.isNotBlank()) {
+                    val rule = SessionGatewayRule(
+                        modelPattern = config.sessionModelPattern,
+                        pathPattern = config.sessionPathPattern,
+                        keyField = config.sessionKeyField,
+                    )
+                    if (isOfficialOpenAi(config)) {
+                        request.put("prompt_cache_key", sessionId)
+                    } else if (rule.matches(config.model, url)) {
+                        request.put(rule.safeKeyField(), sessionId)
+                    }
                 }
                 if (sourceType != ProviderSourceTypes.OPENROUTER) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
