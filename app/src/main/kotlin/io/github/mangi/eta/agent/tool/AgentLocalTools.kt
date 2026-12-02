@@ -498,8 +498,11 @@ internal class AgentLocalTools(
     }
 
     /**
-     * 打开一个延迟工具组。目录与系统提示只会宣传「开关允许且尚未打开」的组，
-     * 这里再按同一份判定复查：模型重放旧的 tools_use_group 调用也不能打开已关闭的组。
+     * 打开一个延迟工具组，或读取组内单个工具的参数文档。
+     *
+     * 目录与系统提示只会宣传「开关允许且尚未打开」的组，这里再按同一份判定复查：
+     * 模型重放旧的 tools_use_group 调用也不能打开已关闭的组。带 `tool` 时只返回该工具
+     * 一条文档，避免整组 schema 一次性进入历史后超过工具结果上限。
      */
     private fun useToolGroup(args: JSONObject): String {
         val requested = args.optString("group").trim()
@@ -518,17 +521,27 @@ internal class AgentLocalTools(
         // 打开 server 不再改写请求前缀。没注入 MCP 执行器时退回原生语义
         // （MCP 是硬例外：执行侧没有第二份文档来源，见 mcpViaCall）。
         val viaCall = if (AgentToolGroups.isMcpGroupId(group.id)) mcpViaCall else groupToolsViaCall
+        // 组加载只列名字；参数文档按工具单独取。整组 schema 会超过工具结果入历史上限，
+        // 被头尾截断后模型拿不到名单中段的工具参数（eta_manage_models 就曾整段丢失）。
+        val toolName = args.optString("tool").trim()
+        if (toolName.isNotEmpty()) {
+            val doc = groupDocsOf(group, usable).let { docs ->
+                (0 until docs.length())
+                    .map { docs.getJSONObject(it) }
+                    .firstOrNull { it.optString("name") == toolName }
+            } ?: return AgentToolGroupCatalog.unknownTool(group, toolName, usable)
+            return AgentToolGroupCatalog.toolDocResult(group, doc, requiresToolCall = viaCall)
+        }
         return AgentToolGroupCatalog.result(
             group = group,
             availableTools = usable,
-            toolDocs = if (viaCall) groupDocsOf(group, usable) else null,
             usage = if (viaCall) AgentToolGroups.groupUsage(group.id) else null,
             requiresToolCall = viaCall,
         )
     }
 
     /**
-     * 组内工具的文档快照（缓存优先转发回执用）；run 内不随已打开状态变化。
+     * 组内工具的文档快照（按工具取文档与 tool_call 校验共用）；run 内不随已打开状态变化。
      */
     private val groupDocsCache = mutableMapOf<String, JSONArray>()
 
@@ -565,8 +578,8 @@ internal class AgentLocalTools(
                     docs.put(
                         JSONObject()
                             .put("name", name)
-                            // 描述只留关键部分：整段文档会让回执比 schema 本身还长。
-                            .put("description", function.optString("description").take(200))
+                            // 文档按工具单独下发，单条不再砍描述；整组一次性回执才需要省长度。
+                            .put("description", function.optString("description"))
                             .put("parameters", function.optJSONObject("parameters") ?: JSONObject()),
                     )
                 }
@@ -617,7 +630,8 @@ internal class AgentLocalTools(
                     "TOOL_GROUP_NOT_LOADED",
                     "工具「$requested」所属组 $groupId 还没加载（组的加载状态只在本次运行内有效，" +
                         "历史里先前打开过不代表本次运行已打开）。先调用 tools_use_group(group=$groupId) " +
-                        "或 tools_search，从回执的 tool_docs 确认工具名与参数后再用 tool_call 调用。",
+                        "打开组，再用 tools_use_group(group=$groupId, tool=$requested) 读取该工具参数，" +
+                        "最后经 tool_call 调用。",
                 ),
             )
         }
@@ -639,7 +653,15 @@ internal class AgentLocalTools(
         val validation = AgentToolCallValidator(groupTools).validate(
             AgentModelClient.ToolCall(id = "", name = requested, argumentsJson = args.optJSONObject("arguments")?.toString() ?: "{}"),
         )
-        if (validation != null) return textResult(errorResult("INVALID_ARGUMENT", validation))
+        if (validation != null) {
+            return textResult(
+                errorResult(
+                    "INVALID_ARGUMENT",
+                    "$validation 参数不确定时，先调用 tools_use_group(group=${group?.id ?: groupId}, " +
+                        "tool=$requested) 读取完整参数，再重试这个调用。",
+                ),
+            )
+        }
         val inner = AgentModelClient.ToolCall(
             id = "",
             name = requested,
@@ -697,8 +719,8 @@ internal class AgentLocalTools(
                 docs.put(
                     JSONObject()
                         .put("name", name)
-                        // 与静态组同一上限：整段文档会让回执比 schema 本身还长。
-                        .put("description", function.optString("description").take(200))
+                        // 与静态组一致：按工具下发，单条保留完整描述。
+                        .put("description", function.optString("description"))
                         .put("parameters", function.optJSONObject("parameters") ?: JSONObject()),
                 )
             }
@@ -800,32 +822,16 @@ internal class AgentLocalTools(
         }
         val labels = hits.map { it.groupId }.distinct()
             .associateWith { AgentToolGroups.label(it, dynamic) }
-        // 缓存优先转发：命中的工具本就没进 tools，回执直接把参数说明带上，
-        // 模型不必再开一次组就能经 tool_call 调用。MCP 组同样适用（schema 由快照渲染）；
-        // 只有没注入 MCP 执行器、且命中里含 MCP 组时才退回原生语义。
+        // 缓存优先转发：命中的工具本就没进 tools；回执只列名字，参数说明按工具单独取，
+        // 避免一次命中多个工具时整组 schema 再次撞上工具结果上限。MCP 组同样适用
+        // （schema 由快照渲染）；只有没注入 MCP 执行器、且命中里含 MCP 组时才退回原生语义。
         val viaCall = groupToolsViaCall &&
             (mcpViaCall || hits.none { AgentToolGroups.isMcpGroupId(it.groupId) })
-        val toolDocs = if (!viaCall) {
-            null
-        } else {
-            JSONArray().also { docs ->
-                unlocked.forEach { groupId ->
-                    val group = groupById(groupId) ?: return@forEach
-                    val hitNames = hits.filter { it.groupId == groupId }.mapTo(mutableSetOf()) { it.name }
-                    val groupDocs = groupDocsOf(group, usableToolsOf(group))
-                    for (index in 0 until groupDocs.length()) {
-                        val doc = groupDocs.getJSONObject(index)
-                        if (doc.optString("name") in hitNames) docs.put(doc)
-                    }
-                }
-            }
-        }
         return AgentToolSearchCatalog.result(
             hits = hits,
             labels = labels,
             unlockedGroups = unlocked,
             unavailableGroups = unavailable,
-            toolDocs = toolDocs,
             requiresToolCall = viaCall,
         )
     }

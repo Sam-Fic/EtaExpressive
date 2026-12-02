@@ -212,8 +212,6 @@ internal object AgentToolSearchCatalog {
         labels: Map<String, String>,
         unlockedGroups: Set<String>,
         unavailableGroups: Map<String, String>,
-        /** 缓存优先档：命中工具的参数说明，随回执直接给出，省掉再开一次组。 */
-        toolDocs: JSONArray? = null,
         /** true = 这些工具不在 `tools` 里，必须经 [AgentToolGroupCatalog.CALL] 调用。 */
         requiresToolCall: Boolean = false,
     ): String {
@@ -233,16 +231,16 @@ internal object AgentToolSearchCatalog {
             .put("available", if (requiresToolCall) "now" else "next_turn")
         if (requiresToolCall) {
             payload.put("call_via", AgentToolGroupCatalog.CALL)
-            toolDocs?.let { payload.put("tool_docs", it) }
         }
         if (unlockedGroups.isNotEmpty()) {
             payload.put(
                 "message",
                 when {
                     requiresToolCall ->
-                        "Matched tools listed above; their groups are now loaded. Call them with " +
-                            "`${AgentToolGroupCatalog.CALL}` ({name, arguments}) right now — tool_docs " +
-                            "carries each tool's parameters. Call only the listed names."
+                        "Matched tools listed above; their groups are now loaded. Their parameters are not " +
+                            "in this receipt: read one with tools_use_group (same group plus `tool`), then " +
+                            "call it with `${AgentToolGroupCatalog.CALL}` ({name, arguments}). " +
+                            "Call only the listed names."
                     else ->
                         "Matched tools listed above. Their groups are now opened; the tools are available " +
                             "from the next round onward and are not part of the request you are answering " +

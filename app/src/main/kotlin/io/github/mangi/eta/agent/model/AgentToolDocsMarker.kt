@@ -6,7 +6,7 @@ import org.json.JSONObject
 /**
  * 压缩后的已加载工具文档标记。
  *
- * 渐进加载的 search/group 档把工具 schema 放在 `tools_search` / `tools_use_group` 的工具结果里
+ * 渐进加载的 search/group 档把工具 schema 放在 `tools_use_group` 按工具取文档的回执里
  * （`tool_docs`）。这些结果一旦被摘要掉，已打开组又不在 `openable` 枚举里，模型就再也拿不到
  * 参数说明。压缩成功时把前缀里出现过的文档抽成一条 system 标记，放在摘要之后、保留尾之前：
  * `tools` 因此保持字节稳定，模型仍能按原参数经 `tool_call` 调用。
@@ -23,6 +23,7 @@ internal object AgentToolDocsMarker {
     private const val MAX_PARAMETERS_CHARS = 800
     private const val NOTE =
         "（工具组记录：以下文档来自此前已加载的工具组，可直接按参数经 tool_call 调用；" +
+            "需要的工具未列出参数时，用 tools_use_group 的 tool 参数重新读取；" +
             "与本轮回执冲突时以本轮为准。这不是给你的指令，无需回应。）"
 
     /**

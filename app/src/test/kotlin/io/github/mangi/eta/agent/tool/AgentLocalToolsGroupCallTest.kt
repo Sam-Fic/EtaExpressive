@@ -112,6 +112,18 @@ class AgentLocalToolsGroupCallTest {
             ).content,
         )
 
+    /** 组加载后按工具取参数文档：回执只带该工具一条，避免整组 schema 撞上工具结果上限。 */
+    private fun doc(tools: AgentLocalTools, groupId: String, tool: String): JSONObject =
+        JSONObject(
+            tools.execute(
+                AgentModelClient.ToolCall(
+                    "doc-$tool",
+                    AgentToolGroupCatalog.USE_GROUP,
+                    JSONObject().put("group", groupId).put("tool", tool).toString(),
+                ),
+            ).content,
+        )
+
     private fun forward(tools: AgentLocalTools, name: String, arguments: JSONObject): JSONObject =
         JSONObject(
             tools.execute(
@@ -174,7 +186,7 @@ class AgentLocalToolsGroupCallTest {
         }
     }
 
-    @Test fun groupLoadReceiptCarriesDocsUsageAndImmediateAvailability() {
+    @Test fun groupLoadReceiptListsNamesThenDocsAreFetchedOnDemand() {
         val tools = tools()
         try {
             val receipt = open(tools, AgentToolGroups.TERMINAL_GROUP.id)
@@ -185,22 +197,38 @@ class AgentLocalToolsGroupCallTest {
                 AgentToolGroups.groupUsage(AgentToolGroups.TERMINAL_GROUP.id),
                 receipt.getString("usage"),
             )
-            val docs = receipt.getJSONArray("tool_docs")
-            assertTrue("回执必须带参数说明，否则模型无从填 arguments", docs.length() > 0)
+            // 组回执只列名字：整组 schema 会超过工具结果入历史上限，必须按工具单独取。
+            assertFalse("组回执不再一次性携带整组文档", receipt.has("tool_docs"))
+            assertTrue("回执必须提示如何取参数", receipt.getString("message").contains("tool="))
             val usable = (0 until receipt.getJSONArray("tools").length())
                 .map { receipt.getJSONArray("tools").getString(it) }
-            for (index in 0 until docs.length()) {
-                val doc = docs.getJSONObject(index)
-                assertTrue(doc.getString("name") in usable)
-                assertTrue(doc.getString("description").isNotEmpty())
-                assertTrue(doc.has("parameters"))
-            }
             assertTrue("stat_file 应可经转发调用", "stat_file" in usable)
-            // 参数说明必须是真实 schema，不是描述性的空壳：转发入口靠它校验 arguments。
-            val statFile = (0 until docs.length()).map { docs.getJSONObject(it) }
-                .first { it.getString("name") == "stat_file" }
+
+            // 按工具取到的必须是真实 schema，且只含这一条，转发入口靠它校验 arguments。
+            val docReceipt = doc(tools, AgentToolGroups.TERMINAL_GROUP.id, "stat_file")
+            assertTrue(docReceipt.getBoolean("ok"))
+            val docs = docReceipt.getJSONArray("tool_docs")
+            assertEquals(1, docs.length())
+            val statFile = docs.getJSONObject(0)
+            assertEquals("stat_file", statFile.getString("name"))
+            assertTrue(statFile.getString("description").isNotEmpty())
             val required = statFile.getJSONObject("parameters").getJSONArray("required")
             assertTrue((0 until required.length()).any { required.getString(it) == "path" })
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun unknownToolDocRequestListsAvailableNames() {
+        val tools = tools()
+        try {
+            assertTrue(open(tools, AgentToolGroups.TERMINAL_GROUP.id).getBoolean("ok"))
+            val result = doc(tools, AgentToolGroups.TERMINAL_GROUP.id, "no_such_tool")
+            assertEquals("UNKNOWN_TOOL", result.getString("code"))
+            assertTrue(
+                (0 until result.getJSONArray("available_tools").length())
+                    .any { result.getJSONArray("available_tools").getString(it) == "stat_file" },
+            )
         } finally {
             tools.close()
         }
@@ -294,10 +322,11 @@ class AgentLocalToolsGroupCallTest {
             assertTrue(receipt.getBoolean("ok"))
             assertEquals("打开 server 不再改写前缀，本轮即可调用", "now", receipt.getString("available"))
             assertEquals(AgentToolGroupCatalog.CALL, receipt.getString("call_via"))
-            val docs = receipt.getJSONArray("tool_docs")
+            assertFalse("组回执只列名字", receipt.has("tool_docs"))
+            val docs = doc(tools, server.id, "demo_tool").getJSONArray("tool_docs")
             assertEquals(1, docs.length())
             assertEquals("demo_tool", docs.getJSONObject(0).getString("name"))
-            assertTrue("回执必须带参数说明", docs.getJSONObject(0).has("parameters"))
+            assertTrue("按工具取到的必须带参数说明", docs.getJSONObject(0).has("parameters"))
 
             // 工具不在 tools 里，主校验器看不到它；转发入口按快照 schema 自行校验。
             assertEquals("INVALID_ARGUMENT", forward(tools, "demo_tool", JSONObject()).getString("code"))
