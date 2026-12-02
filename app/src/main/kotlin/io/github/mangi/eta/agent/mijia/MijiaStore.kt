@@ -166,8 +166,14 @@ internal object MijiaStore {
     fun loadAuth(context: Context): MijiaAuthState {
         val sp = prefs(context)
         return MijiaAuthState(
-            accessToken = sp.getString(KEY_ACCESS_TOKEN, "").orEmpty(),
-            refreshToken = sp.getString(KEY_REFRESH_TOKEN, "").orEmpty(),
+            // 旧版明文（无 enc1. 前缀）原样返回，下次保存时自动迁移为密文；
+            // 解密失败按空串处理（等同未登录），不把残缺密文当令牌发出去。
+            accessToken = MijiaSecretCipher.decrypt(
+                sp.getString(KEY_ACCESS_TOKEN, "").orEmpty(), KEY_ACCESS_TOKEN,
+            ),
+            refreshToken = MijiaSecretCipher.decrypt(
+                sp.getString(KEY_REFRESH_TOKEN, "").orEmpty(), KEY_REFRESH_TOKEN,
+            ),
             expiresAtMillis = sp.getLong(KEY_EXPIRES_AT, 0L),
             uid = sp.getString(KEY_UID, "").orEmpty(),
             nickname = sp.getString(KEY_NICKNAME, "").orEmpty(),
@@ -178,8 +184,8 @@ internal object MijiaStore {
 
     fun saveAuth(context: Context, auth: MijiaAuthState) {
         prefs(context).edit()
-            .putString(KEY_ACCESS_TOKEN, auth.accessToken)
-            .putString(KEY_REFRESH_TOKEN, auth.refreshToken)
+            .putString(KEY_ACCESS_TOKEN, MijiaSecretCipher.encrypt(auth.accessToken, KEY_ACCESS_TOKEN))
+            .putString(KEY_REFRESH_TOKEN, MijiaSecretCipher.encrypt(auth.refreshToken, KEY_REFRESH_TOKEN))
             .putLong(KEY_EXPIRES_AT, auth.expiresAtMillis)
             .putString(KEY_UID, auth.uid)
             .putString(KEY_NICKNAME, auth.nickname)
@@ -189,6 +195,7 @@ internal object MijiaStore {
     }
 
     fun clearAuth(context: Context, lastError: String? = "") {
+        MijiaSecretCipher.clearMemo()
         prefs(context).edit()
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)

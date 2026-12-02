@@ -14,6 +14,8 @@ internal object MijiaCloudClient {
     const val OAUTH2_CLIENT_ID_LONG = 2882303761520251711L
     const val OAUTH2_AUTH_URL = "https://account.xiaomi.com/oauth2/authorize"
     const val OAUTH_REDIRECT_URL = "http://homeassistant.local:8123"
+    private const val REDIRECT_HOST = "homeassistant.local"
+    private const val REDIRECT_PORT = 8123
     const val DEFAULT_OAUTH2_API_HOST = "ha.api.io.mi.com"
     private const val INTEGRATION_VERSION = "0.4.5"
     private const val TOKEN_EXPIRES_RATIO = 0.7
@@ -42,25 +44,44 @@ internal object MijiaCloudClient {
 
     fun buildAuthorizeUrl(context: Context, skipConfirm: Boolean = false): String {
         val devId = MijiaStore.deviceId(context)
-        val state = sha1Hex("d=$devId")
         return Uri.parse(OAUTH2_AUTH_URL).buildUpon()
             .appendQueryParameter("redirect_uri", OAUTH_REDIRECT_URL)
             .appendQueryParameter("client_id", OAUTH2_CLIENT_ID)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("device_id", devId)
-            .appendQueryParameter("state", state)
+            .appendQueryParameter("state", expectedState(context))
             .appendQueryParameter("skip_confirm", if (skipConfirm) "true" else "false")
             .build()
             .toString()
     }
 
+    /**
+     * 回调 URL 的严格判定：scheme/host/port 必须精确匹配。
+     *
+     * 不能用 `startsWith`——`http://homeassistant.local:8123.evil.com` 也能通过前缀检查。
+     */
+    fun isRedirectUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+        return uri.scheme.equals("http", ignoreCase = true) &&
+            uri.host.equals(REDIRECT_HOST, ignoreCase = true) &&
+            uri.port == REDIRECT_PORT
+    }
+
     fun parseRedirectCode(url: String?): String? {
         if (url.isNullOrBlank()) return null
-        val trimmed = url.trim()
-        if (!trimmed.startsWith(OAUTH_REDIRECT_URL, ignoreCase = true)) return null
+        if (!isRedirectUrl(url)) return null
         return runCatching {
-            Uri.parse(trimmed).getQueryParameter("code")?.trim()?.takeIf { it.isNotEmpty() }
+            Uri.parse(url.trim()).getQueryParameter("code")?.trim()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
+    }
+
+    /** 本次授权的 state：由本机 device_id 派生，第三方页面读不到。 */
+    fun expectedState(context: Context): String = sha1Hex("d=${MijiaStore.deviceId(context)}")
+
+    /** 校验回调里的 state 与本次授权一致，阻断授权码注入/账号串联。 */
+    fun matchesExpectedState(context: Context, url: String): Boolean {
+        val state = runCatching { Uri.parse(url.trim()).getQueryParameter("state") }.getOrNull()
+        return !state.isNullOrBlank() && state.equals(expectedState(context), ignoreCase = true)
     }
 
     @Synchronized
@@ -221,7 +242,7 @@ internal object MijiaCloudClient {
             setRequestProperty("Host", host)
             setRequestProperty("X-Client-BizId", "haapi")
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer$token")
+            setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("X-Client-AppId", OAUTH2_CLIENT_ID)
             setRequestProperty("User-Agent", userAgent(context))
         }

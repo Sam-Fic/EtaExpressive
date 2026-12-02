@@ -83,15 +83,20 @@ internal fun MijiaOAuthScreen(onBack: () -> Unit) {
 
     fun tryConsumeRedirectUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        if (!url.startsWith(MIJIA_OAUTH_REDIRECT_PREFIX, ignoreCase = true)) return false
+        // 严格校验回调域:端口，避免 `homeassistant.local:8123.evil.com` 之类前缀伪装。
+        if (!MijiaCloudClient.isRedirectUrl(url)) return false
         val code = MijiaCloudClient.parseRedirectCode(url)
-        if (!code.isNullOrBlank()) {
-            if (consumed.compareAndSet(false, true)) {
-                onCodeCaptured(code)
-            }
+        if (code.isNullOrBlank()) return false
+        if (!MijiaCloudClient.matchesExpectedState(context, url)) {
+            // state 与本次授权不匹配：可能是注入的授权码。仍然返回 true 阻断导航，
+            // 避免回调里的 code 被带到不可信页面上。
+            pageError = context.getString(R.string.mijia_oauth_state_mismatch)
             return true
         }
-        return false
+        if (consumed.compareAndSet(false, true)) {
+            onCodeCaptured(code)
+        }
+        return true
     }
 
     fun reloadWithCleanCookies() {
@@ -216,7 +221,7 @@ internal fun MijiaOAuthScreen(onBack: () -> Unit) {
  * WebView 初始白屏；进度与 URL 状态不外抛（页面内无消费方）。
  * [onRendererGone] 渲染进程崩溃后由调用方清空引用（本函数作用域外）。
  */
-@SuppressLint("SetJavaScriptEnabled", "WebViewClientOnReceivedSslError")
+@SuppressLint("SetJavaScriptEnabled")
 private fun createOAuthWebView(
     context: android.content.Context,
     authorizeUrl: String,
@@ -240,8 +245,13 @@ private fun createOAuthWebView(
     settings.useWideViewPort = true
     settings.loadWithOverviewMode = true
     settings.javaScriptCanOpenWindowsAutomatically = true
-    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-    settings.safeBrowsingEnabled = false
+    // 登录页是 https://account.xiaomi.com，不放行混合内容，也不关闭 Safe Browsing；
+    // 登录凭据经此 WebView 输入，任何 TLS/内容降级都不接受。
+    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    settings.safeBrowsingEnabled = true
+    // 授权页不需要访问 file/content 协议，关掉以免页面借 WebView 读取本地内容。
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
     settings.setSupportZoom(true)
     settings.builtInZoomControls = true
     settings.displayZoomControls = false
@@ -306,14 +316,15 @@ private fun createOAuthWebView(
             }
         }
 
-        @SuppressLint("WebViewClientOnReceivedSslError")
         override fun onReceivedSslError(
             view: WebView?,
             handler: SslErrorHandler?,
             error: SslError?,
         ) {
-            // 小米登录链路存在自签中间页：照 yooma1 上游做法放行，换取 OAuth 成功率。
-            handler?.proceed()
+            // 这里显示的是小米账号登录页，证书校验失败一律拒绝，绝不放行
+            // （上游「自签中间页」的绕过会直接暴露账号密码与授权码）。
+            handler?.cancel()
+            onError(context.getString(R.string.mijia_web_error_tls))
         }
 
         override fun onRenderProcessGone(
