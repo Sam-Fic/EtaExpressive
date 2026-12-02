@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.SharedFlow
  * `replay` 保留最近两条：主程序的 `AgentAppState` 可能晚于浮窗关闭才构造（用户先关浮窗、
  * 再打开应用）。订阅方必须用「该 run 是否仍活跃」判定丢弃过期通告，否则会拿旧单去占位。
  * 条数刻意压到 2——通知带用户预览图（data URL），常驻太多会在进程里占住几 MB。
+ *
+ * `extraBufferCapacity` 放大到 16：订阅方在主线程串行 `bindLiveExternalRun`（要等会话水合），
+ * 连续交接几单时旧缓冲（8）可能被 DROP_OLDEST 挤掉尚未消费的通告。replay 仍压到 2 控内存，
+ * 放大只作用于「已入队、待消费」的短窗口。
  */
 internal object AgentLiveRunHandoff {
 
@@ -33,7 +37,7 @@ internal object AgentLiveRunHandoff {
 
     private val _notices = MutableSharedFlow<Notice>(
         replay = 2,
-        extraBufferCapacity = 8,
+        extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 

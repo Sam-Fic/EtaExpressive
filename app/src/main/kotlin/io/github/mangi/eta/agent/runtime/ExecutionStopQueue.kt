@@ -23,7 +23,7 @@ internal class ExecutionStopQueue(
         }
     }
 
-    fun close(callbacks: List<() -> Unit>) {
+    fun close(callbacks: List<() -> Unit> = emptyList()) {
         submit(callbacks)
         executor.shutdown()
     }

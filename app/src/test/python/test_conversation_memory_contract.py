@@ -77,14 +77,18 @@ class ConversationMemoryContractTest(unittest.TestCase):
         self.assertIn("SupervisorJob()", host)
         runtime = (SRC / "agent/runtime/AgentRuntimeService.kt").read_text()
         destroy = runtime[runtime.index("override fun onDestroy()"):runtime.index("private inner class IncomingHandler")]
-        self.assertIn("val retiring = sessions.snapshot()", destroy)
-        self.assertIn("stopWorker.close(retiring.map { session ->", destroy)
-        self.assertIn('session.cancel("Agent Runtime 服务已停止")', destroy)
-        self.assertIn("AgentChildRunControl.terminate(session, AgentChildControlPolicy.Reason.USER_CANCEL)", destroy)
+        # 服务销毁 ≠ 用户停止：run 线程仍在主进程推进、结果照常落盘，下次启动由恢复链路接管。
+        # 因此销毁路径只回收呈现层资源，绝不 cancel / terminate 会话（显式停止走 stopMainRun）。
+        self.assertIn("destroyed = true", destroy)
+        self.assertIn("stopWorker.close()", destroy)
+        self.assertNotIn("session.cancel(", destroy)
+        self.assertNotIn("AgentChildRunControl.terminate(", destroy)
         worker = (SRC / "agent/runtime/AgentRuntimeStopWorker.kt").read_text()
         self.assertIn("executor.shutdown()", worker)
         self.assertNotIn("executor.shutdownNow()", worker)
-        self.assertIn("drainOwner", (SRC / "agent/runtime/AgentExecutionService.kt").read_text())
+        # 执行服务被回收时只摘归属租约，不触发 onStop。
+        execution = (SRC / "agent/runtime/AgentExecutionService.kt").read_text()
+        self.assertIn("leases.detachOwner(owner)", execution)
 
     def test_search_callback_is_suspend_and_captures_before_background_scan(self):
         state = (SRC / "ui/app/AgentAppState.kt").read_text()

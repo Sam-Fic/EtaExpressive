@@ -49,6 +49,19 @@ internal class ExecutionLeaseRegistry {
         return owned.values.map { it.onStop }
     }
 
+    /**
+     * 服务被系统回收时只摘掉归属租约、**不执行** [Lease.onStop]。
+     *
+     * 服务销毁不等于用户停止：run 的线程仍在主进程内推进，结果照常落盘，
+     * 下一次启动由恢复链路接管。只有用户显式停止（通知 STOP / 会话取消）才走 [drain]。
+     */
+    @Synchronized fun detachOwner(owner: Long): Int {
+        if (activeOwner == owner) activeOwner = null
+        val owned = leases.filterValues { it.owner == owner }.keys
+        owned.forEach(leases::remove)
+        return owned.size
+    }
+
     @Synchronized fun drain(startFailed: Boolean = false): List<() -> Unit> = leases.values
         .filterNot { startFailed && it.allowBoundFallback }
         .map { it.onStop }

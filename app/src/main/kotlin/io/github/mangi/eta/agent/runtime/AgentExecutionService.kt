@@ -96,8 +96,11 @@ internal class AgentExecutionService : Service() {
             instance = null
             AppForeground.onVisibilityChanged = null
         }
-        // 销毁时同样收回本服务拥有的任务。回收在独立有界工作线程上完成，不阻塞 Main。
-        stopQueue.close(leases.drainOwner(owner))
+        // 服务销毁不等于用户停止：只摘掉本服务归属的租约，不触发 onStop。
+        // run 线程仍在主进程推进、结果照常落盘，下次启动由恢复链路接管。
+        // 用户显式停止（通知 STOP）走 stopTasks() 的完整 drain 路径。
+        leases.detachOwner(owner)
+        stopQueue.close()
         super.onDestroy()
     }
 
@@ -337,8 +340,13 @@ internal class AgentExecutionService : Service() {
                     publishedStreamKey = null
                 }
                 val text = status?.localizedText(context.resources)
-                if (text == publishedStatusText) return@post
+                if (text == publishedStatusText) {
+                    // 文字没变不代表服务还活着：被系统回收后 run 仍在推进，这里补一次升前。
+                    reviveForegroundIfNeeded(context)
+                    return@post
+                }
                 publishedStatusText = text
+                reviveForegroundIfNeeded(context)
                 instance?.takeIf { it.foregroundActive }?.refreshNotification()
             }
         }
@@ -351,9 +359,44 @@ internal class AgentExecutionService : Service() {
             mainHandler.post {
                 runStream = snapshot
                 val key = snapshot?.let { "${it.phase.name}/${it.detail}" }.orEmpty()
-                if (key == publishedStreamKey) return@post
+                if (key == publishedStreamKey) {
+                    // 思维流是 1s 节流的稳定心跳：即使正文没变也借此把前台补回来。
+                    reviveForegroundIfNeeded(context)
+                    return@post
+                }
                 publishedStreamKey = key
+                reviveForegroundIfNeeded(context)
                 instance?.takeIf { it.foregroundActive }?.refreshNotification()
+            }
+        }
+
+        /**
+         * 前台回升兜底：还有 run 在投送状态、但前台已撤（前台抑制撤下后可见性回调丢失 /
+         * 用户在后台关掉抑制开关），下一条状态投送负责把前台补回来。
+         * 抑制开关打开且 Eta 正可见时不回升——那是用户明确要求的「前台收起运行卡」。
+         *
+         * 没有执行租约时绝不回升：既可能是 run 已全部收尾（迟到投送），也可能是服务已被
+         * 销毁而租约随服务摘除（见 onDestroy）。后者升前只会被 closeOwnerIfIdle 立刻拆掉，
+         * 形成前台服务反复起停，反而更伤。
+         */
+        private fun reviveForegroundIfNeeded(context: Context) {
+            if (leases.count() == 0) return
+            if (runStatus == null) return
+            if (backupMaintenance) return
+            val service = instance
+            if (service?.foregroundActive == true) return
+            if (service?.startRejected == true) return
+            if (Prefs.isEnabled(Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS) && AppForeground.isForeground) return
+            if (service != null) {
+                service.ensureForeground(force = true)
+                return
+            }
+            runCatching {
+                context.applicationContext.startForegroundService(
+                    Intent(context.applicationContext, AgentExecutionService::class.java),
+                )
+            }.onFailure { failure ->
+                AndroidAgentLogger.warn("Execution service revive failed: type=${failure.safeLogType()}")
             }
         }
 

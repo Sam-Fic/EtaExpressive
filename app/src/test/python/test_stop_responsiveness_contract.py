@@ -40,9 +40,11 @@ class StopResponsivenessContract(unittest.TestCase):
     def test_destroy_does_not_synchronously_cancel_resources(self):
         body = method(self.service, "onDestroy")
         self.assertIn("destroyed = true", body)
-        self.assertIn("stopWorker.close(retiring.map", body)
+        # 服务销毁不取消在跑的 run：只封闭新提交，已接纳的停止回调继续跑完。
+        self.assertIn("stopWorker.close()", body)
         self.assertNotIn("sessions.cancelAll(", body)
-        self.assertGreater(body.index("session.cancel("), body.index("stopWorker.close("))
+        self.assertNotIn("session.cancel(", body)
+        self.assertNotIn("signalStop()", body)
 
     def test_transport_is_cancelled_before_cleanup(self):
         body = method(source("agent/runtime/AgentRunController.kt"), "cancel")
