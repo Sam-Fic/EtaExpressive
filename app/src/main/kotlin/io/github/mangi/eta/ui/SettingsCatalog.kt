@@ -184,7 +184,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.TRADITIONAL_OCR,
                 title = stringResource(R.string.traditional_ocr_title),
                 summary = stringResource(R.string.traditional_ocr_home_summary),
-                keywords = "ocr 传统ocr 文字识别 识屏 取码 翻译 离线 paddle pp-ocr 端侧",
+                keywords = "ocr 端侧ocr 本地ocr 文字识别 识屏 取码 翻译 离线 paddle pp-ocr 端侧",
                 icon = SettingsIcons.of(SettingsKeys.TRADITIONAL_OCR),
                 group = groupLlmProviders,
                 destination = SettingsDestination.Route(AppRoute.TraditionalOcrSettings),
@@ -628,6 +628,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.FILE_LOGGING,
                 title = stringResource(R.string.settings_file_logging),
+                summary = null,
                 keywords = "log logging 日志 诊断 记录 调试 debug 排查",
                 icon = SettingsIcons.of(SettingsKeys.FILE_LOGGING),
                 group = groupDiagnostics,

@@ -6250,16 +6250,22 @@ internal class AgentAppState(
     }
 
     /**
-     * 划词翻译：系统文本选择菜单「翻译」交进来的文本直接发一轮请求。
+     * 划词翻译：把系统文本菜单交进来的文本落成待发送草稿，由用户确认后再发。
      *
-     * 走对话内 `translate` 工具而不是本地直接调模型，理由有二：译文与后续追问在同一会话里
-     * 可继续（用户常会接着问「这词什么意思」）；翻译模型配置、失败重连与用量统计
-     * 复用 runtime 现成的一整套，不另开一条旁路。
+     * 主界面 exported 且 PROCESS_TEXT 无调用方校验，任何应用都能投递文本；直接
+     * sendCurrentMessage 会让外部应用触发计费请求与工具调用。这里只填充输入框，
+     * 并限制长度，超大文本不会占满会话。
      */
-    fun sendSelectionForTranslation(text: String) {
-        val trimmed = text.trim()
+    fun seedSelectionTranslationDraft(text: String) {
+        val trimmed = text.trim().take(MAX_PROCESS_TEXT_CHARS)
         if (trimmed.isEmpty()) return
-        sendCurrentMessage(appContext.getString(R.string.process_text_translate_prompt, trimmed))
+        val conversationId = selectedConversationId
+        val prompt = appContext.getString(R.string.process_text_translate_prompt, trimmed)
+        val existing = currentDraftField().text.toString()
+        conversationDrafts.replace(
+            conversationId,
+            if (existing.isBlank()) prompt else existing + "\n" + prompt,
+        )
     }
 
     fun attachSharedUris(uris: List<String>) {
@@ -9382,6 +9388,8 @@ internal class AgentAppState(
     private companion object {
         const val MAX_TITLE_CHARS = 24
         const val MAX_PREVIEW_CHARS = 48
+        /** 外部 PROCESS_TEXT 文本上限：系统文本菜单投递不可信，避免超大文本拖垮会话。 */
+        const val MAX_PROCESS_TEXT_CHARS = 8_000
         const val LEGACY_STOPPED_ERROR = "已停止"
         const val SYNTHETIC_STATUS_STOPPED = "eta_status:stopped"
         // 数据状态以较粗粒度发布，文字显现由独立的帧时钟连续推进。

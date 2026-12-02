@@ -631,11 +631,12 @@ fun AgentAppRoot(
         onInboundShareConsumed()
     }
 
-    // 划词翻译：落回主页后带选中文本发一轮（令牌为 0 表示没有待处理请求）。
+    // 划词翻译：落回主页后把选中文本塞进输入框草稿，由用户确认再发送
+    // （外部应用可伪造 PROCESS_TEXT，不能替用户直接发请求）。
     LaunchedEffect(processTextRequest) {
         if (processTextRequest == 0) return@LaunchedEffect
         navigator.popToHome()
-        agentState.sendSelectionForTranslation(processTextValue)
+        agentState.seedSelectionTranslationDraft(processTextValue)
         onProcessTextConsumed()
     }
 

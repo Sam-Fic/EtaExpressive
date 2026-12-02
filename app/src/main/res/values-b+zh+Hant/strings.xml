@@ -719,6 +719,15 @@
   <string name="settings_assistant_entry_voice">語音辨識</string>
   <string name="assistant_entry_voice_permission_missing">需要麥克風權限，已切換為鍵盤輸入</string>
   <string name="assistant_entry_voice_unavailable">語音辨識尚未設定，已切換為鍵盤輸入</string>
+  <string name="settings_assistant_wake_check_title">喚醒檢查</string>
+  <string name="settings_assistant_wake_check_ok">預設助理已接管 · 懸浮窗權限已授權</string>
+  <string name="settings_assistant_wake_check_assistant_missing">預設助理未接管 · 長按電源鍵不會進入 Eta</string>
+  <string name="settings_assistant_wake_check_overlay_missing">缺少懸浮窗權限 · 長按後不會顯示浮窗</string>
+  <string name="settings_assistant_wake_check_both_missing">預設助理未接管 · 懸浮窗權限未授權</string>
+  <string name="settings_open_overlay_permission_failed">無法開啟懸浮窗權限設定</string>
+  <string name="assistant_wake_channel_name">助手喚醒</string>
+  <string name="assistant_wake_overlay_missing_title">無法顯示 Eta 助手</string>
+  <string name="assistant_wake_overlay_missing_summary">Eta 作為系統助理喚起時需要懸浮窗權限才能顯示介面，點按前往授權。</string>
   <string name="ui_memory_b55ff5">記憶</string>
   <string name="ui_set_up_7debf9">設定</string>
   <string name="ui_access_7f5641">存取</string>
@@ -1910,6 +1919,8 @@
   <string name="mijia_paste_browser_error">無法拉起系統瀏覽器：%1$s</string>
   <string name="mijia_web_error_hint">載入提示：%1$s</string>
   <string name="mijia_web_error_unknown">網路異常</string>
+  <string name="mijia_web_error_tls">憑證驗證未通過，已拒絕連線</string>
+  <string name="mijia_oauth_state_mismatch">授權狀態不匹配，已拒絕該回呼，請重新登入</string>
   <string name="mijia_web_renderer_gone">授權頁已當機停止；點頂欄「清 Cookie 重新載入」重試</string>
   <string name="chat_image_preview">圖片預覽</string>
   <string name="chat_video_preview">影片預覽</string>

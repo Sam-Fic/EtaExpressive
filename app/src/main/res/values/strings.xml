@@ -1799,6 +1799,8 @@
   <string name="mijia_paste_browser_error">Could not launch system browser: %1$s</string>
   <string name="mijia_web_error_hint">Load notice: %1$s</string>
   <string name="mijia_web_error_unknown">network error</string>
+  <string name="mijia_web_error_tls">TLS certificate verification failed; connection refused</string>
+  <string name="mijia_oauth_state_mismatch">Authorization state mismatch; the callback was rejected. Please sign in again</string>
   <string name="mijia_web_renderer_gone">The authorization page crashed; tap \"Clear cookies and reload\" in the top bar to retry</string>
   <string name="chat_image_preview">Image preview</string>
   <string name="chat_video_preview">Video preview</string>

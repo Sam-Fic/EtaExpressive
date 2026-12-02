@@ -221,7 +221,11 @@ class MainActivity : ComponentActivity() {
         if (uris.isEmpty()) return
         uris.forEach { uri ->
             val flags = intent?.flags ?: 0
-            if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+            // 只有发送方明确给了可持久化授权才取；普通读授权用完即走。
+            if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0 &&
+                flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0 &&
+                uri.scheme == android.content.ContentResolver.SCHEME_CONTENT
+            ) {
                 runCatching {
                     contentResolver.takePersistableUriPermission(
                         uri,
@@ -245,7 +249,10 @@ class MainActivity : ComponentActivity() {
         val fromData = intent.data?.takeIf {
             intent.action == Intent.ACTION_VIEW || intent.action == Intent.ACTION_SEND
         }
-        return (fromStream + listOfNotNull(fromData)).distinct()
+        // 只接受 content://：file:// 可让外部应用借本应用的读权限读取本应用私有文件。
+        return (fromStream + listOfNotNull(fromData))
+            .filter { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }
+            .distinct()
     }
 
     private fun Intent.shareUriExtra(): android.net.Uri? {
