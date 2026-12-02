@@ -179,6 +179,11 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
     private var entryGeneration = 0L
     private var presentedEntryGeneration = -1L
     private var screenContextAttachment: EtaScreenContextAttachment? = null
+    /**
+     * 当前入口截图是否来自 root/Shizuku 兜底：该路径不经过无障碍的 secure 窗口过滤，
+     * 可能截到银行/验证码等受保护界面，因此只作为「可手动选择」的预览，不自动随消息发送。
+     */
+    private var screenContextAttachmentFromFallback = false
     private var hiddenForForegroundOperation = false
     private var exitAnimationRequested by mutableStateOf(false)
     private var inputFocusRequestKey by mutableIntStateOf(-1)
@@ -350,6 +355,9 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             AndroidAgentLogger.warnThrottled("eta_assistant_overlay_permission_missing") {
                 "Eta assistant overlay permission is missing"
             }
+            // 不能静默 stopSelf：这条路径由系统助手会话在后台拉起，用户看到的只是
+            // 「长按没反应」。通知带悬浮窗授权入口，关闭通知时退回 Toast。
+            AssistantWakeNotifier.notifyOverlayPermissionMissing(this)
             stopSelf()
             return
         }
@@ -428,7 +436,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             entryCaptureJob = scope.launch {
                 presentEntry(generation, voiceWake)
                 val attachment = captureFallbackAttachment()
-                finalizeEntryCapture(generation, voiceWake, attachment)
+                finalizeEntryCapture(generation, voiceWake, attachment, fromFallback = true)
             }
             return
         }
@@ -441,13 +449,14 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                 },
             )
             val bitmap = result.bitmap
-            val attachment = if (bitmap == null || result.criticalWindowMissing) {
+            val usedFallback = bitmap == null || result.criticalWindowMissing
+            val attachment = if (usedFallback) {
                 // 无障碍没拿到帧：按「屏幕截图方式」设置兜底（root/Shizuku）。
                 captureFallbackAttachment()
             } else {
                 encodeScreenContextAttachment(bitmap)
             }
-            finalizeEntryCapture(generation, voiceWake, attachment)
+            finalizeEntryCapture(generation, voiceWake, attachment, fromFallback = usedFallback)
         }
     }
 
@@ -463,6 +472,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         generation: Long,
         voiceWake: Boolean,
         attachment: EtaScreenContextAttachment?,
+        fromFallback: Boolean,
     ) {
         scope.launch {
             // 学习顺序在 IO 线程先读好：它只是 chips 的初始底座，不能占主线程做磁盘读。
@@ -477,6 +487,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                 if (generation != entryGeneration) return@withContext
                 entryCaptureJob = null
                 screenContextAttachment = attachment
+                screenContextAttachmentFromFallback = attachment != null && fromFallback
                 uiState = uiState.copy(
                     screenContext = if (attachment == null) {
                         EtaScreenContextUiState(
@@ -963,6 +974,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         if (!uiState.screenContext.selected &&
             uiState.screenContext.phase == EtaScreenContextPhase.AVAILABLE &&
             screenContextAttachment != null &&
+            !screenContextAttachmentFromFallback &&
             AgentScreenIntent.matches(normalized)
         ) {
             uiState = uiState.copy(
@@ -1131,8 +1143,8 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             // 输入区携带的模型 / 助手 / 思考档位 / 工具开关 → 运行时配置；
             // 取不到（理论上不会）时退回默认配置。
             val baseConfig = composerState.buildRunConfig() ?: AgentModelClient.loadConfig()
-            // 传统 OCR 先提字是可选项：默认翻译仍走视觉识别模型，只有用户在
-            // 「传统 OCR 模型 → 图片翻译优先用本地 OCR」开启时才先本地读字；
+            // 端侧 OCR 先提字是可选项：默认翻译仍走视觉识别模型，只有用户在
+            // 「端侧 OCR 模型 → 图片翻译优先用本地 OCR」开启时才先本地读字；
             // 「整理屏幕内容」同理，本地文字不足时按场景回退（翻译回退视觉识别模型 /
             // 整理回退原截图）。
             val localOcrScene = when (toolPreset) {
@@ -1804,7 +1816,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         val attachment = screenContextAttachment ?: return
         PickupCodeSettings.ensureLoaded(applicationContext)
         if (PickupCodeSettings.localOcrOnly) {
-            // 纯本地识别是严格离线链路：传统 OCR 被关闭时没有模型可回退，直接给出明确失败卡。
+            // 纯本地识别是严格离线链路：端侧 OCR 被关闭时没有模型可回退，直接给出明确失败卡。
             if (!TraditionalOcrSettings.isEnabledFor(applicationContext, TraditionalOcrScene.PICKUP_CODE)) {
                 submitPickupPresetOcrDisabled()
                 return
@@ -1858,7 +1870,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
     }
 
     /**
-     * 「纯本地识别」遇到传统 OCR 关闭：严格离线链路没有模型可回退，直接注入失败卡并说明原因。
+     * 「纯本地识别」遇到端侧 OCR 关闭：严格离线链路没有模型可回退，直接注入失败卡并说明原因。
      * 屏幕上下文按 submitPrompt 同款口径消费，不额外发起 run。
      */
     private fun submitPickupPresetOcrDisabled() {
@@ -2269,10 +2281,18 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         }
 
         fun show(context: Context) {
-            context.applicationContext.startService(
-                Intent(context.applicationContext, EtaAssistantOverlayService::class.java)
-                    .setAction(ACTION_SHOW),
-            )
+            // 调用方是系统会话进程：应用整体在后台时 startService 可能被后台启动限制拦下。
+            // 不能让它把 :voice_session 进程带崩——至少留下可诊断的日志，会话侧照常收尾。
+            runCatching {
+                context.applicationContext.startService(
+                    Intent(context.applicationContext, EtaAssistantOverlayService::class.java)
+                        .setAction(ACTION_SHOW),
+                )
+            }.onFailure { throwable ->
+                AndroidAgentLogger.warnThrottled("eta_assistant_overlay_start_failed") {
+                    "Eta assistant overlay start failed, type=${throwable.javaClass.simpleName}"
+                }
+            }
         }
 
         fun dismiss(context: Context) {

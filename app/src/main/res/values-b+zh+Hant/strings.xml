@@ -1165,8 +1165,8 @@
   <string name="pickup_local_ocr_only_title">純本地識別</string>
   <string name="pickup_local_ocr_only_summary">點「記取碼」後由本地 OCR 直接識別入庫並提醒，不經模型</string>
   <string name="pickup_local_ocr_only_summary_off">識別結果由模型確認並儲存</string>
-  <string name="pickup_local_ocr_only_requires_ocr">需先到 設定 → 模型供應商 → 傳統 OCR 模型 開啟取碼識別</string>
-  <string name="pickup_ocr_card_disabled">傳統 OCR 已關閉；請到 設定 → 模型供應商 → 傳統 OCR 模型 開啟</string>
+  <string name="pickup_local_ocr_only_requires_ocr">需先到 設定 → 模型供應商 → 端側 OCR 模型 開啟取碼識別</string>
+  <string name="pickup_ocr_card_disabled">端側 OCR 已關閉；請到 設定 → 模型供應商 → 端側 OCR 模型 開啟</string>
   <string name="pickup_ocr_card_running">正在識別屏幕中的取碼…</string>
   <string name="pickup_ocr_card_done">螢幕取碼識別完成</string>
   <string name="pickup_ocr_card_none">未識別到取碼</string>

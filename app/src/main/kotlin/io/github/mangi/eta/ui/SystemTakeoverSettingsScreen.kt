@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import android.widget.Toast
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Hearing
@@ -123,12 +125,19 @@ internal fun SystemTakeoverSettingsScreen(
     var etaAssistantActive by remember {
         mutableStateOf(StreamPerformanceDiagnostics.measure("settings.permission.assistant.initial") { isEtaAssistantActive(context) })
     }
+    // 悬浮窗是系统助手唤起的唯一承载：权限缺失时唤醒服务只会停掉自己（后台通知提示），
+    // 用户看到的就是「长按没反应」。和默认助理状态一起在 ON_RESUME 刷新。
+    var overlayPermissionGranted by remember {
+        mutableStateOf(StreamPerformanceDiagnostics.measure("settings.permission.overlay.initial") { Settings.canDrawOverlays(context) })
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 etaAssistantActive =
                     StreamPerformanceDiagnostics.measure("settings.permission.assistant.resume") { isEtaAssistantActive(context) }
+                overlayPermissionGranted =
+                    StreamPerformanceDiagnostics.measure("settings.permission.overlay.resume") { Settings.canDrawOverlays(context) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -140,6 +149,23 @@ internal fun SystemTakeoverSettingsScreen(
         }.isFailure
         if (failed) {
             Toast.makeText(context, context.getString(R.string.settings_open_assistant_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val openOverlayPermissionSettings: () -> Unit = {
+        val failed = runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                ),
+            )
+        }.isFailure
+        if (failed) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.settings_open_overlay_permission_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -268,6 +294,39 @@ internal fun SystemTakeoverSettingsScreen(
                         )
                     },
                     onClick = openAssistantSettings,
+                )
+            }
+
+            row {
+                // 唤醒链路检查：默认助理决定长按是否路由到 Eta，悬浮窗权限决定会话起来后
+                // 能否画出界面。两项任一缺失，用户看到都是「长按没反应」，必须在这里可见。
+                EtaClickableRow(
+                    title = stringResource(R.string.settings_assistant_wake_check_title),
+                    summary = stringResource(
+                        when {
+                            !etaAssistantActive && !overlayPermissionGranted ->
+                                R.string.settings_assistant_wake_check_both_missing
+                            !etaAssistantActive ->
+                                R.string.settings_assistant_wake_check_assistant_missing
+                            !overlayPermissionGranted ->
+                                R.string.settings_assistant_wake_check_overlay_missing
+                            else -> R.string.settings_assistant_wake_check_ok
+                        },
+                    ),
+                    leading = {
+                        PreferenceIcon(icon = Icons.Rounded.Bolt)
+                    },
+                    onClick = {
+                        when {
+                            !overlayPermissionGranted -> openOverlayPermissionSettings()
+                            !etaAssistantActive -> openAssistantSettings()
+                            else -> Toast.makeText(
+                                context,
+                                context.getString(R.string.settings_assistant_wake_check_ok),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
                 )
             }
 

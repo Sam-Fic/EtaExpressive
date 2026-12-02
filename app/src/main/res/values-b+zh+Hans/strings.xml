@@ -1056,8 +1056,8 @@
   <string name="pickup_local_ocr_only_title">纯本地识别</string>
   <string name="pickup_local_ocr_only_summary">点「记取码」后由本地 OCR 直接识别入库并提醒，不经模型</string>
   <string name="pickup_local_ocr_only_summary_off">识别结果由模型确认并保存</string>
-  <string name="pickup_local_ocr_only_requires_ocr">需先到 设置 → 模型提供商 → 传统 OCR 模型 开启取码识别</string>
-  <string name="pickup_ocr_card_disabled">传统 OCR 已关闭；请到 设置 → 模型提供商 → 传统 OCR 模型 开启</string>
+  <string name="pickup_local_ocr_only_requires_ocr">需先到 设置 → 模型提供商 → 端侧 OCR 模型 开启取码识别</string>
+  <string name="pickup_ocr_card_disabled">端侧 OCR 已关闭；请到 设置 → 模型提供商 → 端侧 OCR 模型 开启</string>
   <string name="pickup_ocr_card_running">正在识别屏幕中的取码…</string>
   <string name="pickup_ocr_card_done">屏幕取码识别完成</string>
   <string name="pickup_ocr_card_none">未识别到取码</string>
