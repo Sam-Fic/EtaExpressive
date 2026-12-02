@@ -43,7 +43,7 @@ internal class AgentTranslateTool(
     fun translate(text: String, targetLanguage: String, imageReference: String?): String {
         val config = resolved ?: runBlocking { selection.resolveForTranslation(main) }
             ?.also { resolved = it }
-            ?: error("未配置翻译模型；请先在 设置 → 翻译模型 中选择一个模型（如 Index-Translate）")
+            ?: error("翻译模型未启用；请先在 设置 → 翻译模型 中打开并使用一个模型（如 Index-Translate）")
         // 配了识别模型就先转写；转写失败或为空则退回「图片直发翻译模型」。
         val transcribed = imageReference?.takeIf { it.isNotBlank() }?.let { reference ->
             transcriptionModel?.let { vision ->

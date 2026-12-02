@@ -42,23 +42,23 @@ internal data class ModelFeatureSelection(val custom: Boolean, val providerId: S
         resolve()?.copy(errorReconnectPolicy = main.errorReconnectPolicy)
 
     /**
-     * 解析翻译模型，并按「支持视觉」处理。
+     * 解析翻译模型，并按「支持视觉」处理；页内开关关闭时返回 null（回退主模型）。
      *
      * 端到端翻译必须收到原图，但 Index-Translate 的 `/v1/models` 把 vision 标成 false
      * （实测图片输入可用）。若沿用该值：主链路会按纯文本剥离截图，或把截图交给
      * 辅助视觉转述成文字，翻译模型就拿不到原文。视觉与翻译两个入口共用这一处修正。
      */
     suspend fun resolveForTranslation(main: AgentModelClient.ModelConfig): AgentModelClient.ModelConfig? =
-        resolveFollowing(main)?.copy(supportsVision = true)
+        if (!custom) null else resolveFollowing(main)?.copy(supportsVision = true)
 
     /**
-     * 解析「翻译图片识别」兜底模型；未配置返回 null（此时图片直接发给翻译模型）。
+     * 解析「翻译图片识别」兜底模型；开关关闭或未配置时返回 null（图片直接发给翻译模型）。
      *
      * 与 [resolveForTranslation] 一样按支持视觉处理：这个模型唯一的工作就是读图，
      * 是否被 `/v1/models` 正确标注不应影响它能否被用起来。
      */
     suspend fun resolveTranscription(main: AgentModelClient.ModelConfig): AgentModelClient.ModelConfig? =
-        resolveFollowing(main)?.copy(supportsVision = true)
+        if (!custom) null else resolveFollowing(main)?.copy(supportsVision = true)
 }
 
 internal object ModelFeaturePreferences {

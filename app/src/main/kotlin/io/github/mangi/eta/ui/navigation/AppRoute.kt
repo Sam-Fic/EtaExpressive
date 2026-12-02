@@ -106,9 +106,6 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object TranslateModel : AppRoute
 
-    /** 翻译图片识别：翻译模型读不了图时，用于逐字转写图中文字的视觉模型。 */
-    data object TranslateVisionModel : AppRoute
-
     @Serializable
     data object ErrorReconnectSettings : AppRoute
 

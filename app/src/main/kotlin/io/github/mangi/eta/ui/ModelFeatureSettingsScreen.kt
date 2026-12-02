@@ -25,16 +25,21 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 @Composable
 internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Unit) {
     var selection by remember(feature) { mutableStateOf(ModelFeaturePreferences.selection(feature)) }
+    // 翻译图片识别是「翻译模型」页内的独立一节，不再占用设置首页的入口。
+    var visionSelection by remember(feature) {
+        mutableStateOf(ModelFeaturePreferences.selection(ModelFeature.TRANSLATE_VISION))
+    }
+    var visionPicker by remember { mutableStateOf(false) }
     // 标题跟随刷新只属于标题模型页；辅助视觉页没有"每轮刷新"的概念。
     var followTitle by remember(feature) {
         mutableStateOf(ModelFeaturePreferences.titleFollowsConversation())
     }
     var picker by remember { mutableStateOf(false) }
     val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
-    // 只有「必须读图」的页面按 supportsVision 过滤：辅助视觉与翻译图片识别。
+    // 只有辅助视觉页按 supportsVision 过滤：它必须真的能读图。
     // 翻译模型页不能过滤——Index-Translate 这类端点把 vision 标成 false（实测图片输入可用），
     // 按元数据过滤会把整页模型隐藏，翻译能力就没得选了。
-    val vision = feature == ModelFeature.VISION || feature == ModelFeature.TRANSLATE_VISION
+    val vision = feature == ModelFeature.VISION
     val title = stringResource(
         when (feature) {
             ModelFeature.VISION -> R.string.auxiliary_vision_title
@@ -50,6 +55,15 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
                 group.copy(models = group.models.filter { !it.supportsImageGeneration && !it.supportsVideoGeneration && (!vision || it.supportsVision) })
             }.filter { it.models.isNotEmpty() },
             selectedModel = all.selectedModel?.takeIf { !it.supportsImageGeneration && !it.supportsVideoGeneration && (!vision || it.supportsVision) },
+        )
+    }
+    val visionModels = remember(providers, visionSelection) {
+        val all = AgentModelPickerProjector.project(providers, visionSelection.providerId, visionSelection.modelId)
+        all.copy(
+            providerGroups = all.providerGroups.map { group ->
+                group.copy(models = group.models.filter { !it.supportsImageGeneration && !it.supportsVideoGeneration && it.supportsVision })
+            }.filter { it.models.isNotEmpty() },
+            selectedModel = all.selectedModel?.takeIf { !it.supportsImageGeneration && !it.supportsVideoGeneration && it.supportsVision },
         )
     }
     EtaScaffoldPage(title = title, onBack = onBack) {
@@ -106,7 +120,27 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
                         text = stringResource(R.string.translate_model_description),
                         style = EtaTextStyle.Secondary,
                     )
-                } else if (feature == ModelFeature.TRANSLATE_VISION) {
+                    // 独立节：翻译图片识别。翻译模型读不了图时先把图中文字逐字转写，再翻译。
+                    EtaSegmentedColumn {
+                        item {
+                            EtaSwitchRow(
+                                title = stringResource(R.string.translate_vision_model_title),
+                                checked = visionSelection.custom,
+                                onCheckedChange = {
+                                    visionSelection = visionSelection.copy(custom = it)
+                                    ModelFeaturePreferences.save(ModelFeature.TRANSLATE_VISION, visionSelection)
+                                },
+                            )
+                        }
+                        item(visible = visionSelection.custom) {
+                            EtaClickableRow(
+                                title = stringResource(R.string.model_feature_select),
+                                summary = visionModels.selectedModel?.let { "${it.providerName} / ${it.displayName}" }
+                                    ?: stringResource(R.string.model_feature_missing),
+                                onClick = { visionPicker = true },
+                            )
+                        }
+                    }
                     EtaText(
                         text = stringResource(R.string.translate_vision_model_description),
                         style = EtaTextStyle.Secondary,
@@ -120,4 +154,15 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
         ModelFeaturePreferences.save(feature, selection)
         picker = false
     }, title)
+    TtsModelPickerDialog(
+        visionModels,
+        visionPicker,
+        { visionPicker = false },
+        { providerId, modelId ->
+            visionSelection = visionSelection.copy(custom = true, providerId = providerId, modelId = modelId)
+            ModelFeaturePreferences.save(ModelFeature.TRANSLATE_VISION, visionSelection)
+            visionPicker = false
+        },
+        stringResource(R.string.translate_vision_model_title),
+    )
 }

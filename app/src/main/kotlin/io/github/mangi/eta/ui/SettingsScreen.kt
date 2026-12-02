@@ -355,14 +355,6 @@ internal fun SettingsScreen(
                     )
                 }
 
-                row(key = SettingsKeys.TRANSLATE_VISION_MODEL) {
-                    EtaClickableRow(
-                        title = stringResource(R.string.translate_vision_model_title),
-                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.TRANSLATE_VISION_MODEL)) },
-                        onClick = { onNavigate(AppRoute.TranslateVisionModel) },
-                    )
-                }
-
                 row(key = SettingsKeys.ERROR_RECONNECT) {
                     EtaClickableRow(
                         title = stringResource(R.string.error_reconnect_title),

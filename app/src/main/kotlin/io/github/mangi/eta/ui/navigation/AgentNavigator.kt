@@ -43,7 +43,6 @@ private val appRouteTypes: List<KClass<out AppRoute>> = listOf(
     AppRoute.AuxiliaryVision::class,
     AppRoute.TitleModel::class,
     AppRoute.TranslateModel::class,
-    AppRoute.TranslateVisionModel::class,
     AppRoute.ErrorReconnectSettings::class,
     AppRoute.LiveActivitySettings::class,
     AppRoute.WebToolsSettings::class,

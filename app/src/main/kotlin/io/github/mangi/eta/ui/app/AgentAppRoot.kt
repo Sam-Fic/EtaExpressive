@@ -1787,10 +1787,6 @@ fun AgentAppRoot(
                 io.github.mangi.eta.ui.ModelFeatureSettingsScreen(
                     feature = io.github.mangi.eta.agent.model.ModelFeature.TRANSLATE, onBack = ::popRoute)
             }
-            entry<AppRoute.TranslateVisionModel>(swipeDismiss = navSwipeDismiss) {
-                io.github.mangi.eta.ui.ModelFeatureSettingsScreen(
-                    feature = io.github.mangi.eta.agent.model.ModelFeature.TRANSLATE_VISION, onBack = ::popRoute)
-            }
             entry<AppRoute.ErrorReconnectSettings>(swipeDismiss = navSwipeDismiss) {
                 ErrorReconnectSettingsScreen(onBack = ::popRoute)
             }

@@ -110,7 +110,6 @@ private val settingsDetailAnchorKeys: Map<KClass<out AppRoute>, String> = mapOf(
     AppRoute.AuxiliaryVision::class to SettingsKeys.AUXILIARY_VISION,
     AppRoute.TitleModel::class to SettingsKeys.TITLE_MODEL,
     AppRoute.TranslateModel::class to SettingsKeys.TRANSLATE_MODEL,
-    AppRoute.TranslateVisionModel::class to SettingsKeys.TRANSLATE_VISION_MODEL,
     AppRoute.ErrorReconnectSettings::class to SettingsKeys.ERROR_RECONNECT,
     AppRoute.WebToolsSettings::class to SettingsKeys.WEB_TOOLS_SETTINGS,
     AppRoute.MijiaSettings::class to SettingsKeys.MIJIA_SETTINGS,
