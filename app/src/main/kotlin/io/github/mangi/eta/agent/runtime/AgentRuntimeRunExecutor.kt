@@ -293,8 +293,8 @@ internal class AgentRuntimeRunExecutor(
             if (mcpProjection != null) toolSearchIndex.putAll(mcpSnapshot.toolDescriptions())
             // 缓存优先转发（渐进档）：tool_call 壳会落到 AgentLocalTools，而外层
             // 路由按工具名分派、够不到 MCP 执行器，因此必须把它与 schema 渲染一起注入，
-            // 转发才能在按真实 schema 校验后把调用交给它。
-            val mcpExecutor = McpToolExecutor(mcpSnapshot)
+            // 转发才能在按真实 schema 校验后把调用交给它。执行器在
+            // smartReviewForRun 就绪后创建，见下方。
             // 手机操作权按 run 登记：状态变化经 GuiControlChanged 投送给服务，run 结束即释放。
             guiRun = guiControl.openRun(request.runId, runController) { status ->
                 acceptEvent(session, AgentEvent.GuiControlChanged(status), archivedEvents, entrySurfaceGuard, checkpointRecorder)
@@ -326,6 +326,22 @@ internal class AgentRuntimeRunExecutor(
                         sessionId = request.effectiveModelSessionId,
                     )
                 }
+            // MCP 执行器：路由层直接分派 mcp_* 调用，不经过 AgentLocalTools 的确认闸门，
+            // 因此在创建时就把危险确认注入进去；智能审查档复用同一份 run 级裁决闭包。
+            val mcpExecutor = McpToolExecutor(
+                mcpSnapshot,
+                confirmDangerousOperation = { tool, argumentsJson ->
+                    AgentDangerousOperationPolicy.decisionForMcp(
+                        toolName = tool.modelName,
+                        argumentsJson = argumentsJson,
+                        readOnlyHint = tool.definition.readOnlyHint,
+                        destructiveHint = tool.definition.destructiveHint,
+                        runId = request.runId,
+                        conversationId = request.effectiveModelSessionId,
+                        review = smartReviewForRun,
+                    )
+                },
+            )
             // 唤醒截图兜底：助手弹窗 run、消息无附图、屏幕开关打开，且入口进程确实把
             // 「已采集但未附图」的截图落盘传来。只有满足这些条件才把工具与文件交给执行器。
             val popupRun = request.handoff?.source == AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE
@@ -656,8 +672,11 @@ internal class AgentRuntimeRunExecutor(
                 directTools = allowDevice && request.config.deviceTools,
                 sensitiveActionTools = allowDevice && request.config.deviceTools,
             )
-            // 米家直连：已授权且开关打开时才下发 schema；执行路由在下方委托链。
-            if (runCatching { AgentMijiaToolCatalog.isUsable(appContext) }.getOrDefault(false)) {
+            // 米家直连：已授权、米家开关打开且「设备控制」工具组可用时才下发 schema；
+            // 执行路由在下方委托链。只判米家开关会让关闭设备控制后仍能操作真实设备。
+            if (allowDevice && request.config.deviceTools &&
+                runCatching { AgentMijiaToolCatalog.isUsable(appContext) }.getOrDefault(false)
+            ) {
                 AgentMijiaToolCatalog.appendSchemas(mcpTools, enabled = true)
             }
             val questionCoordinator = AgentQuestionCoordinator(runController) { event ->
@@ -762,7 +781,34 @@ internal class AgentRuntimeRunExecutor(
                 } else if (call.name in enabledEntryTools && entryExecutor != null) {
                     entryExecutor.execute(call)
                 } else if (call.name == AgentMijiaToolCatalog.MIJIA_CONTROL) {
-                    AgentMijiaToolCatalog.execute(appContext, call.argumentsJson)
+                    // 米家工具不进 AgentLocalTools，危险确认与「设备控制」开关必须在这里补齐；
+                    // 否则关闭设备控制后仍能操作真实设备，且未知工具默认低风险会免确认。
+                    val decision = if (!allowDevice || !request.config.deviceTools) {
+                        ToolExecutionDecision.Reject(
+                            "DEVICE_TOOLS_DISABLED",
+                            "「设备控制」工具组已关闭，本次米家调用未执行",
+                        )
+                    } else {
+                        AgentDangerousOperationPolicy.decision(
+                            call.name,
+                            call.argumentsJson,
+                            runId = request.runId,
+                            conversationId = request.effectiveModelSessionId,
+                            review = smartReviewForRun,
+                        )
+                    }
+                    if (decision is ToolExecutionDecision.Reject) {
+                        AgentModelClient.ToolResult(
+                            org.json.JSONObject()
+                                .put("ok", false)
+                                .put("code", decision.code)
+                                .put("message", decision.message)
+                                .toString(),
+                            sensitive = true,
+                        )
+                    } else {
+                        AgentMijiaToolCatalog.execute(appContext, call.argumentsJson)
+                    }
                 } else if (xiaomiToolsBridgeExecutor != null && call.name in xiaomiToolsBridgeExecutor.toolNames) {
                     xiaomiToolsBridgeExecutor.execute(call)
                 } else if (hostToolExecutor != null && call.name in hostToolExecutor.toolNames) {
