@@ -141,6 +141,34 @@ class AgentModelPickerProjectorTest {
     }
 
     @Test
+    fun project_includesKeylessIndexTranslateOnlyWhenRequested() {
+        val keyless = CustomProviderSetting(
+            id = "index-translate",
+            name = "Index-Translate",
+            baseUrl = "https://index-translate.bilibili.com/v1",
+            sourceType = ProviderSourceTypes.CUSTOM,
+            apiKey = "",
+            models = listOf(model(id = "Index-Translate-9B")),
+        )
+
+        val hidden = AgentModelPickerProjector.project(
+            providers = listOf(keyless),
+            selectedProviderId = "index-translate",
+            selectedModelId = "Index-Translate-9B",
+        )
+        assertTrue(hidden.providerGroups.isEmpty())
+
+        val shown = AgentModelPickerProjector.project(
+            providers = listOf(keyless),
+            selectedProviderId = "index-translate",
+            selectedModelId = "Index-Translate-9B",
+            includeKeylessSources = true,
+        )
+        assertEquals(listOf("index-translate"), shown.providerGroups.map { it.providerId })
+        assertEquals("Index-Translate-9B", shown.selectedModel?.modelId)
+    }
+
+    @Test
     fun latestContextUsage_usesLastMeasuredRoundAndSelectedWindow() {
         val selected = AgentModelOptionUi(
             id = "model",

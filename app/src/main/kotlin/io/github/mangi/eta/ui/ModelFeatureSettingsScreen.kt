@@ -49,7 +49,13 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
         },
     )
     val models = remember(providers, selection, vision) {
-        val all = AgentModelPickerProjector.project(providers, selection.providerId, selection.modelId)
+        // 翻译页放行无需 Key 的来源（Index-Translate 公共端点）；其余页仍要求填 Key。
+        val all = AgentModelPickerProjector.project(
+            providers,
+            selection.providerId,
+            selection.modelId,
+            includeKeylessSources = feature == ModelFeature.TRANSLATE,
+        )
         all.copy(
             providerGroups = all.providerGroups.map { group ->
                 group.copy(models = group.models.filter { !it.supportsImageGeneration && !it.supportsVideoGeneration && (!vision || it.supportsVision) })
@@ -58,7 +64,12 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
         )
     }
     val visionModels = remember(providers, visionSelection) {
-        val all = AgentModelPickerProjector.project(providers, visionSelection.providerId, visionSelection.modelId)
+        val all = AgentModelPickerProjector.project(
+            providers,
+            visionSelection.providerId,
+            visionSelection.modelId,
+            includeKeylessSources = feature == ModelFeature.TRANSLATE,
+        )
         all.copy(
             providerGroups = all.providerGroups.map { group ->
                 group.copy(models = group.models.filter { !it.supportsImageGeneration && !it.supportsVideoGeneration && it.supportsVision })

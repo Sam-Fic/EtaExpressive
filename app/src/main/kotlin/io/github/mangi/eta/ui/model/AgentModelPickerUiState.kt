@@ -11,6 +11,7 @@ import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.model.ProviderSetting
+import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.model.SpeechSynthesisModels
 import io.github.mangi.eta.data.provider.ProviderSourceRegistry
 import java.text.NumberFormat
@@ -70,6 +71,7 @@ internal object AgentModelPickerProjector {
         selectedModelId: String?,
         includeSpeechModels: Boolean = false,
         speechOnly: Boolean = false,
+        includeKeylessSources: Boolean = false,
     ): AgentModelPickerUiState {
         val enabledProviders = providers
             .asSequence()
@@ -85,7 +87,7 @@ internal object AgentModelPickerProjector {
         }
         val groups = enabledProviders
             .asSequence()
-            .filter { it.apiKey.isNotBlank() }
+            .filter { it.apiKey.isNotBlank() || (includeKeylessSources && it.isKeylessSource()) }
             .filter { includeSpeechModels || speechOnly || !SpeechSynthesisModels.isSpeechOnlyProvider(it) }
             .mapNotNull { provider ->
                 val sourceType = ProviderSourceRegistry.resolve(provider)
@@ -110,6 +112,15 @@ internal object AgentModelPickerProjector {
         )
     }
 
+
+    /**
+     * 不需要 API Key 就能调用的来源。
+     *
+     * 目前只有 B 站 Index-Translate 公共端点；只在翻译模型选择器里放行，
+     * 其余选择器仍要求填 Key，避免主模型误选一个不支持工具调用的端点。
+     */
+    private fun ProviderSetting.isKeylessSource(): Boolean =
+        ProviderSourceRegistry.resolve(this) == ProviderSourceTypes.INDEX_TRANSLATE
 
     private fun listedModels(provider: ProviderSetting, includeSpeechModels: Boolean, speechOnly: Boolean): List<Model> {
         val seen = HashSet<String>()
