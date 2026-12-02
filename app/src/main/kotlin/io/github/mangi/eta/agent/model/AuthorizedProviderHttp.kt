@@ -89,12 +89,14 @@ internal object AuthorizedProviderHttp {
         accessToken: (String, String, AgentRunController, String?) -> String =
             { id, mode, run, rejected -> ProviderCredentialRepository.accessToken(id, mode, run, rejected) },
     ): Call.Factory {
-        val profile = ProviderConnectionProfile.forAuthMode(authMode) ?: return client
+        // 与 execute 同一口径：无论哪一档都关闭重定向——API-key 档没有 OAuth profile
+        // 也不能把原 client 直接交出去，否则 x-api-key 会跟着 302 去新主机。
         val httpClient = client.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .build()
+        val profile = ProviderConnectionProfile.forAuthMode(authMode) ?: return httpClient
         return Call.Factory { request ->
             AuthorizedCall(httpClient, profile, providerId, authMode, controller, request, accessToken)
         }

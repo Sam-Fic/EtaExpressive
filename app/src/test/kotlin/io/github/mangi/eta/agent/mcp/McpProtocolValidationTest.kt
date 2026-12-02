@@ -406,11 +406,14 @@ data: "id":1,"result":{"resultType":"complete","ttlMs":1000,"tools":[]}}
     }
 
     @Test
-    fun endpointAcceptsUserConfiguredHttpAndHttpsUrls() {
+    fun endpointAcceptsPrivateHttpAndRejectsCredentialsLinkLocalAndPublicPlaintext() {
         assertEquals("https", validateMcpEndpoint("https://example.com/mcp").scheme)
         assertEquals("http", validateMcpEndpoint("http://127.0.0.1:8080/mcp").scheme)
         assertEquals("http", validateMcpEndpoint("http://192.168.1.2:8080/mcp").scheme)
-        assertEquals("user", validateMcpEndpoint("https://user@example.com/mcp").username)
+        // URL 内嵌凭据、链路本地/云元数据地址、公网明文一律拒绝。
+        assertNotNull(runCatching { validateMcpEndpoint("https://user@example.com/mcp") }.exceptionOrNull())
+        assertNotNull(runCatching { validateMcpEndpoint("http://example.com/mcp") }.exceptionOrNull())
+        assertNotNull(runCatching { validateMcpEndpoint("http://169.254.169.254/mcp") }.exceptionOrNull())
         assertNotNull(runCatching { validateMcpEndpoint("not a url") }.exceptionOrNull())
     }
 

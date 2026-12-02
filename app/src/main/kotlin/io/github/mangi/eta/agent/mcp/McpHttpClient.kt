@@ -562,5 +562,47 @@ internal class McpJsonRpcException(
 private class McpProtocolCompatibilityException(cause: Throwable) : IOException(cause.message, cause)
 
 internal fun validateMcpEndpoint(raw: String): okhttp3.HttpUrl {
-    return raw.trim().toHttpUrlOrNull() ?: error("MCP 地址无效")
+    val url = raw.trim().toHttpUrlOrNull() ?: error("MCP 地址无效")
+    require(url.username.isEmpty() && url.password.isEmpty()) { "MCP 地址不能包含用户名或密码" }
+    if (url.isLinkLocalOrMetadataHost()) {
+        error("MCP 地址不允许指向链路本地或云元数据地址")
+    }
+    // Bearer token 走明文等于公开凭据：http 只放行本机/局域网私有地址，
+    // 公网服务器必须 https。
+    if (!url.isHttps && !url.isPrivateOrLoopbackHost()) {
+        error("MCP 地址必须使用 https；明文 http 仅允许本机或局域网私有地址")
+    }
+    return url
+}
+
+private val MCP_BLOCKED_HOSTS = setOf(
+    "metadata.google.internal",
+    "metadata.goog",
+    "metadata.azure.com",
+)
+
+private fun String.ipv4Octets(): List<Int>? {
+    val parts = split('.')
+    if (parts.size != 4) return null
+    val octets = parts.map { it.toIntOrNull() ?: return null }
+    return octets.takeIf { list -> list.all { it in 0..255 } }
+}
+
+private fun okhttp3.HttpUrl.isPrivateOrLoopbackHost(): Boolean {
+    val h = host.lowercase()
+    if (h == "localhost" || h.endsWith(".localhost")) return true
+    if (h == "::1" || h == "0:0:0:0:0:0:0:1") return true
+    val octets = h.ipv4Octets() ?: return false
+    return octets[0] == 10 ||
+        (octets[0] == 172 && octets[1] in 16..31) ||
+        (octets[0] == 192 && octets[1] == 168) ||
+        octets[0] == 127
+}
+
+private fun okhttp3.HttpUrl.isLinkLocalOrMetadataHost(): Boolean {
+    val h = host.lowercase()
+    if (h in MCP_BLOCKED_HOSTS) return true
+    if (h == "100.100.100.200") return true
+    val octets = h.ipv4Octets() ?: return false
+    return octets[0] == 169 && octets[1] == 254
 }

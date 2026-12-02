@@ -283,6 +283,14 @@ internal object AnthropicMessagesProvider : AgentProviderClient {
         AgentSseClient.collect(
             request = request,
             runController = runController,
+            // 自建/中转 baseUrl 常带 x-api-key；跟随 302 会把密钥带去新主机，统一走
+            // AuthorizedProviderHttp 的严格客户端（API-key 档同样关闭重定向）。
+            transportFactory = AuthorizedProviderHttp.callFactory(
+                AgentHttpClient.modelClient,
+                config.providerId,
+                config.authMode,
+                runController,
+            ),
             onOpen = { code -> onEvent(ProviderEvent.ResponseHeaders(code)) },
             onJson = { payload ->
                 val message = AgentResponseFormat.parseJsonObject(payload)
