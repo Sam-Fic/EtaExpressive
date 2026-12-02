@@ -38,7 +38,7 @@ internal object AppUpdateParser {
             tagName = tagName.trim(),
             notes = notes,
             htmlUrl = root.string("html_url").orEmpty(),
-            apkUrl = apk?.string("browser_download_url")?.takeIf { it.startsWith("http") },
+            apkUrl = apk?.string("browser_download_url")?.takeIf { it.startsWith("https://") },
             apkName = apk?.string("name"),
         )
     }

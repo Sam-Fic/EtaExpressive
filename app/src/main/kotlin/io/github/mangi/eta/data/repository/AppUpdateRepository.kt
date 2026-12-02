@@ -12,6 +12,7 @@ import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.AppUpdateOffer
 import io.github.mangi.eta.data.model.AppVersion
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -123,7 +124,7 @@ internal object AppUpdateRepository {
     ): File = withContext(Dispatchers.IO) {
         // 只收 https：feed 源是 GitHub API（恒 https），release asset 的
         // browser_download_url 也恒为 https；明文下载面一律拒绝。
-        val url = offer.apkUrl?.takeIf { it.startsWith("https") }
+        val url = offer.apkUrl?.takeIf { it.startsWith("https://") }
             ?: error("没有可下载的安装包")
         val destination = apkDestination(context, offer)
         destination.parentFile?.mkdirs()
@@ -160,12 +161,13 @@ internal object AppUpdateRepository {
                 error("安装包过大")
             }
         }
+        verifyDownloadedApk(context, destination)
         destination
     }
 
     /** 已经存在的可续传字节数；对话框据此把按钮文案换成「继续下载」。 */
     fun partialDownloadBytes(context: Context, offer: AppUpdateOffer): Long {
-        val url = offer.apkUrl?.takeIf { it.startsWith("https") } ?: return 0L
+        val url = offer.apkUrl?.takeIf { it.startsWith("https://") } ?: return 0L
         val destination = apkDestination(context, offer)
         val part = File(destination.path + ".part")
         return downloadCandidates(url).maxOfOrNull { candidate ->
@@ -178,12 +180,15 @@ internal object AppUpdateRepository {
         (listOf(url) + GITHUB_PROXY_PREFIXES.map { prefix -> prefix + url }).distinct()
 
     private fun apkDestination(context: Context, offer: AppUpdateOffer): File {
-        val name = offer.apkName
-            ?.substringAfterLast('/')
-            ?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+        val rawName = offer.apkName?.substringAfterLast('/').orEmpty()
+        // 文件名来自远端 JSON：只保留安全字符并限长，避免超长名/诡异字符落到缓存目录。
+        val safeName = rawName
+            .filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
+            .take(64)
+            .takeIf { it.length > 4 && it.endsWith(".apk", ignoreCase = true) }
             ?: "eta-${offer.normalizedVersion.ifBlank { "update" }}.apk"
         val dir = File(context.applicationContext.cacheDir, "updates").apply { mkdirs() }
-        return File(dir, name)
+        return File(dir, safeName)
     }
 
     fun canInstallPackages(context: Context): Boolean =
@@ -198,6 +203,8 @@ internal object AppUpdateRepository {
     }
 
     fun installApk(context: Context, file: File) {
+        // 安装前再验一次：缓存文件可能被替换，签名不符的包直接拒装。
+        verifyDownloadedApk(context, file)
         val uri = FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -207,9 +214,39 @@ internal object AppUpdateRepository {
         context.startActivity(intent)
     }
 
+    /**
+     * 校验下载到的 APK 与本应用同包名、同签名。
+     *
+     * 更新元数据与安装包都可能经过第三方代理，不能只靠系统安装器兜底；包名或签名
+     * 不一致时直接报错（调用方会删除缓存并提示），避免伪造包进入安装流程。
+     */
+    private fun verifyDownloadedApk(context: Context, file: File) {
+        val pm = context.packageManager
+        val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+        val archive = pm.getPackageArchiveInfo(file.path, flags) ?: error("安装包无法解析")
+        if (archive.packageName != context.packageName) error("安装包包名与本应用不一致")
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        fun signerDigests(signers: Array<android.content.pm.Signature>?): Set<String> =
+            signers.orEmpty().mapTo(mutableSetOf()) { signer ->
+                MessageDigest.getInstance("SHA-256")
+                    .digest(signer.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }
+        val archiveSigners = signerDigests(archive.signingInfo?.apkContentsSigners)
+        val installedSigners = signerDigests(installed.signingInfo?.apkContentsSigners)
+        if (archiveSigners.isEmpty() || installedSigners.isEmpty()) error("无法读取安装包签名")
+        if (archiveSigners != installedSigners) error("安装包签名与本应用不一致")
+    }
+
     fun openReleasePage(context: Context, offer: AppUpdateOffer) {
-        val url = offer.htmlUrl.ifBlank { offer.apkUrl }.orEmpty()
-        if (url.isBlank()) return
+        // Release 页面只允许 GitHub HTTPS 链接；远端 JSON 里的 html_url 不能直接交给
+        // Intent，否则 intent://、tel:、任意 deeplink 都能被拉起。
+        val url = offer.htmlUrl.takeIf { raw ->
+            raw.startsWith("https://") &&
+                runCatching { Uri.parse(raw).host }.getOrNull()?.let {
+                    it == "github.com" || it.endsWith(".github.com")
+                } == true
+        } ?: return
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
