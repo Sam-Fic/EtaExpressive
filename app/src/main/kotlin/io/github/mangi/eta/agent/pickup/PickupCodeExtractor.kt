@@ -8,6 +8,9 @@ package io.github.mangi.eta.agent.pickup
 
 import android.content.Context
 import android.graphics.Bitmap
+import io.github.mangi.eta.agent.ocr.OcrImageReferenceDecoder
+import io.github.mangi.eta.agent.ocr.TraditionalOcrScene
+import io.github.mangi.eta.agent.ocr.TraditionalOcrSettings
 import io.github.mangi.eta.agent.pickup.ocr.PickupOcrEngine
 import io.github.mangi.eta.agent.pickup.ocr.PickupTwoPassEngine
 import io.github.mangi.eta.agent.pickup.rules.SimpleRuleRuntime
@@ -90,6 +93,10 @@ object PickupCodeExtractor {
         sourcePackage: String? = null,
         existingPass1: PickupOcrEngine.RecognizeResult? = null,
     ): List<PickupCodeDraft> {
+        // 应用级传统 OCR 关闭时不跑本地识别：调用方（浮窗）按原逻辑把截图交给模型视觉兜底。
+        if (!TraditionalOcrSettings.isEnabledFor(context, TraditionalOcrScene.PICKUP_CODE)) {
+            return emptyList()
+        }
         val engine = PickupOcrEngine.getInstance(context)
         val pass1 = existingPass1 ?: engine.recognizeAsync(bitmap)
             ?: return emptyList()
@@ -154,29 +161,16 @@ object PickupCodeExtractor {
     }
 
     /** data URL（data:image/...;base64,...）与本地文件路径两种引用的解码。 */
-    private fun decodeReference(reference: String): ByteArray? {
-        val trimmed = reference.trim()
-        if (trimmed.startsWith("data:image/", ignoreCase = true)) {
-            val marker = "base64,"
-            val index = trimmed.indexOf(marker, ignoreCase = true)
-            if (index < 0) return null
-            return runCatching {
-                android.util.Base64.decode(trimmed.substring(index + marker.length), android.util.Base64.DEFAULT)
-            }.getOrNull()
-        }
-        val file = java.io.File(trimmed.removePrefix("file://"))
-        return file.takeIf { it.isFile }?.runCatching { readBytes() }?.getOrNull()
-    }
+    private fun decodeReference(reference: String): ByteArray? =
+        OcrImageReferenceDecoder.decodeBytes(reference)
 
     /**
      * 引用 → 位图解码，供唤醒链路的 Pass1 使用（见 [pass1FromReference]）。
      * 与 [fromScreenContextReference] 走同一条解码路径，保证两次拿到的像素完全一致；
      * 调用方负责 recycle。
      */
-    internal fun decodeReferenceBitmap(reference: String): Bitmap? {
-        val bytes = decodeReference(reference) ?: return null
-        return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-    }
+    internal fun decodeReferenceBitmap(reference: String): Bitmap? =
+        OcrImageReferenceDecoder.decodeBitmap(reference)
 
     /**
      * 判断规则包是否已就绪（schema v4）。用于诊断与设置页展示。

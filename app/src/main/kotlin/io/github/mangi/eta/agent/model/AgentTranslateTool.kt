@@ -1,5 +1,9 @@
 package io.github.mangi.eta.agent.model
 
+import android.content.Context
+import io.github.mangi.eta.agent.ocr.TraditionalOcrScene
+import io.github.mangi.eta.agent.ocr.TraditionalOcrSettings
+import io.github.mangi.eta.agent.ocr.TraditionalOcrTextRecognizer
 import io.github.mangi.eta.agent.runtime.AgentEvent
 import io.github.mangi.eta.agent.runtime.AgentRunController
 import kotlinx.coroutines.runBlocking
@@ -10,13 +14,14 @@ import org.json.JSONObject
  * 对话内翻译的执行体：把文本或图片交给「翻译模型」端到端翻译。
  *
  * 图片默认直接进翻译模型（Index-Translate 支持 data URL 输入），不需要 OCR 往返，
- * 也不占主模型上下文。若用户为翻译场景单独配置了「翻译图片识别」模型，则先转写
- * 图中文字再翻译——给读不了图的翻译模型兜底。模型选择与语音浮窗的「翻译屏幕」
- * 共用 [ModelFeature.TRANSLATE]。
+ * 也不占主模型上下文。转写优先级：默认用「翻译图片识别」视觉模型；开启传统 OCR 的
+ * 「图片翻译优先用本地 OCR」后改为本地 OCR 优先，文字不足再回退视觉模型；两者都不可用
+ * 时图片直发翻译模型。模型选择与语音浮窗的「翻译屏幕」共用 [ModelFeature.TRANSLATE]。
  *
  * 配置在首次调用时解析并缓存（同一次 run 内复用），失败不缓存以便下轮重试。
  */
 internal class AgentTranslateTool(
+    private val context: Context,
     private val main: AgentModelClient.ModelConfig,
     private val controller: AgentRunController,
     private val sessionId: String,
@@ -44,8 +49,20 @@ internal class AgentTranslateTool(
         val config = resolved ?: runBlocking { selection.resolveForTranslation(main) }
             ?.also { resolved = it }
             ?: error("翻译模型未启用；请先在 设置 → 翻译模型 中打开并使用一个模型（如 Index-Translate）")
-        // 配了识别模型就先转写；转写失败或为空则退回「图片直发翻译模型」。
-        val transcribed = imageReference?.takeIf { it.isNotBlank() }?.let { reference ->
+        // 只有用户显式开启「图片翻译优先用本地 OCR」才先走本地；默认直接使用视觉识别模型，
+        // 本地文字不足或未开启时回退视觉模型，最后图片直发翻译模型。
+        val localTranscribed = imageReference?.takeIf { it.isNotBlank() }?.let { reference ->
+            if (TraditionalOcrSettings.isEnabledFor(context, TraditionalOcrScene.TRANSLATE)) {
+                runCatching {
+                    runBlocking {
+                        TraditionalOcrTextRecognizer.recognizeReference(context, reference)
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+        }?.takeIf { it.length >= MIN_LOCAL_TRANSCRIPTION_CHARS }
+        val transcribed = localTranscribed ?: imageReference?.takeIf { it.isNotBlank() }?.let { reference ->
             transcriptionModel?.let { vision ->
                 runCatching {
                     runBlocking {
@@ -86,6 +103,9 @@ internal class AgentTranslateTool(
     }
 
     private companion object {
+        /** 本地 OCR 文字少于此长度视为没读到有效内容，回退视觉识别模型或图片直发。 */
+        const val MIN_LOCAL_TRANSCRIPTION_CHARS = 4
+
         /**
          * 翻译模型只做翻译：明确禁止解释、回答内容里的问题或复述原文，
          * 否则 Index-Translate 这类小模型容易把「翻译」当成问答任务。

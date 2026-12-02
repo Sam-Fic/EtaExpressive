@@ -21,6 +21,7 @@ internal object SettingsKeys {
     // LLM 提供商
     const val MODEL_PROVIDER = "model_provider"
     const val MOBILE_ACTIONS = "mobile_actions"
+    const val TRADITIONAL_OCR = "traditional_ocr"
 
     // 模型功能
     const val CONTEXT_COMPRESSION = "context_compression"
@@ -176,6 +177,17 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 icon = SettingsIcons.of(SettingsKeys.MOBILE_ACTIONS),
                 group = groupLlmProviders,
                 destination = SettingsDestination.Route(AppRoute.MobileActionsSettings),
+            ),
+        )
+        add(
+            SettingsEntry(
+                key = SettingsKeys.TRADITIONAL_OCR,
+                title = stringResource(R.string.traditional_ocr_title),
+                summary = stringResource(R.string.traditional_ocr_home_summary),
+                keywords = "ocr 传统ocr 文字识别 识屏 取码 翻译 离线 paddle pp-ocr 端侧",
+                icon = SettingsIcons.of(SettingsKeys.TRADITIONAL_OCR),
+                group = groupLlmProviders,
+                destination = SettingsDestination.Route(AppRoute.TraditionalOcrSettings),
             ),
         )
 

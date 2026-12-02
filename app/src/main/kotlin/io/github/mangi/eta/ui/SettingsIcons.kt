@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Groups
@@ -122,6 +123,7 @@ internal object SettingsIcons {
         SettingsKeys.TOOL_SHELL -> Icons.Rounded.Code
         SettingsKeys.TOOL_SUBAGENT -> Icons.Rounded.Groups
         SettingsKeys.TRASH_RETENTION -> Icons.Rounded.DeleteSweep
+        SettingsKeys.TRADITIONAL_OCR -> Icons.Rounded.DocumentScanner
         SettingsKeys.USAGE_STATS -> Icons.Rounded.BarChart
         SettingsKeys.VOICE -> Icons.Rounded.RecordVoiceOver
         SettingsKeys.WEB_TOOLS_SETTINGS -> Icons.Rounded.TravelExplore

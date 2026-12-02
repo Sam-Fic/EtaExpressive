@@ -150,6 +150,7 @@ import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
 import io.github.mangi.eta.ui.screens.settings.MobileActionsScreen
 import io.github.mangi.eta.ui.screens.settings.MobileActionsSettingsScreen
+import io.github.mangi.eta.ui.screens.settings.TraditionalOcrSettingsScreen
 import io.github.mangi.eta.ui.screens.tools.ToolRecipeEditScreen
 import io.github.mangi.eta.ui.screens.tools.ToolRecipesScreen
 import io.github.mangi.eta.ui.screens.skills.AgentSkillsScreen
@@ -1711,6 +1712,9 @@ fun AgentAppRoot(
                     onNavigate = { route -> pushRoute(route) },
                     onBack = ::popRoute,
                 )
+            }
+            entry<AppRoute.TraditionalOcrSettings>(swipeDismiss = navSwipeDismiss) {
+                TraditionalOcrSettingsScreen(onBack = ::popRoute)
             }
             entry<AppRoute.MobileActions>(swipeDismiss = navSwipeDismiss) {
                 MobileActionsScreen(

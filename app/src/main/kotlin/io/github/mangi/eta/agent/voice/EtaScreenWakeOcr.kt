@@ -12,6 +12,8 @@ package io.github.mangi.eta.agent.voice
 
 import android.content.Context
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService.UiNode
+import io.github.mangi.eta.agent.ocr.TraditionalOcrScene
+import io.github.mangi.eta.agent.ocr.TraditionalOcrSettings
 import io.github.mangi.eta.agent.pickup.PickupCodeExtractor
 import io.github.mangi.eta.agent.pickup.ocr.PickupOcrEngine
 
@@ -123,6 +125,12 @@ internal object EtaScreenWakeOcr {
         accessibilityText
             ?.takeIf { it.trim().length >= MIN_ACCESSIBILITY_TEXT_LENGTH }
             ?.let { return it }
+
+        // 应用级传统 OCR 关闭时不再截屏识别：只保留无障碍文字，排序退回固定顺序 + 频次
+        // （该入口本身没有视觉模型链路，不存在「视觉兜底」）。
+        if (!TraditionalOcrSettings.isEnabledFor(context, TraditionalOcrScene.WAKE_SCREEN)) {
+            return accessibilityText
+        }
 
         // 无障碍树文字不够（WebView / Canvas / 图片页）才走 OCR。
         // 命中后写缓存供「记取码」复用——这正是「一次识别、两处复用」的落点。

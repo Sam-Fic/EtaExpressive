@@ -64,6 +64,9 @@ import io.github.mangi.eta.agent.pickup.PickupCodeExtractor
 import io.github.mangi.eta.agent.pickup.PickupCodeNotifier
 import io.github.mangi.eta.agent.pickup.PickupCodeSettings
 import io.github.mangi.eta.agent.pickup.ocr.PickupOcrEngine
+import io.github.mangi.eta.agent.ocr.TraditionalOcrScene
+import io.github.mangi.eta.agent.ocr.TraditionalOcrSettings
+import io.github.mangi.eta.agent.ocr.TraditionalOcrTextRecognizer
 import io.github.mangi.eta.agent.model.AgentImageTranscription
 import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.agent.model.ModelFeature
@@ -1128,8 +1131,38 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             // 输入区携带的模型 / 助手 / 思考档位 / 工具开关 → 运行时配置；
             // 取不到（理论上不会）时退回默认配置。
             val baseConfig = composerState.buildRunConfig() ?: AgentModelClient.loadConfig()
+            // 传统 OCR 先提字是可选项：默认翻译仍走视觉识别模型，只有用户在
+            // 「传统 OCR 模型 → 图片翻译优先用本地 OCR」开启时才先本地读字；
+            // 「整理屏幕内容」同理，本地文字不足时按场景回退（翻译回退视觉识别模型 /
+            // 整理回退原截图）。
+            val localOcrScene = when (toolPreset) {
+                AgentVoiceToolPresets.SCREEN_TRANSLATE -> TraditionalOcrScene.TRANSLATE
+                AgentVoiceToolPresets.SCREEN_ORGANIZE -> TraditionalOcrScene.ORGANIZE
+                else -> null
+            }
+            val localScreenText = if (localOcrScene != null && runImages.isNotEmpty() &&
+                TraditionalOcrSettings.isEnabledFor(applicationContext, localOcrScene)
+            ) {
+                runImages.mapNotNull { image ->
+                    runCatching {
+                        TraditionalOcrTextRecognizer.recognizeReference(
+                            context = applicationContext,
+                            reference = image.reference,
+                            // 唤醒阶段可能已对同一帧跑过 Pass1：直接接上省一次全图推理。
+                            existingPass1 = EtaScreenWakeOcrCache.take(image.reference)?.pass1,
+                        )
+                    }.getOrNull()?.takeIf { it.isNotBlank() }
+                }.joinToString("\n\n").ifBlank { null }
+            } else {
+                null
+            }
+            val localMinChars = when (localOcrScene) {
+                TraditionalOcrScene.TRANSLATE -> TRANSLATE_LOCAL_OCR_MIN_CHARS
+                TraditionalOcrScene.ORGANIZE -> ORGANIZE_LOCAL_OCR_MIN_CHARS
+                else -> Int.MAX_VALUE
+            }
             // 「翻译屏幕」改走专用翻译模型：Index-Translate 这类端到端翻译模型可直接吃
-            // 截图、直接吐译文，省掉 OCR 与工具往返。取不到翻译模型时保持原配置不变。
+            // 截图、直接吐译文，省掉工具往返。取不到翻译模型时保持原配置不变。
             val config = if (toolPreset == AgentVoiceToolPresets.SCREEN_TRANSLATE) {
                 // resolveForTranslation 同时对齐重连策略并把模型按「支持视觉」处理：
                 // 端点的 vision:false 不可信，截图必须原样进入翻译模型。
@@ -1148,10 +1181,9 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             } else {
                 null
             } ?: baseConfig
-            // 翻译图片兜底：翻译模型不一定能读图。用户为翻译场景单独配置识别模型时，
-            // 先把截图逐字转写，翻译模型只处理文本；转写失败则退回「图片直发翻译模型」。
-            val translatedScreenText =
-                if (toolPreset == AgentVoiceToolPresets.SCREEN_TRANSLATE && runImages.isNotEmpty()) {
+            // 本地 OCR 文字够用时直接采用；翻译场景本地不足才回退已配置的视觉识别模型。
+            val translatedScreenText = localScreenText?.takeIf { it.length >= localMinChars }
+                ?: if (toolPreset == AgentVoiceToolPresets.SCREEN_TRANSLATE && runImages.isNotEmpty()) {
                     ModelFeaturePreferences.selection(ModelFeature.TRANSLATE_VISION)
                         .resolveTranscription(baseConfig)
                         ?.let { vision ->
@@ -1772,6 +1804,11 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         val attachment = screenContextAttachment ?: return
         PickupCodeSettings.ensureLoaded(applicationContext)
         if (PickupCodeSettings.localOcrOnly) {
+            // 纯本地识别是严格离线链路：传统 OCR 被关闭时没有模型可回退，直接给出明确失败卡。
+            if (!TraditionalOcrSettings.isEnabledFor(applicationContext, TraditionalOcrScene.PICKUP_CODE)) {
+                submitPickupPresetOcrDisabled()
+                return
+            }
             submitPickupPresetPureLocal(attachment)
             return
         }
@@ -1818,6 +1855,25 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                 submitPrompt(prompt, toolPreset = ScreenContextPreset.PICKUP_CODE.toolPreset)
             }
         }
+    }
+
+    /**
+     * 「纯本地识别」遇到传统 OCR 关闭：严格离线链路没有模型可回退，直接注入失败卡并说明原因。
+     * 屏幕上下文按 submitPrompt 同款口径消费，不额外发起 run。
+     */
+    private fun submitPickupPresetOcrDisabled() {
+        screenContextAttachment = null
+        uiState = uiState.copy(
+            screenContext = EtaScreenContextStateReducer.consume(),
+            messages = uiState.messages + ToolActivityMessageUi(
+                id = "pickup-ocr-${UUID.randomUUID()}",
+                toolName = AgentPickupCodeToolCatalog.PICKUP_CODE,
+                status = ToolActivityStatusUi.Failed,
+                argumentsSummary = getString(R.string.pickup_ocr_card_done),
+                resultSummary = getString(R.string.pickup_ocr_card_none),
+                resultDetail = getString(R.string.pickup_ocr_card_disabled),
+            ),
+        )
     }
 
     /**
@@ -2160,6 +2216,10 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
 
         /** 「记取餐码」预设本地 OCR 的有界等待：含首次模型加载，超时即走模型视觉兜底。 */
         private const val PICKUP_OCR_TIMEOUT_MS = 6_000L
+        /** 翻译屏幕本地 OCR 的最短可用文字：低于该长度视为没读到有效内容，回退视觉识别模型。 */
+        private const val TRANSLATE_LOCAL_OCR_MIN_CHARS = 4
+        /** 整理屏幕内容本地 OCR 的最短可用文字：太低说明屏幕以图形为主，保留截图给模型。 */
+        private const val ORGANIZE_LOCAL_OCR_MIN_CHARS = 12
         /** 唤醒截图临时文件的保留时长：覆盖浮窗关闭后 run 在 Runtime 继续执行的时间。 */
         private const val ENTRY_SCREEN_FILE_TTL_MS = 60 * 60 * 1000L
         private val mainHandler = Handler(Looper.getMainLooper())

@@ -75,6 +75,7 @@ internal fun AppRoute.frameDiagnosticPage(): FrameDiagnosticPage = when (this) {
     AppRoute.MediaSearch -> FrameDiagnosticPage.Settings
     AppRoute.MediaIndexSettings -> FrameDiagnosticPage.Settings
     AppRoute.MobileActionsSettings -> FrameDiagnosticPage.Settings
+    AppRoute.TraditionalOcrSettings -> FrameDiagnosticPage.Settings
     AppRoute.MobileActions -> FrameDiagnosticPage.Settings
     AppRoute.ToolRecipes -> FrameDiagnosticPage.ToolRecipes
     is AppRoute.ToolRecipeEdit -> FrameDiagnosticPage.ToolRecipeEdit

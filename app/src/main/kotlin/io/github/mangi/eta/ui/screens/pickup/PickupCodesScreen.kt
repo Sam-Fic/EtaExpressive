@@ -49,6 +49,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.ocr.TraditionalOcrScene
+import io.github.mangi.eta.agent.ocr.TraditionalOcrSettings
 import io.github.mangi.eta.agent.pickup.PickupCodeSettings
 import io.github.mangi.eta.data.repository.PickupCodeRecord
 import io.github.mangi.eta.data.repository.PickupCodeRepository
@@ -92,6 +94,8 @@ fun PickupCodesScreen(onBack: () -> Unit) {
     var completed by remember { mutableStateOf<List<PickupCodeRecord>>(emptyList()) }
     var interceptionEnabled by remember { mutableStateOf(true) }
     var localOcrOnly by remember { mutableStateOf(false) }
+    // 应用级传统 OCR 的取码场景：关闭时「纯本地识别」严格离线链路无法工作，开关置灰。
+    var traditionalOcrReady by remember { mutableStateOf(true) }
 
     // 多选态与勾选集合：入口在顶栏（Checklist→Close 原位切换），长按行也可进入。
     // 批量完成/删除逐条走既有 markCompleted()/delete()，不新建批量 API（技能页同口径）。
@@ -137,6 +141,7 @@ fun PickupCodesScreen(onBack: () -> Unit) {
         PickupCodeSettings.load(context)
         interceptionEnabled = PickupCodeSettings.interceptionEnabled
         localOcrOnly = PickupCodeSettings.localOcrOnly
+        traditionalOcrReady = TraditionalOcrSettings.isEnabledFor(context, TraditionalOcrScene.PICKUP_CODE)
     }
 
     LaunchedEffect(Unit) {
@@ -178,6 +183,7 @@ fun PickupCodesScreen(onBack: () -> Unit) {
                 }
                 item {
                     // 纯本地识别：双态摘要（开=本地 OCR 直接入库不经模型；关=模型确认保存）。
+                    // 传统 OCR 的取码场景关闭后置灰并指向模型提供商页，避免用户误以为还能离线识别。
                     EtaSwitchRow(
                         title = stringResource(R.string.pickup_local_ocr_only_title),
                         checked = localOcrOnly,
@@ -185,8 +191,17 @@ fun PickupCodesScreen(onBack: () -> Unit) {
                             PickupCodeSettings.setLocalOcrOnly(context, enabled)
                             localOcrOnly = enabled
                         },
-                        summary = stringResource(R.string.pickup_local_ocr_only_summary),
-                        summaryOff = stringResource(R.string.pickup_local_ocr_only_summary_off),
+                        enabled = traditionalOcrReady,
+                        summary = if (traditionalOcrReady) {
+                            stringResource(R.string.pickup_local_ocr_only_summary)
+                        } else {
+                            stringResource(R.string.pickup_local_ocr_only_requires_ocr)
+                        },
+                        summaryOff = if (traditionalOcrReady) {
+                            stringResource(R.string.pickup_local_ocr_only_summary_off)
+                        } else {
+                            null
+                        },
                     )
                 }
             }

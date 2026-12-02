@@ -475,6 +475,7 @@ private fun titleForRoute(route: AppRoute?, currentConversationTitle: String? = 
     is AppRoute.MediaSearch -> stringResource(R.string.media_search_title)
     is AppRoute.MediaIndexSettings -> stringResource(R.string.media_settings_title)
     is AppRoute.MobileActionsSettings -> stringResource(R.string.mobile_actions_settings_title)
+    is AppRoute.TraditionalOcrSettings -> stringResource(R.string.traditional_ocr_title)
     is AppRoute.MobileActions -> stringResource(R.string.mobile_actions_screen_title)
     is AppRoute.RemoteAgents -> stringResource(R.string.route_remote_agents)
     is AppRoute.RemoteAgentEditor ->

@@ -302,6 +302,18 @@ internal fun SettingsScreen(
                         onClick = { onNavigate(AppRoute.MobileActionsSettings) },
                     )
                 }
+                row(key = SettingsKeys.TRADITIONAL_OCR) {
+                    EtaClickableRow(
+                        title = stringResource(R.string.traditional_ocr_title),
+                        summary = stringResource(R.string.traditional_ocr_home_summary),
+                        leading = {
+                            PreferenceIcon(
+                                icon = SettingsIcons.of(SettingsKeys.TRADITIONAL_OCR),
+                            )
+                        },
+                        onClick = { onNavigate(AppRoute.TraditionalOcrSettings) },
+                    )
+                }
             }
 
             settingsGroup(

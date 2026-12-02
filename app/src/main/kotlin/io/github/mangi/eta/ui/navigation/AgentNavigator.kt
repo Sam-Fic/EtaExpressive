@@ -86,6 +86,7 @@ private val appRouteTypes: List<KClass<out AppRoute>> = listOf(
     AppRoute.MediaSearch::class,
     AppRoute.MediaIndexSettings::class,
     AppRoute.MobileActionsSettings::class,
+    AppRoute.TraditionalOcrSettings::class,
     AppRoute.MobileActions::class,
     AppRoute.ToolRecipes::class,
     AppRoute.ToolRecipeEdit::class,

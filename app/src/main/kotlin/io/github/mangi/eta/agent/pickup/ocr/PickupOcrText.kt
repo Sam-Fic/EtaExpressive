@@ -33,13 +33,16 @@ internal object OcrReadingOrder {
     private const val MIN_VERTICAL_OVERLAP = 0.45f
     private const val MAX_CENTER_DISTANCE_FACTOR = 0.55f
 
-    fun groupIntoLines(regions: List<OcrTextRegion>): List<List<OcrTextRegion>> {
+    fun groupIntoLines(
+        regions: List<OcrTextRegion>,
+        minConfidence: Float = OCR_MIN_CONFIDENCE,
+    ): List<List<OcrTextRegion>> {
         if (regions.isEmpty()) return emptyList()
 
         val lines = mutableListOf<MutableLine>()
         regions
             .filter {
-                it.confidence >= OCR_MIN_CONFIDENCE &&
+                it.confidence >= minConfidence &&
                     it.text.isNotBlank() &&
                     it.right > it.left &&
                     it.bottom > it.top
