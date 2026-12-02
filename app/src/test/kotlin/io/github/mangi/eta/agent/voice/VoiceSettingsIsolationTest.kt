@@ -3,10 +3,12 @@ package io.github.mangi.eta.agent.voice
 import android.app.Application
 import android.content.Context
 import io.github.mangi.eta.agent.voice.doubao.DoubaoAsrProtocol
+import io.github.mangi.eta.agent.voice.doubao.DoubaoSecretStore
 import io.github.mangi.eta.agent.voice.doubao.DoubaoVoiceConfig
 import io.github.mangi.eta.agent.voice.tts.ReadAloudVoiceHistory
 import io.github.mangi.eta.agent.voice.tts.SpeechPlaybackProfile
 import io.github.mangi.eta.config.Prefs
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -21,6 +23,8 @@ class VoiceSettingsIsolationTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
     @Before fun reset() {
+        // Robolectric 无 AndroidKeyStore：放行明文回退，否则凭据加密失败会按安全规则拒绝落盘。
+        DoubaoSecretStore.allowPlaintextFallbackForTests = true
         Prefs.initLocal(context)
         for (profile in SpeechPlaybackProfile.entries) {
             listOf(profile.modeKey, profile.providerKey, profile.modelKey, profile.voiceKey)
@@ -30,6 +34,10 @@ class VoiceSettingsIsolationTest {
         context.getSharedPreferences("doubao_voice", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("offline_speech", Context.MODE_PRIVATE).edit().clear().commit()
         DoubaoVoiceConfig.load(context)
+    }
+
+    @After fun restoreSecretStore() {
+        DoubaoSecretStore.allowPlaintextFallbackForTests = false
     }
 
     @Test fun conversationNeverInheritsReadAloudSelection() {

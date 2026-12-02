@@ -54,10 +54,22 @@ class AgentDangerousOperationPolicyTest {
     }
 
     @Test fun ordinaryToolsNeverAsk() {
-        listOf("read_file", "web_search", "observe_screen", "tap_element", "memory_write").forEach { name ->
+        listOf("web_search", "observe_screen", "tap_element", "memory_write").forEach { name ->
             assertFalse(name, AgentDangerousOperationPolicy.isDangerous(name, "{}"))
             assertNull(name, AgentDangerousOperationPolicy.decision(name, "{}", mode = AgentToolReviewMode.STANDARD))
         }
+    }
+
+    @Test fun readFileRequiresConfirmationForPrivateData() {
+        // root/MCP 文件读取没有路径白名单，读可能拿到其他应用私有数据：不按「纯读一律放行」处理。
+        val args = """{"path":"/data/data/com.example/secret"}"""
+        assertTrue(AgentDangerousOperationPolicy.isDangerous("read_file", args))
+        assertEquals(AgentRiskLevel.MEDIUM, AgentRiskPolicy.assess("read_file", args).level)
+        assertEquals(
+            AgentDangerousOperationPolicy.CONFIRM_CODE,
+            (AgentDangerousOperationPolicy.decision("read_file", args, AgentToolReviewMode.STANDARD)
+                as ToolExecutionDecision.Reject).code,
+        )
     }
 
     @Test fun malformedArgumentsDoNotCrashAndDefaultToAsking() {
@@ -256,6 +268,8 @@ class AgentDangerousOperationPolicyTest {
             "set_timezone" to """{"action":"set","timezone":"UTC"}""",
             "terminal" to """{"action":"exec","command":"rm -rf build"}""",
             "power_control" to """{"action":"reboot"}""",
+            // root/MCP 文件读取没有路径白名单，属中风险，只读档同样直接拒绝。
+            "read_file" to """{"path":"/data/data/com.example/secret"}""",
         ).forEach { (name, args) ->
             val decision = AgentDangerousOperationPolicy.decision(name, args, mode = AgentToolReviewMode.READONLY)
             assertEquals(
@@ -266,10 +280,10 @@ class AgentDangerousOperationPolicyTest {
             // 不给确认选项 id：模型不该尝试 ask_user 求授权。
             assertFalse(decision.message.contains(AgentDangerousConfirmationGate.CONFIRM_OPTION_ID))
         }
-        // 低风险与纯读调用在只读档照常执行。
+        // 低风险调用在只读档照常执行。
         assertNull(
             AgentDangerousOperationPolicy.decision(
-                "read_file", """{"path":"/sdcard/a"}""", mode = AgentToolReviewMode.READONLY,
+                "web_search", """{"query":"eta"}""", mode = AgentToolReviewMode.READONLY,
             ),
         )
     }
@@ -350,7 +364,7 @@ class AgentDangerousOperationPolicyTest {
         var invoked = false
         assertNull(
             AgentDangerousOperationPolicy.decision(
-                "read_file", """{"path":"/sdcard/a"}""", mode = AgentToolReviewMode.SMART,
+                "web_search", """{"query":"eta"}""", mode = AgentToolReviewMode.SMART,
                 review = { _, _, _ ->
                     invoked = true
                     AgentToolReviewVerdict.Deny("should not be called", "llm", 1)

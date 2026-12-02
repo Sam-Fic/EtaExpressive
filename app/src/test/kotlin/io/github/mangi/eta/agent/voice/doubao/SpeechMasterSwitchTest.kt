@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.voice.doubao
 import android.app.Application
 import android.content.Context
 import io.github.mangi.eta.agent.voice.SpeechInputSession
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -16,9 +17,12 @@ import org.robolectric.annotation.Config
 class SpeechMasterSwitchTest {
     private val context get() = RuntimeEnvironment.getApplication()
     @Before fun reset() {
+        // Robolectric 无 AndroidKeyStore：放行明文回退，否则凭据加密失败会按安全规则拒绝落盘。
+        DoubaoSecretStore.allowPlaintextFallbackForTests = true
         context.getSharedPreferences("doubao_voice", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("offline_speech", Context.MODE_PRIVATE).edit().clear().commit()
     }
+    @After fun restoreSecretStore() { DoubaoSecretStore.allowPlaintextFallbackForTests = false }
     @Test fun conversationRemainsReadyWhenDictationIsOff() {
         DoubaoVoiceConfig.save(context, DoubaoVoiceConfig.Config(
             cloudAsr = true, asrKey = "test", inputEnabled = false,
