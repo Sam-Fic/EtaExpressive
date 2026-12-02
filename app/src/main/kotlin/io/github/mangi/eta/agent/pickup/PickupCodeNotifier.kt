@@ -119,6 +119,8 @@ internal object PickupCodeNotifier {
             .setStyle(Notification.BigTextStyle().bigText(code))
             .setContentIntent(open)
             .setCategory(Notification.CATEGORY_REMINDER)
+            // 取餐码是短时凭据，便利优先：锁屏直接显示品牌与码值。
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .addAction(
                 Notification.Action.Builder(
@@ -189,6 +191,8 @@ internal object PickupCodeNotifier {
             .setContentText(content)
             .setContentIntent(open)
             .setCategory(Notification.CATEGORY_REMINDER)
+            // 岛面同样按便利优先：锁屏可见品牌与取餐码。
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (injectFocusParams) {
             // 超级岛档：extras 三件 = 模板 16 标准四图 + 岛面已取按钮 + 焦点参数。
             // 前两件构造器返回参考样式的外层包装（{"miui.focus.pics": 内层}），必须走

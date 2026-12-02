@@ -1,6 +1,8 @@
 package io.github.mangi.eta.ui.adaptive
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.ClipEntry
@@ -20,7 +22,15 @@ internal fun rememberCopyToClipboard(): (String) -> Unit {
     val scope = rememberCoroutineScope()
     return { text: String ->
         scope.launch {
-            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("eta", text)))
+            // 复制内容可能含会话/密钥/验证码：标记敏感，避免锁屏预览与剪贴板历史留存明文。
+            val clip = ClipData.newPlainText("eta", text).apply {
+                description.setExtras(
+                    PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    },
+                )
+            }
+            clipboard.setClipEntry(ClipEntry(clip))
         }
         Unit
     }

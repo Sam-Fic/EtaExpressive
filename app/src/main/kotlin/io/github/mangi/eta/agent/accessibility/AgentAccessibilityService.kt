@@ -1021,7 +1021,14 @@ open class AgentAccessibilityService : AccessibilityService() {
     fun copyToClipboard(text: String): NodeActionResult =
         runNodeActionOnMainSync {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
+            val clip = ClipData.newPlainText(CLIP_LABEL, text).apply {
+                description.setExtras(
+                    android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    },
+                )
+            }
+            clipboard.setPrimaryClip(clip)
             NodeActionResult.success(method = "CLIPBOARD_SET")
         }
 

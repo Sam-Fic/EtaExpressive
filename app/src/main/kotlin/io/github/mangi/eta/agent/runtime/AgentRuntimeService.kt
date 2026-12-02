@@ -429,12 +429,11 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         // 当前令牌的 intent（读不到别的进程内存），也操纵不了运行中的 agent。
         // 进程重启后令牌更换，旧通知按钮失效属预期（通知随后重建换新）。
         if (intent == null || intent.getStringExtra(EXTRA_START_TOKEN) != startActionToken) {
-            // 非法 start（外部应用伪造 / 进程重启后失效的旧通知按钮）：只回收这次多余的
-            // start 请求。有 run 在跑时绝不 stopSelf——否则第三方应用发一条无令牌 intent
-            // 就能把服务连同在跑的会话与浮层一起拆掉。
-            if (sessions.isEmpty() && pendingStartRequests.isEmpty() && !AgentChildTaskGroups.hasAnyActive()) {
-                stopSelf(startId)
-            }
+            // 非法 start（外部应用伪造 / 进程重启后失效的旧通知按钮）：只回收这一次
+            // start 请求，不碰其它合法 start id。始终回收——外部应用用
+            // startForegroundService 投递时，不尽快结束该 start 会让系统在 5 秒后
+            // 以「未调用 startForeground」直接杀掉进程，连同在跑的会话一起丢。
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_ISLAND_TOGGLE_PAUSE) {

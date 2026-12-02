@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.core.AndroidAgentLogger
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -173,7 +174,16 @@ internal object VirtualDisplaySession {
         val needle = socketName.ifBlank { VirtualDisplayOwnerProtocol.MAIN_CLASS }
         val script = "tr '\\000' '\\n' < /proc/$pid/cmdline 2>/dev/null | grep -Fqx -- " +
             "'" + needle.replace("'", "'\\''") + "'; "
-        return runCatching { RootSu.process(script).start().waitFor() == 0 }.getOrDefault(false)
+        return runCatching {
+            val process = RootSu.process(script).start()
+            // su 弹窗可能永久卡住：等待必须有上限，超时就杀进程，避免收尾线程挂死。
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                false
+            } else {
+                process.exitValue() == 0
+            }
+        }.getOrDefault(false)
     }
     /** A reused display id remains unconfirmed, so only an absent id proves the display is gone. */
     private fun ownerDisplayGone(context: Context, displayId: Int): Boolean {
@@ -926,7 +936,10 @@ internal object VirtualDisplaySession {
         if (!releasedOk && pid > 0 && !ownerProcessGone(pid) &&
             RootAccess.isGranted && ownerIdentityMatches(pid, socketName)
         ) {
-            runCatching { RootSu.process("kill $pid").start().waitFor() }
+            runCatching {
+                val process = RootSu.process("kill $pid").start()
+                if (!process.waitFor(10, TimeUnit.SECONDS)) process.destroyForcibly()
+            }
             killedOwner = awaitProcessGone(pid)
         }
         val processGone = releasedOk || killedOwner || pid <= 0 || ownerProcessGone(pid)
@@ -1667,7 +1680,12 @@ internal object VirtualDisplaySession {
                     if(tool=="input_text" && args.optString("mode","append")!="append")return text(reply(false,"UNSUPPORTED_ON_VIRTUAL_DISPLAY",UNSUPPORTED_TEXT_MODE_MESSAGE))
                     s.observation.require()
                     val value=args.getString("text");require(value.length<=20000)
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("",value))
+                    val clip = ClipData.newPlainText("", value).apply {
+                        description.setExtras(android.os.PersistableBundle().apply {
+                            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        })
+                    }
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
                     fields.putAll(mapOf("kind" to "key","keyCode" to 279))
                 }
                 else -> return text(reply(false,"UNSUPPORTED_ON_VIRTUAL_DISPLAY","不会回退到主屏操作"))

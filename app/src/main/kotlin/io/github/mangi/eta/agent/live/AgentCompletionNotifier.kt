@@ -69,12 +69,23 @@ internal object AgentCompletionNotifier {
             Intent(context, MainActivity::class.java).putExtra(EXTRA_CONVERSATION_ID, conversationId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val title = context.getString(kind.titleRes)
+        // 锁屏公开版只显示状态：摘要是模型输出，可能含对话/代码/个人信息，不上锁屏。
+        val publicVersion = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(kind.palette.accentArgb)
+            .setContentTitle(title)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(kind.palette.accentArgb)
-            .setContentTitle(context.getString(kind.titleRes))
+            .setContentTitle(title)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
         // 横幅摘要上限原先在调用方（postTerminalOverlay），岛去重后统一在这里截，
         // 岛仍拿全量 summary 提首行（见 [notifyIslandTerminal] 的 hintTitle）。
         val text = summary.take(60).trim()
@@ -116,12 +127,23 @@ internal object AgentCompletionNotifier {
             Intent(context, MainActivity::class.java).putExtra(EXTRA_CONVERSATION_ID, conversationId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val title = context.getString(R.string.live_question_waiting_title)
+        // 锁屏公开版只提示「有一个问题等你回答」，不展示问题原文。
+        val publicVersion = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(IslandPalette.AgentWaiting.accentArgb)
+            .setContentTitle(title)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(IslandPalette.AgentWaiting.accentArgb)
-            .setContentTitle(context.getString(R.string.live_question_waiting_title))
+            .setContentTitle(title)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
         val text = summary.trim()
         if (text.isNotBlank()) {
             builder.setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
@@ -236,6 +258,16 @@ internal object AgentCompletionNotifier {
         )
         // 色板跟终态走：完成绿、失败红、停止中性，岛与横幅同一份语义色（[TerminalKind.palette]）。
         val palette = kind.palette
+        // 锁屏公开版只显示状态：岛面摘要含会话内容，不上锁屏。
+        val publicVersion = Notification.Builder(context, ISLAND_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(palette.accentArgb)
+            .setContentTitle(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .build()
         val builder = Notification.Builder(context, ISLAND_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(palette.accentArgb)
@@ -245,6 +277,8 @@ internal object AgentCompletionNotifier {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             // 「查看」使用 activity 型 action，点击后回到对应会话并自动收起岛面板。
             .addAction(
                 Notification.Action.Builder(null, context.getString(R.string.island_action_view), open).build(),
