@@ -17,7 +17,10 @@ internal object SpeechModelCatalog {
     /** Download source. Distinct enum constants keep prefs readable if more are added. */
     enum class SourceId(val wire: String) {
         HUGGING_FACE("huggingface"),
-        MODEL_SCOPE("modelscope");
+        MODEL_SCOPE("modelscope"),
+
+        /** Hugging Face 的国内镜像；仓库路径与 revision 和官方一致，字节完全相同。 */
+        HF_MIRROR("hf_mirror");
 
         companion object {
             fun from(wire: String?): SourceId? = entries.firstOrNull { it.wire == wire }
@@ -83,7 +86,13 @@ internal object SpeechModelCatalog {
         engine = Engine.NCNN_TRANSDUCER,
         // No ModelScope mirror exists for this upstream repository.
         // Weight licensing is not declared by upstream metadata (see third_party notice).
+        // 国内默认走 hf-mirror（Hugging Face 只读镜像），官方源作为国际渠道保留。
         sources = listOf(
+            Source(
+                SourceId.HF_MIRROR,
+                "https://hf-mirror.com/csukuangfj/sherpa-ncnn-streaming-zipformer-bilingual-zh-en-2023-02-13" +
+                    "/resolve/$ZIPFORMER_2023_REVISION/",
+            ),
             Source(
                 SourceId.HUGGING_FACE,
                 "https://huggingface.co/csukuangfj/sherpa-ncnn-streaming-zipformer-bilingual-zh-en-2023-02-13/resolve/$ZIPFORMER_2023_REVISION/",
@@ -118,6 +127,11 @@ internal object SpeechModelCatalog {
                 "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09" +
                     "/resolve/$SENSE_VOICE_REVISION/",
             ),
+            Source(
+                SourceId.HF_MIRROR,
+                "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09" +
+                    "/resolve/$SENSE_VOICE_REVISION/",
+            ),
         ),
         assets = listOf(
             Asset(SENSE_VOICE_MODEL, 237_115_547L, "12ca1a2ae7ecf3e0019ef2822307ee0b5cadc9196569e379b4c4026f8205276d"),
@@ -132,6 +146,11 @@ internal object SpeechModelCatalog {
         revision = X_ASR_REVISION,
         engine = Engine.ONNX_ONLINE_ZIPFORMER2,
         sources = listOf(
+            Source(
+                SourceId.HF_MIRROR,
+                "https://hf-mirror.com/GilgameshWind/X-ASR-zh-en" +
+                    "/resolve/$X_ASR_REVISION/deployment/models/chunk-480ms-model/",
+            ),
             Source(
                 SourceId.HUGGING_FACE,
                 "https://huggingface.co/GilgameshWind/X-ASR-zh-en/resolve/$X_ASR_REVISION/deployment/models/chunk-480ms-model/",

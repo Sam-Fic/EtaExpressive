@@ -41,6 +41,8 @@ MAX_LIBRARY_BYTES = 64 * 1024 * 1024
 # 归档最大 44 MB，release 资产域名偶发断连；整包重试，不中断构建。
 DOWNLOAD_ATTEMPTS = 4
 RETRY_BACKOFF_SECONDS = (2, 5, 10)
+# GitHub 直连不通时依次改走国内代理；代理只改变传输路径，仍按下面的 SHA-256 校验。
+MIRROR_PREFIXES = ('https://gh-proxy.com/',)
 
 
 def find_member(archive, abi, name):
@@ -56,21 +58,22 @@ def find_member(archive, abi, name):
 
 
 def download(url, size):
-    """Return the pinned archive bytes, retrying transient transport failures."""
+    """Return the pinned archive bytes, retrying transient transport failures and mirrors."""
     last_error = None
-    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
-        try:
-            with urllib.request.urlopen(url, timeout=120) as response:
-                data = response.read(size + 1)
-        except (OSError, urllib.error.URLError) as error:
-            last_error = error
-            if attempt > DOWNLOAD_ATTEMPTS - 1:
-                break
-            time.sleep(RETRY_BACKOFF_SECONDS[min(attempt - 1, len(RETRY_BACKOFF_SECONDS) - 1)])
-            continue
-        if len(data) != size:
-            raise RuntimeError('Speech runtime size mismatch')
-        return data
+    for candidate in (url,) + tuple(prefix + url for prefix in MIRROR_PREFIXES):
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            try:
+                with urllib.request.urlopen(candidate, timeout=120) as response:
+                    data = response.read(size + 1)
+            except (OSError, urllib.error.URLError) as error:
+                last_error = error
+                if attempt > DOWNLOAD_ATTEMPTS - 1:
+                    break
+                time.sleep(RETRY_BACKOFF_SECONDS[min(attempt - 1, len(RETRY_BACKOFF_SECONDS) - 1)])
+                continue
+            if len(data) != size:
+                raise RuntimeError('Speech runtime size mismatch')
+            return data
     raise RuntimeError(f'Speech runtime download failed after {DOWNLOAD_ATTEMPTS} attempts: {last_error}')
 
 

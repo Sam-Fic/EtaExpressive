@@ -17,6 +17,7 @@
     <string name="speech_source">下载来源</string>
     <string name="speech_source_hugging_face">Hugging Face</string>
     <string name="speech_source_model_scope">ModelScope</string>
+    <string name="speech_source_hf_mirror">Hugging Face 镜像</string>
     <string name="speech_prewarm">启动时预加载</string>
     <string name="speech_prewarm_summary">启动后在后台加载所选离线模型，首次说话免等待；模型会常驻内存，低内存设备不建议开启</string>
     <string name="speech_idle_release">空闲释放模型</string>

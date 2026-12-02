@@ -232,6 +232,7 @@ private val SpeechModelCatalog.SourceId.labelRes: Int
     get() = when (this) {
         SpeechModelCatalog.SourceId.HUGGING_FACE -> R.string.speech_source_hugging_face
         SpeechModelCatalog.SourceId.MODEL_SCOPE -> R.string.speech_source_model_scope
+        SpeechModelCatalog.SourceId.HF_MIRROR -> R.string.speech_source_hf_mirror
     }
 
 @Composable

@@ -62,7 +62,7 @@ class DebianEnvironmentInstallerTest {
         assertEquals(listOf("tuna", "official"), DebianEnvironmentInstaller.APT_MIRRORS.map { it.id })
         assertTrue(DebianEnvironmentInstaller.APT_MIRRORS.dropLast(1).all { it.archiveBaseUrl.startsWith("https://mirrors.") })
         assertEquals(
-            "https://security.debian.org/debian-security",
+            "https://mirrors.tuna.tsinghua.edu.cn/debian-security",
             DebianEnvironmentInstaller.APT_MIRRORS.first().securityBaseUrl,
         )
         val script = DebianEnvironmentInstaller.aptMirrorScript()

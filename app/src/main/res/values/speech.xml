@@ -17,6 +17,7 @@
     <string name="speech_source">Download source</string>
     <string name="speech_source_hugging_face">Hugging Face</string>
     <string name="speech_source_model_scope">ModelScope</string>
+    <string name="speech_source_hf_mirror">Hugging Face mirror</string>
     <string name="speech_prewarm">Prewarm at launch</string>
     <string name="speech_prewarm_summary">Load the selected offline model in the background after launch so the first utterance needs no wait. The model stays in memory; not recommended on low-memory devices</string>
     <string name="speech_idle_release">Release when idle</string>

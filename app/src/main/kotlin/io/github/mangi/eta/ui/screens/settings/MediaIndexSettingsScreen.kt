@@ -337,6 +337,13 @@ internal fun MediaIndexSettingsScreen(
     }
     // 局部副本：委托属性无法做智能转换（Kotlin 不允许对 by 委托的属性 smart cast）。
     val backend = activeBackend
+    // 分段 DSL 的构建块不是组合作用域，来源文案必须先在这里解析好再传进去。
+    val modelSourceLabels = modelState.model.sources.map { source ->
+        when (source.id) {
+            EmbeddingModelCatalog.SourceId.HUGGING_FACE -> stringResource(R.string.media_model_source_hugging_face)
+            EmbeddingModelCatalog.SourceId.HF_MIRROR -> stringResource(R.string.media_model_source_hf_mirror)
+        }
+    }
 
     EtaScaffoldPage(
         title = stringResource(R.string.media_settings_title),
@@ -365,6 +372,21 @@ internal fun MediaIndexSettingsScreen(
                         onItemSelected = { index ->
                             EmbeddingModelCatalog.models.getOrNull(index)?.let { model ->
                                 EmbeddingModelStore.select(context, model.id, modelState.source.id)
+                            }
+                        },
+                    )
+                }
+                item(key = "model-source", visible = modelState.model.sources.size > 1) {
+                    EtaSegmentedDropdownRow(
+                        title = stringResource(R.string.media_model_source_title),
+                        items = modelSourceLabels,
+                        selectedIndex = modelState.model.sources
+                            .indexOfFirst { it.id == modelState.source.id }
+                            .coerceAtLeast(0),
+                        enabled = !downloading,
+                        onItemSelected = { index ->
+                            modelState.model.sources.getOrNull(index)?.let { source ->
+                                EmbeddingModelStore.select(context, modelState.model.id, source.id)
                             }
                         },
                     )

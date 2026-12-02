@@ -12,6 +12,7 @@ import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.AppUpdateOffer
 import io.github.mangi.eta.data.model.AppVersion
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -20,6 +21,14 @@ internal object AppUpdateRepository {
     const val FILE_PROVIDER_AUTHORITY = "io.github.mangi.eta.fileprovider"
     const val LATEST_RELEASE_URL = "https://api.github.com/repos/Sam-Fic/Eta/releases/latest"
     private const val MAX_APK_BYTES = 120L * 1024L * 1024L
+
+    /**
+     * GitHub 的国内下载代理。
+     *
+     * 更新元数据与安装包都先直连 GitHub，失败后按这里的顺序改走代理；代理只改变传输路径，
+     * 返回内容仍是同一个公开 Release，落盘前的大小校验与系统安装器签名校验不变。
+     */
+    private val GITHUB_PROXY_PREFIXES = listOf("https://gh-proxy.com/")
 
     /**
      * 同一版本的自动提醒间隔。
@@ -120,15 +129,29 @@ internal object AppUpdateRepository {
         destination.parentFile?.mkdirs()
         // `.part` 与目标同目录：取消/进程被杀都保留，下次同一 URL 才续传；校验通过才改名。
         val part = File(destination.path + ".part")
-        val resumed = ResumableDownload.download(
-            client = AgentHttpClient.client,
-            url = url,
-            part = part,
-            maxBytes = MAX_APK_BYTES,
-            headers = mapOf("Accept" to "application/octet-stream"),
-            onProgress = { bytesRead, totalBytes -> onProgress?.invoke(bytesRead, totalBytes ?: 0L) },
-        )
-        if (!part.isFile || part.length() <= 0L) error("下载失败")
+        var completed = false
+        var resumed = false
+        var lastFailure: Throwable? = null
+        for (candidate in downloadCandidates(url)) {
+            try {
+                resumed = ResumableDownload.download(
+                    client = AgentHttpClient.client,
+                    url = candidate,
+                    part = part,
+                    maxBytes = MAX_APK_BYTES,
+                    headers = mapOf("Accept" to "application/octet-stream"),
+                    onProgress = { bytesRead, totalBytes -> onProgress?.invoke(bytesRead, totalBytes ?: 0L) },
+                )
+                if (!part.isFile || part.length() <= 0L) error("下载失败")
+                completed = true
+                break
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                lastFailure = failure
+            }
+        }
+        if (!completed) throw lastFailure ?: IllegalStateException("下载失败")
         if (!ResumableDownload.commit(part, destination)) error("无法写入安装包")
         if (resumed) {
             // 续传后的完整文件仍要过大小校验；AppUpdateService/系统安装器后续还会校验签名。
@@ -144,8 +167,15 @@ internal object AppUpdateRepository {
     fun partialDownloadBytes(context: Context, offer: AppUpdateOffer): Long {
         val url = offer.apkUrl?.takeIf { it.startsWith("https") } ?: return 0L
         val destination = apkDestination(context, offer)
-        return ResumableDownload.partialBytes(File(destination.path + ".part"), url)
+        val part = File(destination.path + ".part")
+        return downloadCandidates(url).maxOfOrNull { candidate ->
+            ResumableDownload.partialBytes(part, candidate)
+        } ?: 0L
     }
+
+    /** 直连 GitHub 优先，失败后再依次尝试国内代理。 */
+    private fun downloadCandidates(url: String): List<String> =
+        (listOf(url) + GITHUB_PROXY_PREFIXES.map { prefix -> prefix + url }).distinct()
 
     private fun apkDestination(context: Context, offer: AppUpdateOffer): File {
         val name = offer.apkName
@@ -186,8 +216,22 @@ internal object AppUpdateRepository {
     }
 
     private fun fetchLatest(): AppUpdateOffer? {
+        var lastFailure: Throwable? = null
+        for (url in downloadCandidates(LATEST_RELEASE_URL)) {
+            try {
+                return fetchLatestFrom(url)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                lastFailure = failure
+            }
+        }
+        throw lastFailure ?: IllegalStateException("检查更新失败")
+    }
+
+    private fun fetchLatestFrom(url: String): AppUpdateOffer? {
         val request = Request.Builder()
-            .url(LATEST_RELEASE_URL)
+            .url(url)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .get()

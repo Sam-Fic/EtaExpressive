@@ -327,7 +327,7 @@ internal class DebianEnvironmentInstaller(
             DebianAptMirror(
                 id = "tuna",
                 archiveBaseUrl = "https://mirrors.tuna.tsinghua.edu.cn/debian",
-                securityBaseUrl = "https://security.debian.org/debian-security",
+                securityBaseUrl = "https://mirrors.tuna.tsinghua.edu.cn/debian-security",
             ),
             DebianAptMirror(
                 id = "official",
