@@ -253,7 +253,7 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object MobileActionsSettings : AppRoute
 
-    /** 传统 OCR 模型设置页：内置 PP-OCRv6 Tiny 的总开关与应用场景。 */
+    /** 端侧 OCR 模型设置页：内置 PP-OCRv6 Tiny 的总开关与应用场景。 */
     @Serializable
     data object TraditionalOcrSettings : AppRoute
 

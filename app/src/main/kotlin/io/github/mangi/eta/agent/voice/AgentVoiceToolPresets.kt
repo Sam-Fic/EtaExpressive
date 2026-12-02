@@ -13,7 +13,7 @@ package io.github.mangi.eta.agent.voice
  */
 internal object AgentVoiceToolPresets {
     /**
-     * 翻译屏幕：默认把截图交给视觉识别模型 / 专用翻译模型；用户开启传统 OCR 的
+     * 翻译屏幕：默认把截图交给视觉识别模型 / 专用翻译模型；用户开启端侧 OCR 的
      * 「图片翻译优先用本地 OCR」后，先本地转写、文字足够时只发文本。纯对话，不下发工具。
      */
     const val SCREEN_TRANSLATE = "screen_translate"
@@ -32,7 +32,7 @@ internal object AgentVoiceToolPresets {
 
     /**
      * 整理屏幕内容：截图已附在用户消息里，纯对话，不下发工具。
-     * 传统 OCR 的「整理屏幕内容」场景开启且文字足够时，面板会先提字、去掉截图再交给模型。
+     * 端侧 OCR 的「整理屏幕内容」场景开启且文字足够时，面板会先提字、去掉截图再交给模型。
      */
     const val SCREEN_ORGANIZE = "screen_organize"
 
@@ -46,7 +46,7 @@ internal object AgentVoiceToolPresets {
 
     /**
      * 记取餐码：截图已附在用户消息里，只下发取餐码工具链。
-     * 面板宿主会先按传统 OCR 的取码场景开关尝试本地 PP-OCR + 规则引擎，命中时把结构化结果注入 prompt，
+     * 面板宿主会先按端侧 OCR 的取码场景开关尝试本地 PP-OCR + 规则引擎，命中时把结构化结果注入 prompt，
      * 模型只需调 `pickup_code` 落库，零视觉往返；未命中则由模型视觉兜底。
      */
     const val SCREEN_PICKUP_CODE = "screen_pickup_code"

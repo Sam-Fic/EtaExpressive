@@ -465,8 +465,8 @@
   <string name="pickup_local_ocr_only_title">Local-only recognition</string>
   <string name="pickup_local_ocr_only_summary">With the pickup chip, local OCR recognizes, saves and alerts directly without a model round trip</string>
   <string name="pickup_local_ocr_only_summary_off">Recognition results are confirmed and saved by the model</string>
-  <string name="pickup_local_ocr_only_requires_ocr">Requires Pickup code recognition in Settings → Model providers → Traditional OCR</string>
-  <string name="pickup_ocr_card_disabled">Traditional OCR is off. Enable it in Settings → Model providers → Traditional OCR</string>
+  <string name="pickup_local_ocr_only_requires_ocr">Requires Pickup code recognition in Settings → Model providers → On-device OCR</string>
+  <string name="pickup_ocr_card_disabled">On-device OCR is off. Enable it in Settings → Model providers → On-device OCR</string>
   <string name="pickup_ocr_card_running">Recognizing pickup codes on screen…</string>
   <string name="pickup_ocr_card_done">Screen pickup code recognition finished</string>
   <string name="pickup_ocr_card_none">No pickup codes recognized</string>
@@ -1631,9 +1631,9 @@
   <string name="skills_replace_summary">A user skill named “%1$s” (%2$s) already exists. Replacing it will overwrite all of its current files</string>
   <string name="settings_context_extensions">Extensions</string>
   <string name="settings_llm_providers">Model providers</string>
-  <string name="traditional_ocr_title">Traditional OCR</string>
+  <string name="traditional_ocr_title">On-device OCR</string>
   <string name="traditional_ocr_home_summary">PP-OCRv6 Tiny · bundled offline model</string>
-  <string name="traditional_ocr_enable_title">Use traditional OCR</string>
+  <string name="traditional_ocr_enable_title">Use on-device OCR</string>
   <string name="traditional_ocr_enable_summary">Runs on-device without network; related scenarios fall back to a vision model or the original screenshot when off</string>
   <string name="traditional_ocr_scenes_title">Scenarios</string>
   <string name="traditional_ocr_scene_pickup_title">Pickup code recognition</string>
@@ -1644,7 +1644,7 @@
   <string name="traditional_ocr_scene_translate_summary">Uses the vision model by default; when on, local OCR transcribes first and falls back to vision</string>
   <string name="traditional_ocr_scene_organize_title">Screen content organizing</string>
   <string name="traditional_ocr_scene_organize_summary">Extracts screen text first; sends the screenshot instead when text is too sparse</string>
-  <string name="traditional_ocr_description">Traditional OCR runs entirely on-device and suits text-heavy screens. Complex layouts, graphics, handwriting and low-contrast text are better handled by a vision model; each scenario falls back automatically.</string>
+  <string name="traditional_ocr_description">This OCR model runs entirely on-device and suits text-heavy screens. Complex layouts, graphics, handwriting and low-contrast text are better handled by a vision model; each scenario falls back automatically.</string>
   <string name="skills_replace">Replace</string>
   <string name="skills_delete_summary">After deleting “%1$s”, you will need to reinstall it to restore it</string>
   <string name="skills_batch_delete_message">Delete the %1$d selected skills? Built-in skills in the selection are skipped and only user skills are removed. This cannot be undone</string>
@@ -2375,9 +2375,9 @@
   <string name="title_model_title">Title model</string>
   <string name="translate_model_title">Translation model</string>
   <string name="process_text_translate_prompt">Translate the following selected text. Call the translate tool with it, then show the translation only:\n\n%1$s</string>
-  <string name="translate_model_description">Used by screen translation and the translate tool. Screenshots are sent to this model as images by default. When the translation vision model is configured, or Traditional OCR's \"Prefer local OCR for image translation\" is on, text is transcribed first. A model that accepts image input (for example Bilibili Index-Translate) works best</string>
+  <string name="translate_model_description">Used by screen translation and the translate tool. Screenshots are sent to this model as images by default. When the translation vision model is configured, or On-device OCR\'s \"Prefer local OCR for image translation\" is on, text is transcribed first. A model that accepts image input (for example Bilibili Index-Translate) works best</string>
   <string name="translate_vision_model_title">Translation image reader</string>
-  <string name="translate_vision_model_description">Optional. When configured, this vision model is used first by default. When Traditional OCR's \"Prefer local OCR for image translation\" is on, local OCR runs first and this model becomes the fallback. Transcribed text is then sent to the translation model, which can be text-only</string>
+  <string name="translate_vision_model_description">Optional. When configured, this vision model is used first by default. When On-device OCR\'s \"Prefer local OCR for image translation\" is on, local OCR runs first and this model becomes the fallback. Transcribed text is then sent to the translation model, which can be text-only</string>
   <string name="model_feature_custom">Use a custom model</string>
   <string name="model_feature_select">Select model</string>
   <string name="model_feature_missing">Not selected or unavailable</string>

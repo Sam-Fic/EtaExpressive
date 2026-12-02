@@ -1,4 +1,4 @@
-// 传统 OCR 模型设置页（整屏子页 = 独立路由 AppRoute.TraditionalOcrSettings）。
+// 端侧 OCR 模型设置页（整屏子页 = 独立路由 AppRoute.TraditionalOcrSettings）。
 // 结构：模型总开关 + 应用场景开关 + 说明；页面只读写 TraditionalOcrSettings，
 // 具体场景的接入点在取码 / 唤醒识屏 / 翻译 / 整理屏幕内容各自的链路里。
 
