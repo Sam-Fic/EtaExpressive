@@ -14,6 +14,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.util.Log
 import com.paddle.ocr.EngineConfig
+import io.github.mangi.eta.BuildConfig
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
 import com.paddle.ocr.model.OCRRunResult
@@ -212,6 +213,12 @@ class PickupOcrEngine private constructor(private val context: Context) {
     }
 
     private fun logRawResults(result: OCRRunResult) {
+        // 整屏 OCR 原文可能包含验证码、聊天内容与账号信息，只在 debug 构建输出正文；
+        // 发布版仅记录行数，避免 logcat / bugreport 泄露屏幕内容。
+        if (!BuildConfig.DEBUG) {
+            Log.d(RAW_LOG_TAG, "PP-OCRv6 原始识别结果，共 ${result.results.size} 行（正文仅 debug 构建输出）")
+            return
+        }
         Log.d(RAW_LOG_TAG, "PP-OCRv6 原始识别结果，共 ${result.results.size} 行")
         result.results.forEach { line ->
             val accuracy = String.format(

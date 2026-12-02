@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.util.Log
+import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.agent.pickup.rules.PickupWordRulePack
 import io.github.mangi.eta.agent.pickup.rules.PickupWordRuleRepository
 import io.github.mangi.eta.agent.pickup.rules.WordType
@@ -29,6 +30,11 @@ import kotlin.math.min
  * 4. 提取：从裁剪区识别结果提取取餐码（置信度排序，去重）。
  */
 class PickupTwoPassEngine(private val context: Context) {
+
+    /** 识别日志含取件码与屏幕文字，只在 debug 构建输出，发布版不进 logcat。 */
+    private fun debugLog(message: String) {
+        if (BuildConfig.DEBUG) Log.d("RecognitionMonitor", message)
+    }
 
     data class Blk(
         val text: String,
@@ -149,12 +155,10 @@ class PickupTwoPassEngine(private val context: Context) {
         }
         val activeWords = if (isExpressPage) expressWords else foodWords
         val keywordHits = if (isExpressPage) expressHits else foodHits
-        Log.d(
-            "RecognitionMonitor",
+        debugLog(
             "词汇引擎类型判定: ${if (isExpressPage) "快递" else "餐食"} (餐食命中=${foodHits.size}, 快递命中=${expressHits.size}, 快递专属=${specificExpressHits.size}, 辅助锚点=${auxiliaryWords.size})",
         )
-        Log.d(
-            "RecognitionMonitor",
+        debugLog(
             "词汇引擎关键词: ${keywordHits.joinToString { hit -> "${hit.keyword}@[${hit.block.rect.left},${hit.block.rect.top}]" }}",
         )
 
@@ -206,8 +210,7 @@ class PickupTwoPassEngine(private val context: Context) {
             } else {
                 planned
             }
-            Log.d(
-                "RecognitionMonitor",
+            debugLog(
                 "词汇引擎裁剪区: [${cropRect.left},${cropRect.top},${cropRect.right},${cropRect.bottom}] 锚点=${group.minByOrNull { it.block.rect.top }?.block?.text}",
             )
 
@@ -279,8 +282,7 @@ class PickupTwoPassEngine(private val context: Context) {
                     score = scoreCandidate(c, anchor, cropInfo, bitmap.height, activeWords),
                 )
                 codes.add(c)
-                Log.d(
-                    "RecognitionMonitor",
+                debugLog(
                     "词汇引擎提取: code=${c.code} conf=${c.confidence} slogan=${sl ?: "无"}",
                 )
             }
@@ -302,8 +304,7 @@ class PickupTwoPassEngine(private val context: Context) {
 
         // 页面级裁决：默认只留主候选，抑制「数据一杂就多框」（全部候选仍保留在 codes 中供诊断）
         val selectedCodes = selectCodes(dedupCodes)
-        Log.d(
-            "RecognitionMonitor",
+        debugLog(
             "候选裁决: 全部=${dedupCodes.joinToString { "${it.code}(分${it.score}/簇${it.clusterIndex})" }} " +
                 "→ 选中=${selectedCodes.joinToString { it.code }}",
         )
