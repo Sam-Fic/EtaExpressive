@@ -79,7 +79,7 @@ internal class AuxiliaryVision(
             val enabled = !main.supportsVision && selection.custom
             var resolved: AgentModelClient.ModelConfig? = null
             return AuxiliaryVision(enabled) { imageContent, context ->
-                val config = resolved ?: runBlocking { selection.resolve() }?.copy(errorReconnectPolicy = main.errorReconnectPolicy)?.also {
+                val config = resolved ?: runBlocking { selection.resolveFollowing(main) }?.also {
                     require(it.supportsVision) { "辅助视觉模型不支持图片，请重新选择" }
                     resolved = it
                 } ?: error("辅助视觉已开启，但模型不可用，请在设置 → 模型功能中选择视觉模型")

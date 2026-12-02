@@ -191,6 +191,10 @@ fun AgentAppRoot(
     openVoiceSettingsRequest: Int = 0,
     inboundShareUris: List<String> = emptyList(),
     onInboundShareConsumed: () -> Unit = {},
+    /** 划词翻译请求令牌；文本非空时落地主页并发起一轮翻译，随后由 [onProcessTextConsumed] 复位。 */
+    processTextRequest: Int = 0,
+    processTextValue: String = "",
+    onProcessTextConsumed: () -> Unit = {},
     onLiveTargetConsumed: () -> Unit = {},
     onOpenPickupCodesRequestConsumed: () -> Unit = {},
     onVoiceSettingsRequestConsumed: () -> Unit = {},
@@ -624,6 +628,14 @@ fun AgentAppRoot(
         agentState.attachSharedUris(inboundShareUris)
         navigator.popToHome()
         onInboundShareConsumed()
+    }
+
+    // 划词翻译：落回主页后带选中文本发一轮（令牌为 0 表示没有待处理请求）。
+    LaunchedEffect(processTextRequest) {
+        if (processTextRequest == 0) return@LaunchedEffect
+        navigator.popToHome()
+        agentState.sendSelectionForTranslation(processTextValue)
+        onProcessTextConsumed()
     }
 
     /**
@@ -1370,19 +1382,32 @@ fun AgentAppRoot(
                                         }
                                     }
                                     "background" -> {
-                                        if (RootAccess.isGranted && Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")) {
-                                            uiScope.launch(Dispatchers.IO) {
-                                                BoundedRootCommandExecutor(AndroidAgentLogger).use {
-                                                    it.execute(
-                                                        "am start --user current -n " +
-                                                            "com.oplus.battery/com.oplus.powermanager.fuelgaue.PowerControlActivity " +
-                                                            "--es title Eta --es pkgName io.github.mangi.eta --es drainType APP",
-                                                    )
+                                        // 优先直达本应用的「电池优化」豁免页（一次点击即完成），
+                                        // 部分 OEM 未实现该 intent 会抛 ActivityNotFoundException，
+                                        // 此时回落到厂商电源管理页 / 系统电池优化列表页。
+                                        val requested = runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                            )
+                                        }.isSuccess
+                                        if (!requested) {
+                                            if (RootAccess.isGranted && Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")) {
+                                                uiScope.launch(Dispatchers.IO) {
+                                                    BoundedRootCommandExecutor(AndroidAgentLogger).use {
+                                                        it.execute(
+                                                            "am start --user current -n " +
+                                                                "com.oplus.battery/com.oplus.powermanager.fuelgaue.PowerControlActivity " +
+                                                                "--es title Eta --es pkgName io.github.mangi.eta --es drainType APP",
+                                                        )
+                                                    }
                                                 }
-                                            }
-                                        } else {
-                                            runCatching {
-                                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                            } else {
+                                                runCatching {
+                                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                                }
                                             }
                                         }
                                     }
@@ -1757,6 +1782,14 @@ fun AgentAppRoot(
             entry<AppRoute.TitleModel>(swipeDismiss = navSwipeDismiss) {
                 io.github.mangi.eta.ui.ModelFeatureSettingsScreen(
                     feature = io.github.mangi.eta.agent.model.ModelFeature.TITLE, onBack = ::popRoute)
+            }
+            entry<AppRoute.TranslateModel>(swipeDismiss = navSwipeDismiss) {
+                io.github.mangi.eta.ui.ModelFeatureSettingsScreen(
+                    feature = io.github.mangi.eta.agent.model.ModelFeature.TRANSLATE, onBack = ::popRoute)
+            }
+            entry<AppRoute.TranslateVisionModel>(swipeDismiss = navSwipeDismiss) {
+                io.github.mangi.eta.ui.ModelFeatureSettingsScreen(
+                    feature = io.github.mangi.eta.agent.model.ModelFeature.TRANSLATE_VISION, onBack = ::popRoute)
             }
             entry<AppRoute.ErrorReconnectSettings>(swipeDismiss = navSwipeDismiss) {
                 ErrorReconnectSettingsScreen(onBack = ::popRoute)

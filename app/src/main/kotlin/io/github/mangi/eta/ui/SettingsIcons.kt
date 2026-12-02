@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Window
@@ -110,6 +111,10 @@ internal object SettingsIcons {
         SettingsKeys.SYSTEM_TAKEOVER -> Icons.Rounded.PowerSettingsNew
         SettingsKeys.THINKING_EFFORT -> Icons.Rounded.Tune
         SettingsKeys.TITLE_MODEL -> Icons.Rounded.AutoAwesome
+        // 翻译模型与浮窗「翻译屏幕」预设同用官方 Translate 图标，语义一致。
+        SettingsKeys.TRANSLATE_MODEL -> Icons.Rounded.Translate
+        // 图片内文字识别与「辅助视觉」的 RemoveRedEye 区分：这里是逐字转写，不是观察。
+        SettingsKeys.TRANSLATE_VISION_MODEL -> Icons.Rounded.ImageSearch
         SettingsKeys.TOOLS -> Icons.Rounded.Dashboard
         SettingsKeys.TOOL_CONFIRM_DANGEROUS -> Icons.Rounded.Security
         SettingsKeys.TOOL_LOADING_MODE -> Icons.Rounded.Layers

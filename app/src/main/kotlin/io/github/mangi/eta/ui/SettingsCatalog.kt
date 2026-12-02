@@ -27,6 +27,8 @@ internal object SettingsKeys {
     const val DECISION_MODEL = "decision_model"
     const val AUXILIARY_VISION = "auxiliary_vision"
     const val TITLE_MODEL = "title_model"
+    const val TRANSLATE_MODEL = "translate_model"
+    const val TRANSLATE_VISION_MODEL = "translate_vision_model"
     const val ERROR_RECONNECT = "error_reconnect"
     const val WEB_TOOLS_SETTINGS = "web_tools_settings"
     const val MIJIA_SETTINGS = "mijia_settings"
@@ -221,6 +223,28 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 icon = SettingsIcons.of(SettingsKeys.TITLE_MODEL),
                 group = groupModelFeatures,
                 destination = SettingsDestination.Route(AppRoute.TitleModel),
+            ),
+        )
+        add(
+            SettingsEntry(
+                key = SettingsKeys.TRANSLATE_MODEL,
+                title = stringResource(R.string.translate_model_title),
+                summary = null,
+                keywords = "translate translation 翻译 译 译文 多语言 屏幕翻译 划词 index-translate bilibili",
+                icon = SettingsIcons.of(SettingsKeys.TRANSLATE_MODEL),
+                group = groupModelFeatures,
+                destination = SettingsDestination.Route(AppRoute.TranslateModel),
+            ),
+        )
+        add(
+            SettingsEntry(
+                key = SettingsKeys.TRANSLATE_VISION_MODEL,
+                title = stringResource(R.string.translate_vision_model_title),
+                summary = null,
+                keywords = "translate vision ocr 翻译 图片 截图 识别 转写 视觉 index-translate",
+                icon = SettingsIcons.of(SettingsKeys.TRANSLATE_VISION_MODEL),
+                group = groupModelFeatures,
+                destination = SettingsDestination.Route(AppRoute.TranslateVisionModel),
             ),
         )
         add(

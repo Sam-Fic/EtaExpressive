@@ -31,7 +31,7 @@ internal object AgentToolGroups {
             "skills reading, sub-agent delegation.",
         toolNames = setOf(
             "ask_user", "get_current_context", "search_apps", "launch_app", "present_to_user", "open_uri",
-            "text_to_speech",
+            "text_to_speech", AgentTranslateToolCatalog.NAME,
             "memory_get",
             "skills_list", "skills_read", "skills_read_resource", "skills_list_curated",
             "delegate_task", "get_task_result", "continue_task", "cancel_task",

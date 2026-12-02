@@ -52,6 +52,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- 媒体语义索引前台服务：熄屏/退后台时持局部唤醒锁跑完扫描与嵌入。 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Agent run 的 CPU 唤醒锁（息屏继续推进，见 AgentRunWakeLock）与电池优化白名单申请入口。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 媒体语义索引自动更新：开机后补排周期闹钟（AlarmManager 闹钟重启后丢失）。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -119,6 +121,12 @@
             android:launchMode="singleTask"
             android:theme="@style/Theme.Eta"
             android:windowSoftInputMode="adjustResize|stateUnchanged">
+            <!-- 划词翻译：系统文本选择菜单「翻译」把选中文本交进来，见 MainActivity.consumeProcessTextIntent。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

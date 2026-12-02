@@ -31,8 +31,18 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
     }
     var picker by remember { mutableStateOf(false) }
     val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
-    val vision = feature == ModelFeature.VISION
-    val title = stringResource(if (vision) R.string.auxiliary_vision_title else R.string.title_model_title)
+    // 只有「必须读图」的页面按 supportsVision 过滤：辅助视觉与翻译图片识别。
+    // 翻译模型页不能过滤——Index-Translate 这类端点把 vision 标成 false（实测图片输入可用），
+    // 按元数据过滤会把整页模型隐藏，翻译能力就没得选了。
+    val vision = feature == ModelFeature.VISION || feature == ModelFeature.TRANSLATE_VISION
+    val title = stringResource(
+        when (feature) {
+            ModelFeature.VISION -> R.string.auxiliary_vision_title
+            ModelFeature.TITLE -> R.string.title_model_title
+            ModelFeature.TRANSLATE -> R.string.translate_model_title
+            ModelFeature.TRANSLATE_VISION -> R.string.translate_vision_model_title
+        },
+    )
     val models = remember(providers, selection, vision) {
         val all = AgentModelPickerProjector.project(providers, selection.providerId, selection.modelId)
         all.copy(
@@ -44,7 +54,7 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
     }
     EtaScaffoldPage(title = title, onBack = onBack) {
         item {
-            // 与「网页搜索与读取」页一致：说明放在分组卡下方；只有视觉页有这段说明。
+            // 与「网页搜索与读取」页一致：说明放在分组卡下方；视觉页与翻译页各有自己的说明。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -86,9 +96,19 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
                         )
                     }
                 }
-                if (vision) {
+                if (feature == ModelFeature.VISION) {
                     EtaText(
                         text = stringResource(R.string.vision_feature_description),
+                        style = EtaTextStyle.Secondary,
+                    )
+                } else if (feature == ModelFeature.TRANSLATE) {
+                    EtaText(
+                        text = stringResource(R.string.translate_model_description),
+                        style = EtaTextStyle.Secondary,
+                    )
+                } else if (feature == ModelFeature.TRANSLATE_VISION) {
+                    EtaText(
+                        text = stringResource(R.string.translate_vision_model_description),
                         style = EtaTextStyle.Secondary,
                     )
                 }

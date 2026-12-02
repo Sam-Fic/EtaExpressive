@@ -72,6 +72,7 @@ internal class AgentTraceFormatter(
             "read_compacted_history" -> "读取压缩历史"
             "tools_search" -> summarizeQueryArguments("搜索工具", toolCall.argumentsJson)
             "read_image" -> localizedText(R.string.trace_action_read_image, "查看图片或视频")
+            "translate" -> localizedText(R.string.trace_action_translate, "翻译内容")
             "delegate_task" -> localizedText(R.string.trace_action_delegate, "委派子代理任务")
             "manage_agent_workspace" -> localizedText(R.string.trace_action_workspace, "管理任务工作区")
             "get_task_result" -> localizedText(R.string.trace_action_task_result, "查询子代理结果")

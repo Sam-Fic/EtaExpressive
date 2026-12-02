@@ -19,6 +19,7 @@ import io.github.mangi.eta.agent.model.AgentDispatchToolCatalog
 import io.github.mangi.eta.agent.model.AgentScreenIntent
 import io.github.mangi.eta.agent.model.AgentToolCatalog
 import io.github.mangi.eta.agent.model.AgentToolGroups
+import io.github.mangi.eta.agent.model.AgentTranslateTool
 import io.github.mangi.eta.agent.model.XiaomiHostToolCatalog
 import io.github.mangi.eta.agent.model.XiaomiUiAgentToolCatalog
 import io.github.mangi.eta.agent.xiaomi.XiaomiToolsBridgeProtocol
@@ -339,6 +340,13 @@ internal class AgentRuntimeRunExecutor(
                     it.source == AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE
                 }?.let { AgentUiHandoffPayload.from(it.payload).conversationId }.orEmpty(),
                 agentConversationId = request.effectiveModelSessionId,
+                // 对话内翻译：与语音浮窗「翻译屏幕」共用同一份翻译模型配置，
+                // 配置解析在首次调用时进行（未配置时工具返回明确报错，不阻塞目录）。
+                translateExecutor = AgentTranslateTool(
+                    main = request.config,
+                    controller = runController,
+                    sessionId = request.effectiveModelSessionId,
+                ).let { tool -> { text, target, image -> tool.translate(text, target, image) } },
                 // 前置判断漏判时的后置兜底：模型调用 view_entry_screenshot 时读取入口
                 // 已落盘的唤醒截图，直接作为工具结果图片返回，不重新截屏。
                 entryScreenImageProvider = if (entryScreenFallback) {

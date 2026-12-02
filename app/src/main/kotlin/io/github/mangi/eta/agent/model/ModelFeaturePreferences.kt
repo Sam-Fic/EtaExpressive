@@ -4,7 +4,16 @@ import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.data.repository.ProviderRepository
 
-internal enum class ModelFeature(val key: String) { VISION("agent_auxiliary_vision"), TITLE("agent_title_model") }
+internal enum class ModelFeature(val key: String) {
+    VISION("agent_auxiliary_vision"),
+    TITLE("agent_title_model"),
+
+    /** 翻译专用模型：屏幕翻译与对话内 translate 工具共用（Index-Translate 端到端图片翻译）。 */
+    TRANSLATE("agent_translate_model"),
+
+    /** 翻译图片识别：翻译模型读不了图时，先把图中文字逐字转写，再交给翻译模型。 */
+    TRANSLATE_VISION("agent_translate_vision_model"),
+}
 
 /** Store references only; credentials remain in the provider repository. */
 internal data class ModelFeatureSelection(val custom: Boolean, val providerId: String, val modelId: String) {
@@ -22,6 +31,34 @@ internal data class ModelFeatureSelection(val custom: Boolean, val providerId: S
         if (!compatible) return null
         return RuntimeConfigRepository.configForProviderAndModel(providerId, modelId, assistant = null)
     }
+
+    /**
+     * 解析功能模型，并把重连策略对齐主会话。
+     *
+     * 辅助请求（视觉、翻译）不该改变用户在主会话里选的重连策略；视觉与翻译两处
+     * 原本各写一遍 `copy(errorReconnectPolicy = …)`，统一收敛到这里。
+     */
+    suspend fun resolveFollowing(main: AgentModelClient.ModelConfig): AgentModelClient.ModelConfig? =
+        resolve()?.copy(errorReconnectPolicy = main.errorReconnectPolicy)
+
+    /**
+     * 解析翻译模型，并按「支持视觉」处理。
+     *
+     * 端到端翻译必须收到原图，但 Index-Translate 的 `/v1/models` 把 vision 标成 false
+     * （实测图片输入可用）。若沿用该值：主链路会按纯文本剥离截图，或把截图交给
+     * 辅助视觉转述成文字，翻译模型就拿不到原文。视觉与翻译两个入口共用这一处修正。
+     */
+    suspend fun resolveForTranslation(main: AgentModelClient.ModelConfig): AgentModelClient.ModelConfig? =
+        resolveFollowing(main)?.copy(supportsVision = true)
+
+    /**
+     * 解析「翻译图片识别」兜底模型；未配置返回 null（此时图片直接发给翻译模型）。
+     *
+     * 与 [resolveForTranslation] 一样按支持视觉处理：这个模型唯一的工作就是读图，
+     * 是否被 `/v1/models` 正确标注不应影响它能否被用起来。
+     */
+    suspend fun resolveTranscription(main: AgentModelClient.ModelConfig): AgentModelClient.ModelConfig? =
+        resolveFollowing(main)?.copy(supportsVision = true)
 }
 
 internal object ModelFeaturePreferences {

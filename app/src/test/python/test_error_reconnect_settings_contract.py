@@ -14,7 +14,15 @@ class ErrorReconnectSettingsContractTest(unittest.TestCase):
         title_entry = settings.index("onNavigate(AppRoute.TitleModel)")
         reconnect_entry = settings.index("onNavigate(AppRoute.ErrorReconnectSettings)")
         between = settings[title_entry:reconnect_entry]
-        self.assertEqual(1, between.count("EtaClickableRow("))
+        # 标题模型与重连之间只允许「翻译模型」「翻译图片识别」两行（同为翻译相关，位置固定在标题模型之后）。
+        self.assertEqual(3, between.count("EtaClickableRow("))
+        translate_entry = settings.index("onNavigate(AppRoute.TranslateModel)")
+        translate_vision_entry = settings.index("onNavigate(AppRoute.TranslateVisionModel)")
+        self.assertLess(title_entry, translate_entry)
+        self.assertLess(translate_entry, translate_vision_entry)
+        self.assertLess(translate_vision_entry, reconnect_entry)
+        self.assertIn("R.string.translate_model_title", between)
+        self.assertIn("R.string.translate_vision_model_title", between)
         self.assertIn("R.string.error_reconnect_title", between)
         self.assertNotIn("summary =", between)
         root = (UI / "app/AgentAppRoot.kt").read_text()

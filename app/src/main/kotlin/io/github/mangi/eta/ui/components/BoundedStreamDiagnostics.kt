@@ -71,7 +71,7 @@ internal object StreamDiagnosticLabels {
     // Keep this pure Kotlin: compiled static route names, never arbitrary frame.page.* input.
     private val pageStages = ("Unknown Transition BrowserOverlay ConversationDrawer Home Chat Browser Terminal Tools " +
         "AgentTaskPreference VirtualDisplayRecovery Haptics Skills Permissions SystemEnhance Settings SpeechSettings TtsSettings " +
-        "VoiceSettings AuxiliaryVision TitleModel ErrorReconnectSettings SubAgents VoiceModeSettings AppearanceSettings DataBackup " +
+        "VoiceSettings AuxiliaryVision TitleModel TranslateModel TranslateVisionModel ErrorReconnectSettings SubAgents VoiceModeSettings AppearanceSettings DataBackup " +
         "Memory LinuxEnvironment SharedFolders Workspace LinuxFiles ModelProviders McpServers ModelProviderDetail " +
         "ModelProviderAuthMethod ModelProviderNew ContextCompression Assistants AssistantEdit UsageStats ManageChats McpServerDetail")
         .split(' ').map { "frame.page.$it" }.toSet()

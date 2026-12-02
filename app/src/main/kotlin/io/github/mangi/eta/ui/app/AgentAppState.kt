@@ -6249,6 +6249,19 @@ internal class AgentAppState(
         updateCurrentConversation(homeState.copy(pendingImages = homeState.pendingImages.filterNot { it.id == id }))
     }
 
+    /**
+     * 划词翻译：系统文本选择菜单「翻译」交进来的文本直接发一轮请求。
+     *
+     * 走对话内 `translate` 工具而不是本地直接调模型，理由有二：译文与后续追问在同一会话里
+     * 可继续（用户常会接着问「这词什么意思」）；翻译模型配置、失败重连与用量统计
+     * 复用 runtime 现成的一整套，不另开一条旁路。
+     */
+    fun sendSelectionForTranslation(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        sendCurrentMessage(appContext.getString(R.string.process_text_translate_prompt, trimmed))
+    }
+
     fun attachSharedUris(uris: List<String>) {
         if (uris.isEmpty()) return
         val images = mutableListOf<String>()
@@ -9903,6 +9916,7 @@ private fun toolItemCatalog(context: Context): List<ToolItemUi> = listOf(
         ToolItemUi("launch_app", context.getString(R.string.tool_ui_open_app_7c65e7), context.getString(R.string.tool_ui_start_the_specified_package_name_or_application__beabff)),
         ToolItemUi("open_uri", context.getString(R.string.tool_ui_open_with_app_32c24e), context.getString(R.string.tool_ui_explicitly_hand_over_links_or_deep_links_to_exte_35ff26)),
         ToolItemUi("text_to_speech", context.getString(R.string.tool_ui_text_to_speech), context.getString(R.string.tool_ui_text_to_speech_summary)),
+        ToolItemUi("translate", context.getString(R.string.tool_ui_translate), context.getString(R.string.tool_ui_translate_summary)),
         ToolItemUi("memory_get", context.getString(R.string.tool_ui_read_memory_979135), context.getString(R.string.tool_ui_paged_to_read_or_retrieve_long_term_memory_in_me_88afc4)),
         ToolItemUi("ask_user", context.getString(R.string.tool_ui_ask_user), context.getString(R.string.tool_ui_ask_user_summary)),
         ToolItemUi("skills_list", context.getString(R.string.tool_ui_skills_list), context.getString(R.string.tool_ui_skills_list_summary)),

@@ -64,7 +64,10 @@ import io.github.mangi.eta.agent.pickup.PickupCodeExtractor
 import io.github.mangi.eta.agent.pickup.PickupCodeNotifier
 import io.github.mangi.eta.agent.pickup.PickupCodeSettings
 import io.github.mangi.eta.agent.pickup.ocr.PickupOcrEngine
+import io.github.mangi.eta.agent.model.AgentImageTranscription
 import io.github.mangi.eta.agent.model.AgentModelClient
+import io.github.mangi.eta.agent.model.ModelFeature
+import io.github.mangi.eta.agent.model.ModelFeaturePreferences
 import io.github.mangi.eta.agent.question.AgentQuestionAnswer
 import io.github.mangi.eta.agent.question.AgentQuestionCodec
 import io.github.mangi.eta.agent.question.AgentQuestionStatus
@@ -74,6 +77,7 @@ import io.github.mangi.eta.ui.app.AgentQuestionProjection
 import io.github.mangi.eta.agent.overlay.AgentHapticFeedback
 import io.github.mangi.eta.agent.overlay.AgentOverlayVisibilityPolicy
 import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.runtime.AgentExternalArchivePayload
 import io.github.mangi.eta.agent.runtime.AgentLiveRunHandoff
 import io.github.mangi.eta.agent.runtime.AgentRuntimeClient
@@ -1123,7 +1127,52 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             }
             // 输入区携带的模型 / 助手 / 思考档位 / 工具开关 → 运行时配置；
             // 取不到（理论上不会）时退回默认配置。
-            val config = composerState.buildRunConfig() ?: AgentModelClient.loadConfig()
+            val baseConfig = composerState.buildRunConfig() ?: AgentModelClient.loadConfig()
+            // 「翻译屏幕」改走专用翻译模型：Index-Translate 这类端到端翻译模型可直接吃
+            // 截图、直接吐译文，省掉 OCR 与工具往返。取不到翻译模型时保持原配置不变。
+            val config = if (toolPreset == AgentVoiceToolPresets.SCREEN_TRANSLATE) {
+                // resolveForTranslation 同时对齐重连策略并把模型按「支持视觉」处理：
+                // 端点的 vision:false 不可信，截图必须原样进入翻译模型。
+                ModelFeaturePreferences.selection(ModelFeature.TRANSLATE).resolveForTranslation(baseConfig)
+                    ?.let { translate ->
+                        // 只换「模型」这一层：助手身份与工具开关仍随本次入口配置。
+                        translate.copy(
+                            assistantId = baseConfig.assistantId,
+                            terminalTools = baseConfig.terminalTools,
+                            browserTools = baseConfig.browserTools,
+                            screenTools = baseConfig.screenTools,
+                            deviceTools = baseConfig.deviceTools,
+                            personalTools = baseConfig.personalTools,
+                        )
+                    }
+            } else {
+                null
+            } ?: baseConfig
+            // 翻译图片兜底：翻译模型不一定能读图。用户为翻译场景单独配置识别模型时，
+            // 先把截图逐字转写，翻译模型只处理文本；转写失败则退回「图片直发翻译模型」。
+            val translatedScreenText =
+                if (toolPreset == AgentVoiceToolPresets.SCREEN_TRANSLATE && runImages.isNotEmpty()) {
+                    ModelFeaturePreferences.selection(ModelFeature.TRANSLATE_VISION)
+                        .resolveTranscription(baseConfig)
+                        ?.let { vision ->
+                            runImages.mapNotNull { image ->
+                                runCatching {
+                                    AgentImageTranscription.transcribe(
+                                        config = vision,
+                                        imageReference = image.reference,
+                                        controller = AgentRunController(),
+                                        sessionId = conversationKey,
+                                    )
+                                }.getOrNull()?.takeIf { it.isNotBlank() }
+                            }.joinToString("\n\n").ifBlank { null }
+                        }
+                } else {
+                    null
+                }
+            val runPrompt = translatedScreenText
+                ?.let { "$runtimePrompt\n\n[屏幕文字]\n$it" }
+                ?: runtimePrompt
+            val runImagesToSend = if (translatedScreenText != null) emptyList() else runImages
             val payload = AgentExternalArchivePayload(
                 userText = runtimePrompt,
                 conversationKey = conversationKey,
@@ -1150,9 +1199,9 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                     // 分支；allowUnmeasuredContextSend 同样按该分支置 true。
                     turnId = runId,
                     assistantId = config.assistantId,
-                    prompt = runtimePrompt,
+                    prompt = runPrompt,
                     config = config,
-                    images = runImages,
+                    images = runImagesToSend,
                     history = conversationHistory,
                     historyAlreadyCompacted = true,
                     modelSessionId = conversationKey,
@@ -1178,7 +1227,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                 if (activeRunHandoff?.runId == runId) activeRunHandoff = null
                 if (result.ok) {
                     conversationHistory = conversationHistory +
-                        AgentModelClient.buildUserHistoryMessage(runtimePrompt, runImages) +
+                        AgentModelClient.buildUserHistoryMessage(runPrompt, runImagesToSend) +
                         result.transcript
                     uiState = uiState.copy(
                         phase = EtaVoicePhase.READY,

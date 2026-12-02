@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
     /** 取码通知点击请求令牌；每次点击自增，AgentAppRoot 消费后复位。 */
     private var openPickupCodesRequest by mutableStateOf(0)
     private var inboundShareUris by mutableStateOf<List<String>>(emptyList())
+    /** 划词翻译请求令牌：每次收到 PROCESS_TEXT 自增，AgentAppRoot 消费后复位。 */
+    private var processTextRequest by mutableStateOf(0)
+    /** 划词翻译带进来的选中文本。 */
+    private var processTextValue by mutableStateOf("")
     private var appliedPredictiveBackEnabled = true
     private var refreshRateWindowResumed = false
     private var previousPreferredRefreshRate: Float? = null
@@ -119,6 +123,12 @@ class MainActivity : ComponentActivity() {
                         openPickupCodesRequest = openPickupCodesRequest,
                         inboundShareUris = inboundShareUris,
                         onInboundShareConsumed = { inboundShareUris = emptyList() },
+                        processTextRequest = processTextRequest,
+                        processTextValue = processTextValue,
+                        onProcessTextConsumed = {
+                            processTextRequest = 0
+                            processTextValue = ""
+                        },
                         onLiveTargetConsumed = { liveTargetConversationId = null },
                         onOpenPickupCodesRequestConsumed = { openPickupCodesRequest = 0 },
                         onVoiceSettingsRequestConsumed = { openVoiceSettingsRequest = 0 },
@@ -161,6 +171,7 @@ class MainActivity : ComponentActivity() {
         updateAssistantVoiceSettingsRequest(intent)
         updateNotificationTarget(intent)
         consumeShareIntent(intent)
+        consumeProcessTextIntent(intent)
     }
 
     private fun applyPreferredRefreshRate() {
@@ -185,6 +196,24 @@ class MainActivity : ComponentActivity() {
         } finally {
             Trace.endSection()
         }
+    }
+
+    /**
+     * 划词翻译入口：系统文本选择菜单里的「翻译」会带 `ACTION_PROCESS_TEXT` 与
+     * `EXTRA_PROCESS_TEXT` 拉起本 Activity。读取后立即清 extra，避免 recreate 重放。
+     *
+     * 文本为空或纯空白时忽略（系统对空选择不会给菜单项，这里只是兜底）。
+     */
+    private fun consumeProcessTextIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_PROCESS_TEXT) return
+        @Suppress("DEPRECATION")
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
+        intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+        intent.removeExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
+        intent.action = null
+        if (text.isBlank()) return
+        processTextValue = text
+        processTextRequest++
     }
 
     private fun consumeShareIntent(intent: Intent?) {

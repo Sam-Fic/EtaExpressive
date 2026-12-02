@@ -1472,6 +1472,8 @@
   <string name="tool_ui_set_volume_85a691">設定音量</string>
   <string name="tool_ui_text_to_speech">語音朗讀</string>
   <string name="tool_ui_text_to_speech_summary">用已設定的朗讀引擎把文字說出來</string>
+  <string name="tool_ui_translate">翻譯</string>
+  <string name="tool_ui_translate_summary">用翻譯模型翻譯文字，或圖片/截圖裡的文字</string>
   <string name="tool_ui_read_pictures_ae993b">讀取圖片或影片</string>
   <string name="tool_ui_read_pictures_of_known_paths_and_hand_them_over__7f9569">讀取已知路徑的圖片或影片；影片會抽取封面幀交給視覺模型</string>
   <string name="tool_ui_read_the_current_node_and_attach_the_original_im_df1fec">讀取目前節點，必要時附原圖</string>
@@ -1797,6 +1799,7 @@
   <string name="chat_queue_steer_now">立即傳送</string>
   <string name="chat_queue_remove">移除排隊訊息</string>
   <string name="tool_web_search">搜尋網頁</string>
+  <string name="tool_translate">翻譯</string>
   <string name="tool_web_search_description">未使用 Provider 託管搜尋時檢索公開網頁，返回標題、連結與摘要，可在網頁工具服務中切換內建、DeepSeek 或自訂介面</string>
   <string name="tool_fetch_url">讀取網頁正文</string>
   <string name="tool_fetch_url_description">讀取網頁正文並分頁續讀，支援內建靜態抓取、DeepSeek 或自訂介面，失敗時自動回退到本地靜態抓取</string>
@@ -2329,6 +2332,11 @@
   <string name="settings_model_features">模型功能</string>
   <string name="auxiliary_vision_title">輔助視覺模型</string>
   <string name="title_model_title">標題模型</string>
+  <string name="translate_model_title">翻譯模型</string>
+  <string name="process_text_translate_prompt">翻譯下面這段選取的文字。請呼叫 translate 工具，然後只給出譯文：\n\n%1$s</string>
+  <string name="translate_model_description">「翻譯螢幕」與對話內 translate 工具共用。截圖直接作為圖片送給該模型、取回譯文，不做 OCR。優先選能讀圖的模型（例如 B 站 Index-Translate）</string>
+  <string name="translate_vision_model_title">翻譯圖片辨識</string>
+  <string name="translate_vision_model_description">可選。設定後先把截圖或圖片裡的文字逐字轉寫，再交給翻譯模型翻譯，翻譯模型可以只支援文字。不設定則把圖片直接送給翻譯模型</string>
   <string name="model_feature_custom">使用自訂模型</string>
   <string name="model_feature_select">選擇模型</string>
   <string name="model_feature_missing">未選擇或模型不可用</string>
@@ -2942,6 +2950,7 @@
   <string name="trace_action_wait_package">等待應用程式就緒</string>
   <string name="trace_action_panel">開啟系統面板</string>
   <string name="trace_action_read_image">查看圖片或影片</string>
+  <string name="trace_action_translate">翻譯內容</string>
   <string name="trace_action_delegate">委派子代理任務</string>
   <string name="trace_action_workspace">管理任務工作區</string>
   <string name="trace_action_task_result">查詢子代理結果</string>

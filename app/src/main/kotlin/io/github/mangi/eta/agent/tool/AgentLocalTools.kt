@@ -68,6 +68,7 @@ import io.github.mangi.eta.agent.terminal.terminalEnvironment
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.SharedFolderMounts
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.agent.voice.EtaScreenInterfaceLocale
 import io.github.mangi.eta.agent.voice.tts.SpeechPlayback
 import io.github.mangi.eta.agent.voice.tts.AGENT_SPEECH_OWNER
 import io.github.mangi.eta.agent.voice.tts.AgentSpeechReport
@@ -175,6 +176,13 @@ internal class AgentLocalTools(
     },
     /** 当前会话 id，用于把子代理组应用到本会话。 */
     private val agentConversationId: String = "",
+    /**
+     * 对话内翻译的执行体（文本 + 可选图片 data URL → 译文）。
+     *
+     * 由 runtime 注入 `AgentTranslateTool`：翻译模型配置解析与请求都在 model 层，
+     * 本类只负责取图与参数校验。null = 本 run 没有翻译能力，调用时回退为明确报错。
+     */
+    private val translateExecutor: ((String, String, String?) -> String)? = null,
     /**
      * 动态延迟组（MCP server）：tools_use_group / tools_search 与静态组同一套闸门。
      * 成员由各 run 的 MCP 快照决定，run 内冻结。
@@ -1077,6 +1085,7 @@ internal class AgentLocalTools(
             when (toolCall.name) {
                 "get_current_context" -> textResult(DeviceContextTool.current(context))
                 "text_to_speech" -> textResult(textToSpeech(args))
+                "translate" -> textResult(translate(args))
                 "search_apps" -> textResult(searchApps(args))
                 "launch_app" -> textResult(launchApp(prepared ?: prepareLaunchApp(args), route == AgentSelfAppSurface.Route.SELF_LAUNCH, args))
                 "inspect_virtual_backend" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplayBackendBridge.inspect(context).toString())
@@ -3002,6 +3011,34 @@ internal class AgentLocalTools(
 
     private fun textResult(content: String): AgentModelClient.ToolResult =
         AgentModelClient.ToolResult(content)
+
+    /**
+     * 对话内翻译：文本直传翻译模型；带 path 时先按 `read_image` 的同一套规则取图
+     * （路径校验、大小限制、视频抽帧），把 data URL 交给翻译模型端到端识别并翻译。
+     */
+    private fun translate(args: JSONObject): String {
+        val text = args.optString("text").trim()
+        if (text.isBlank()) throw InvalidToolArgumentException("text is required")
+        if (text.length > 8_000) throw InvalidToolArgumentException("text is too long")
+        val executor = translateExecutor
+            ?: return errorResult(
+                "TRANSLATE_UNAVAILABLE",
+                "本次运行没有翻译能力；请提示用户在 设置 → 翻译模型 中配置翻译模型",
+            )
+        val path = args.optString("path").trim()
+        val imageReference = if (path.isBlank()) {
+            null
+        } else {
+            // 与 read_image 同一套取图规则（路径校验、大小限制、视频抽帧），但不要求终端/文件档位：
+            // 翻译图片本身不是文件管理操作。取图失败时原样透传 read_image 的错误码与提示。
+            val read = imageTools.readImage(JSONObject().put("path", path))
+            read.images.firstOrNull()?.reference ?: return read.content
+        }
+        val target = args.optString("target_language").trim()
+            // 与浮窗预设排序共用同一份「界面语言是否中文」判定（尊重 per-app 语言）。
+            .ifBlank { if (EtaScreenInterfaceLocale.isChinese(context)) "Chinese" else "English" }
+        return executor(text, target, imageReference)
+    }
 
     private data class ScreenPoint(val x: Int, val y: Int)
 

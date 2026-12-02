@@ -1341,6 +1341,8 @@
   <string name="tool_ui_set_volume_85a691">Set volume</string>
   <string name="tool_ui_text_to_speech">Speak aloud</string>
   <string name="tool_ui_text_to_speech_summary">Have the assistant speak text with the configured TTS engine</string>
+  <string name="tool_ui_translate">Translate</string>
+  <string name="tool_ui_translate_summary">Translate text or the text in an image/screenshot with the translation model</string>
   <string name="tool_ui_read_pictures_ae993b">Read photos or videos</string>
   <string name="tool_ui_read_pictures_of_known_paths_and_hand_them_over__7f9569">Read a photo or video at a known path; videos attach a preview frame for the vision model</string>
   <string name="tool_ui_read_the_current_node_and_attach_the_original_im_df1fec">Read the current node and attach the original image if necessary</string>
@@ -1677,6 +1679,7 @@
   <string name="chat_queue_steer_now">Send now</string>
   <string name="chat_queue_remove">Remove from queue</string>
   <string name="tool_web_search">Search the web</string>
+  <string name="tool_translate">Translate</string>
   <string name="tool_web_search_description">Search public web pages when provider-hosted search is not used; returns titles, links and snippets. Builtin, DeepSeek and custom endpoints are configurable in web tools settings</string>
   <string name="tool_fetch_url">Read page content</string>
   <string name="tool_fetch_url_description">Read static web page content with paging; supports builtin static fetching, DeepSeek or custom endpoints and falls back to local fetching on failure</string>
@@ -2350,6 +2353,11 @@
   <string name="settings_model_features">Model features</string>
   <string name="auxiliary_vision_title">Auxiliary vision model</string>
   <string name="title_model_title">Title model</string>
+  <string name="translate_model_title">Translation model</string>
+  <string name="process_text_translate_prompt">Translate the following selected text. Call the translate tool with it, then show the translation only:\n\n%1$s</string>
+  <string name="translate_model_description">Used by screen translation and the translate tool. Screenshots are sent to this model as images and come back as translated text, with no OCR step. A model that accepts image input (for example Bilibili Index-Translate) works best</string>
+  <string name="translate_vision_model_title">Translation image reader</string>
+  <string name="translate_vision_model_description">Optional. When set, images and screenshots are first transcribed into text by this vision model, then translated — so the translation model can be text-only. Leave it unset to send images straight to the translation model</string>
   <string name="model_feature_custom">Use a custom model</string>
   <string name="model_feature_select">Select model</string>
   <string name="model_feature_missing">Not selected or unavailable</string>
@@ -2966,6 +2974,7 @@
   <string name="trace_action_wait_package">Wait for app</string>
   <string name="trace_action_panel">Open system panel</string>
   <string name="trace_action_read_image">View image or video</string>
+  <string name="trace_action_translate">Translate content</string>
   <string name="trace_action_delegate">Delegate sub-agent task</string>
   <string name="trace_action_workspace">Manage task workspace</string>
   <string name="trace_action_task_result">Get sub-agent result</string>

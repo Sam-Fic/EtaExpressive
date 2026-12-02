@@ -31,6 +31,8 @@ internal fun AppRoute.frameDiagnosticPage(): FrameDiagnosticPage = when (this) {
     AppRoute.MimoVoices -> FrameDiagnosticPage.VoiceSettings
     AppRoute.AuxiliaryVision -> FrameDiagnosticPage.AuxiliaryVision
     AppRoute.TitleModel -> FrameDiagnosticPage.TitleModel
+    AppRoute.TranslateModel -> FrameDiagnosticPage.TranslateModel
+    AppRoute.TranslateVisionModel -> FrameDiagnosticPage.TranslateVisionModel
     AppRoute.ErrorReconnectSettings -> FrameDiagnosticPage.ErrorReconnectSettings
     AppRoute.LiveActivitySettings -> FrameDiagnosticPage.Settings
     AppRoute.WebToolsSettings -> FrameDiagnosticPage.Settings

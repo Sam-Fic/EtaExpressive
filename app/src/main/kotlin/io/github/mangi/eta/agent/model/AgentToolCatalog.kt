@@ -140,6 +140,7 @@ internal object AgentToolCatalog {
             entryScreenFallback = entryScreenFallback,
         )
         if (basicTools) AgentSpeechToolCatalog.appendTo(emitted)
+        if (basicTools) AgentTranslateToolCatalog.appendTo(emitted)
         if (screenTools) {
             AgentGestureToolCatalog.appendTo(emitted)
             AgentTextSystemToolCatalog.appendTo(emitted)
