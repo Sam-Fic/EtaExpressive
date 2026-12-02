@@ -179,6 +179,11 @@ internal object AgentRiskPolicy {
                 else -> low()
             }
 
+            // root 下的文件读写没有路径白名单：读可能拿到其他应用私有数据，
+            // 写可能覆盖系统/应用文件，必须进入确认闸门。
+            "read_file" -> medium("读取设备文件：可能包含其他应用的私有数据或凭据")
+            "write_file" -> high("写入设备文件：可覆盖系统与应用数据，且不一定能撤销")
+
             "appops_control" -> if (action == "set") {
                 high("修改应用的底层权限（AppOps）：可能导致应用偷偷获得或失去敏感能力")
             } else {
@@ -225,6 +230,14 @@ internal object AgentRiskPolicy {
 
             "memory_write" -> when (args.optString("mode").trim().lowercase(Locale.ROOT)) {
                 "clear" -> fatal("清空全部助手记忆：MEMORY.md 的内容会被整体删除且无法恢复")
+                else -> low()
+            }
+
+            // 米家直连：读类动作低风险；会改变真实设备状态的动作必须先确认。
+            // call_action 可触发门锁/摄像头等不可逆动作，按高风险逐次确认。
+            "mijia_control" -> when (action) {
+                "call_action" -> high("执行米家设备动作：可能开门/解锁或改变设备状态，且无法撤销")
+                "set_prop", "voice_command" -> medium("控制米家智能家居设备：会改变真实设备状态")
                 else -> low()
             }
 

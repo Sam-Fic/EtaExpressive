@@ -98,6 +98,39 @@ internal object AgentDangerousOperationPolicy {
             review,
         )
 
+    /**
+     * MCP 工具的判定：工具名由远端服务器动态生成，[AgentRiskPolicy] 的静态表覆盖不到。
+     * 以 MCP 服务端声明的 annotations 为准：
+     * - `readOnlyHint = true` → 低风险，直接放行；
+     * - `destructiveHint = true` → 高风险，逐次确认；
+     * - 未声明或其余情况 → 中风险，本会话确认一次。
+     *
+     * 注解只是服务端自述，宁可把「未声明只读」当有副作用，也不让 MCP 绕过确认闸门。
+     */
+    fun decisionForMcp(
+        toolName: String,
+        argumentsJson: String,
+        readOnlyHint: Boolean?,
+        destructiveHint: Boolean?,
+        mode: AgentToolReviewMode = AgentToolReviewMode.from(Prefs.toolReviewMode()),
+        runId: String = "",
+        conversationId: String = "",
+        review: ((String, String, AgentRiskAssessment) -> AgentToolReviewVerdict?)? = null,
+    ): ToolExecutionDecision.Reject? {
+        val assessment = when {
+            readOnlyHint == true -> AgentRiskAssessment(AgentRiskLevel.LOW)
+            destructiveHint == true -> AgentRiskAssessment(
+                AgentRiskLevel.HIGH,
+                listOf("MCP 工具声明可能造成破坏性修改"),
+            )
+            else -> AgentRiskAssessment(
+                AgentRiskLevel.MEDIUM,
+                listOf("MCP 工具未声明只读，可能存在副作用"),
+            )
+        }
+        return decide(toolName, argumentsJson, assessment, mode, runId, conversationId, review)
+    }
+
     private fun decide(
         toolName: String,
         argumentsJson: String,
