@@ -225,7 +225,12 @@ internal class AgentSelfModelTools(private val context: Context) {
         val modelInput = args.optString("model").trim()
         if (modelInput.isBlank()) return error("INVALID_ARGUMENT", "save_model 需要提供 model")
         val existing = findModel(provider, modelInput)
-            ?: return error("MODEL_NOT_FOUND", "供应商 ${provider.name} 下找不到模型：$modelInput")
+            ?: return error(
+                "MODEL_NOT_FOUND",
+                "供应商 ${provider.name} 下找不到模型：$modelInput。" +
+                    "save_model 只修改已存在的模型；新建模型请用 save_provider 的 models 数组，" +
+                    "或先调用 fetch_models 并传 add_new=true。",
+            )
         listOf("vision", "reasoning").firstOrNull { key ->
             args.has(key) && args.optString(key).trim() !in TRI_STATES
         }?.let { return error("INVALID_ARGUMENT", "$it 只接受 on / off / auto") }
@@ -310,6 +315,14 @@ internal class AgentSelfModelTools(private val context: Context) {
             .put("added", added)
             .put("new_model_count", fresh.size)
             .put("new_models", listed)
+            .put(
+                "message",
+                when {
+                    added > 0 -> "已写入 $added 个新模型。"
+                    fresh.isNotEmpty() -> "发现 ${fresh.size} 个新模型但未写入；需要入库请带 add_new=true 再调用一次。"
+                    else -> ""
+                },
+            )
             .put("effect", "next_reply")
             .toString()
     }
