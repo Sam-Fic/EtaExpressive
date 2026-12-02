@@ -121,7 +121,7 @@ class SubAgentCatalogUiContractTest(unittest.TestCase):
                 'sas_disabled_badge', 'sas_hidden_badge',
                 'sas_auto_delegation_off_hint', 'sas_delegation_global_off',
                 'sas_running_tasks_title', 'sas_running_tasks_empty',
-                'settings_subagent_tools_summary', 'settings_subagent_entry_summary')
+                'settings_subagent_entry_summary')
         for rel in ('values/strings.xml', 'values-b+zh+Hans/strings.xml', 'values-b+zh+Hant/strings.xml'):
             text = (RES / rel).read_text()
             for key in keys:

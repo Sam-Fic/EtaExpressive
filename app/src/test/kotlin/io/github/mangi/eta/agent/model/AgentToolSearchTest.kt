@@ -182,10 +182,7 @@ class AgentToolSearchTest {
 
     /** tools_search 与 tools_use_group 同一门面：有可打开组才下发，全部打开后消失。 */
     @Test fun searchToolOnlyEmittedWhenGroupsOpenable() {
-        fun emittedTools(
-            opened: Set<String>,
-            toolSearchEnabled: Boolean = true,
-        ): Set<String> =
+        fun emittedTools(opened: Set<String>): Set<String> =
             AgentToolCatalog.build(
                 terminalTools = true,
                 browserTools = true,
@@ -193,7 +190,6 @@ class AgentToolSearchTest {
                 personalTools = true,
                 extensionsTools = true,
                 openedToolGroups = opened,
-                toolSearchEnabled = toolSearchEnabled,
             ).let { tools ->
                 (0 until tools.length()).mapTo(mutableSetOf()) {
                     tools.getJSONObject(it).getJSONObject("function").getString("name")
@@ -203,29 +199,6 @@ class AgentToolSearchTest {
         val allOpened = AgentToolGroups.deferredGroups.mapTo(mutableSetOf()) { it.id }
         assertFalse(AgentToolSearchCatalog.SEARCH in emittedTools(allOpened))
         assertFalse(AgentToolGroupCatalog.USE_GROUP in emittedTools(allOpened))
-    }
-
-    /** 按组档（最初行为）：tools_search 不下发，tools_use_group 照常，其余目录不变。 */
-    @Test fun groupModeKeepsUseGroupButDropsSearchTool() {
-        fun emittedTools(toolSearchEnabled: Boolean): Set<String> =
-            AgentToolCatalog.build(
-                terminalTools = true,
-                browserTools = true,
-                deviceTools = true,
-                personalTools = true,
-                extensionsTools = true,
-                toolSearchEnabled = toolSearchEnabled,
-            ).let { tools ->
-                (0 until tools.length()).mapTo(mutableSetOf()) {
-                    tools.getJSONObject(it).getJSONObject("function").getString("name")
-                }
-            }
-        val groupMode = emittedTools(toolSearchEnabled = false)
-        val searchMode = emittedTools(toolSearchEnabled = true)
-        assertFalse(AgentToolSearchCatalog.SEARCH in groupMode)
-        assertTrue(AgentToolGroupCatalog.USE_GROUP in groupMode)
-        // 除 tools_search 外目录完全一致：按组档只是去掉搜索入口，不改延迟折叠。
-        assertEquals(searchMode - AgentToolSearchCatalog.SEARCH, groupMode)
     }
 
     @Test fun searchToolSurvivesPerToolDisables() {

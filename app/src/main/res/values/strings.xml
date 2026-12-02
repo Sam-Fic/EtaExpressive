@@ -193,7 +193,6 @@
   <string name="app_press_back_again_to_exit">Press back again to exit</string>
   <string name="settings_diagnostics">Diagnostics</string>
   <string name="settings_file_logging">Record diagnostic logs</string>
-  <string name="settings_file_logging_summary">On-device runtime logs and redacted tool-call diagnostics are saved (not commands, argument values or keys)</string>
   <string name="settings_file_logging_summary_off">No new logs are recorded; existing logs are kept</string>
   <string name="settings_export_logs">Export logs</string>
   <string name="settings_search_hint">Search settings</string>
@@ -466,6 +465,8 @@
   <string name="pickup_local_ocr_only_title">Local-only recognition</string>
   <string name="pickup_local_ocr_only_summary">With the pickup chip, local OCR recognizes, saves and alerts directly without a model round trip</string>
   <string name="pickup_local_ocr_only_summary_off">Recognition results are confirmed and saved by the model</string>
+  <string name="pickup_local_ocr_only_requires_ocr">Requires Pickup code recognition in Settings → Model providers → Traditional OCR</string>
+  <string name="pickup_ocr_card_disabled">Traditional OCR is off. Enable it in Settings → Model providers → Traditional OCR</string>
   <string name="pickup_ocr_card_running">Recognizing pickup codes on screen…</string>
   <string name="pickup_ocr_card_done">Screen pickup code recognition finished</string>
   <string name="pickup_ocr_card_none">No pickup codes recognized</string>
@@ -784,15 +785,12 @@
   <string name="settings_extensions_tools_summary">Let the model manage Eta itself (models, sub-agents, history, MCP, settings), write its own recipe tools, install Skills and write long-term memory</string>
   <string name="tools_per_tool_switch_hint">Turn off a single tool to hide it even while its group is enabled</string>
   <string name="tools_loading_mode_title">Progressive tool loading</string>
-  <string name="tools_loading_mode_summary">Deferred tools unlock per tool or per group; new conversations pick it up</string>
-  <string name="tools_loading_mode_search">Per tool</string>
-  <string name="tools_loading_mode_group">By group</string>
+  <string name="tools_loading_mode_summary">Deferred tools unlock on demand; new conversations pick it up</string>
+  <string name="tools_loading_mode_search">On demand</string>
   <string name="tools_loading_mode_off">Off</string>
-  <string name="tools_loading_mode_search_effect">Searching by tool unlocks the owning group; deferred tools load through tool_call so the cached prefix stays stable; applies to new conversations or after context compaction</string>
-  <string name="tools_loading_mode_group_effect">Groups open whole via tools_use_group; deferred tools load through tool_call so the cached prefix stays stable; applies to new conversations or after context compaction</string>
+  <string name="tools_loading_mode_search_effect">tools_search finds tools by keyword and unlocks their group; parameters are read per tool; applies to new conversations or after context compaction</string>
   <string name="tools_loading_mode_off_effect">Send the full tool catalog; applies to new conversations or after context compaction</string>
-  <string name="tools_loading_mode_search_hint">Search, then unlock its group</string>
-  <string name="tools_loading_mode_group_hint">Open the whole group at once</string>
+  <string name="tools_loading_mode_search_hint">Keyword search, unlocks the owning group</string>
   <string name="tools_loading_mode_off_hint">Send the full catalog</string>
   <string name="tools_mcp_deferred_title">Load MCP tools on demand</string>
   <string name="tools_mcp_deferred_summary">Each MCP server loads as a deferred group like built-in tools</string>
@@ -854,7 +852,6 @@
   <string name="settings_tool_review_mode_off_hint">No confirmations at all</string>
   <string name="settings_tool_review_timeout_value">%1$d s</string>
   <string name="settings_subagent_tools">Allow sub-agents</string>
-  <string name="settings_subagent_tools_summary">Master switch: when off, no conversation can delegate new tasks</string>
   <string name="settings_subagent_entry_summary">Manage sub-agents and whether this conversation can delegate</string>
   <string name="settings_screen_tools">Screen observation and GUI</string>
   <string name="settings_screen_tools_summary">Let the model read UI nodes and tap, swipe, type and press keys. Turn this off to remove every accessibility GUI tool</string>
@@ -2369,9 +2366,9 @@
   <string name="title_model_title">Title model</string>
   <string name="translate_model_title">Translation model</string>
   <string name="process_text_translate_prompt">Translate the following selected text. Call the translate tool with it, then show the translation only:\n\n%1$s</string>
-  <string name="translate_model_description">Used by screen translation and the translate tool. Screenshots are sent to this model as images and come back as translated text, with no OCR step. A model that accepts image input (for example Bilibili Index-Translate) works best</string>
+  <string name="translate_model_description">Used by screen translation and the translate tool. Screenshots are sent to this model as images by default. When the translation vision model is configured, or Traditional OCR's \"Prefer local OCR for image translation\" is on, text is transcribed first. A model that accepts image input (for example Bilibili Index-Translate) works best</string>
   <string name="translate_vision_model_title">Translation image reader</string>
-  <string name="translate_vision_model_description">Optional. When set, images and screenshots are first transcribed into text by this vision model, then translated — so the translation model can be text-only. Leave it unset to send images straight to the translation model</string>
+  <string name="translate_vision_model_description">Optional. When configured, this vision model is used first by default. When Traditional OCR's \"Prefer local OCR for image translation\" is on, local OCR runs first and this model becomes the fallback. Transcribed text is then sent to the translation model, which can be text-only</string>
   <string name="model_feature_custom">Use a custom model</string>
   <string name="model_feature_select">Select model</string>
   <string name="model_feature_missing">Not selected or unavailable</string>
@@ -3293,6 +3290,9 @@
   <string name="media_settings_entry_summary">Model, scan scope and index for searching photos, videos and files by meaning</string>
   <string name="media_model_group">Embedding model</string>
   <string name="media_model_title">Model</string>
+  <string name="media_model_source_title">Download source</string>
+  <string name="media_model_source_hugging_face">Hugging Face</string>
+  <string name="media_model_source_hf_mirror">Hugging Face mirror</string>
   <string name="media_status_last_built">Built %1$s</string>
   <string name="media_status_never_built">No index built yet</string>
   <string name="media_model_omnimodal">Multimodal 740M</string>

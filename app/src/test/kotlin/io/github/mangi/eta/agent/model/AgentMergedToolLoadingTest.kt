@@ -4,17 +4,15 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 三档合并的目录合同：suffix（缓存优先转发）不再是独立档位，而是 search/group 档的
- * 底座——延迟组工具一律经 `tool_call` 转发（组加载回执进历史尾部），高频组经会话级
+ * 合并后的目录合同：渐进加载只有「按需加载 / 关闭」两档，转发（原 suffix 底座）
+ * 常驻——延迟组工具一律经 `tool_call` 转发（组加载回执进历史尾部），高频组经会话级
  * 原生集合（[AgentModelClient.resolveNativeGroups]）仍拿原生 schema。
  *
- * 这里盯真实请求字节：同一 run 内打开组不得改写 tools 与 system 一个字节；
- * 两个转发档的唯一差别只剩 tools_search 在不在目录里。
+ * 这里盯真实请求字节：同一 run 内打开组不得改写 tools 与 system 一个字节。
  */
 class AgentMergedToolLoadingTest {
     private class Prefix(val tools: String, val system: String)
@@ -64,33 +62,6 @@ class AgentMergedToolLoadingTest {
         assertEquals(2, prefixes.size)
         assertEquals("第 2 轮 tools 字节变了", prefixes[0].tools, prefixes[1].tools)
         assertEquals("第 2 轮 system 字节变了", prefixes[0].system, prefixes[1].system)
-    }
-
-    @Test fun groupModeDiffersFromSearchOnlyByTheSearchTool() {
-        val names = mutableListOf<Set<String>>()
-        val provider = ScriptedProvider(listOf(
-            { request, _ ->
-                names += request.toolNames()
-                assistant(content = "好", finishReason = "stop")
-            },
-        ))
-
-        AgentModelClient.complete(
-            config = modelConfig(),
-            prompt = "帮我看看这段逻辑",
-            provider = provider,
-            toolLoadingSuffixMode = true,
-            toolLoadingSearchEnabled = false, // group 档：不下发 tools_search
-            sessionId = "merged-group-forward",
-            openedToolGroupsProvider = { emptySet() },
-            toolExecutor = AgentModelClient.ToolExecutor { AgentModelClient.ToolResult("""{"ok":true}""") },
-        )
-
-        val tools = names.single()
-        assertTrue("按组档同样走转发", AgentToolGroupCatalog.CALL in tools)
-        assertTrue(AgentToolGroupCatalog.USE_GROUP in tools)
-        assertFalse("按组档不下发 tools_search", AgentToolSearchCatalog.SEARCH in tools)
-        assertTrue("延迟组未加载，schema 不进 tools", "set_volume" !in tools)
     }
 
     private fun ProviderRequest.toolNames(): Set<String> = buildSet {

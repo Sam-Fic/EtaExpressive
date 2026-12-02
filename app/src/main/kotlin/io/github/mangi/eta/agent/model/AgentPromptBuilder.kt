@@ -33,6 +33,8 @@ internal object AgentPromptBuilder {
         openedToolGroups: Set<String> = emptySet(),
         /** 缓存优先档：延迟组工具经 tool_call 调用，组索引的说明随之改写。 */
         groupCallsViaToolCall: Boolean = false,
+        /** 本轮是否下发 `tools_search`；组索引的引导文案必须与真实目录一致。 */
+        toolSearchEnabled: Boolean = true,
         /** 结果解读规则是否常驻系统前缀；见 [buildSystemMessages]。 */
         delegationResultRuleInPrefix: Boolean = false,
         /**
@@ -81,6 +83,7 @@ internal object AgentPromptBuilder {
             interactiveModeEnabled = interactiveModeEnabled,
             openedToolGroups = openedToolGroups,
             groupCallsViaToolCall = groupCallsViaToolCall,
+            toolSearchEnabled = toolSearchEnabled,
             disabledCapabilities = disabledCapabilities,
             delegationResultRuleInPrefix = delegationResultRuleInPrefix,
             callableTools = callableTools,
@@ -278,6 +281,8 @@ internal object AgentPromptBuilder {
         openedToolGroups: Set<String> = emptySet(),
         /** 缓存优先档：延迟组工具经 tool_call 调用，组索引的说明随之改写。 */
         groupCallsViaToolCall: Boolean = false,
+        /** 本轮是否下发 `tools_search`；组索引的引导文案必须与真实目录一致。 */
+        toolSearchEnabled: Boolean = true,
         /** 决定「关闭说明」内容；默认从 config 与既有开关推导，与目录同源。 */
         disabledCapabilities: AgentToolGroups.ToolSwitchState? = null,
         /**
@@ -741,7 +746,12 @@ internal object AgentPromptBuilder {
         // 组索引必须保留——它是模型在闲聊误判后发现自己有终端、浏览器等能力的唯一线索。
         if (!trimChatSections || groupDiscoveryUnrestricted) {
             if (!pureChat) {
-                AgentToolGroups.indexMessage(availability, dynamicToolGroups, groupCallsViaToolCall)?.let { index ->
+                AgentToolGroups.indexMessage(
+                    availability,
+                    dynamicToolGroups,
+                    groupCallsViaToolCall,
+                    searchAvailable = toolSearchEnabled,
+                )?.let { index ->
                     messages.put(
                         systemMessage(
                             if (groupDiscoveryUnrestricted) {

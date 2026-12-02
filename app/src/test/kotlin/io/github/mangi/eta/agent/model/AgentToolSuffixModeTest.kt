@@ -117,10 +117,30 @@ class AgentToolSuffixModeTest {
         val legacy = requireNotNull(AgentToolGroups.indexMessage(availability, callsViaToolCall = false))
         assertNotEquals(suffix, legacy)
         assertTrue(suffix.contains(AgentToolGroupCatalog.CALL))
-        assertTrue("加载后本轮即可调用", suffix.contains("same round"))
+        assertTrue("加载后仍要先按工具取参数", suffix.contains("plus `tool`"))
         assertFalse("原生组已加载，不该再出现在索引里", suffix.contains("id=${AgentToolGroups.DEVICE_GROUP.id} |"))
         assertTrue(legacy.contains("next round"))
         assertFalse(legacy.contains(AgentToolGroupCatalog.CALL))
+    }
+
+    @Test fun indexOnlyAdvertisesSearchWhenItIsEmitted() {
+        val availability = AgentToolGroups.availability(setOf(AgentToolGroups.DEVICE_GROUP.id)) { true }
+        val withSearch = requireNotNull(
+            AgentToolGroups.indexMessage(availability, callsViaToolCall = true, searchAvailable = true),
+        )
+        val withoutSearch = requireNotNull(
+            AgentToolGroups.indexMessage(availability, callsViaToolCall = true, searchAvailable = false),
+        )
+        assertTrue(AgentToolSearchCatalog.SEARCH in withSearch)
+        // 预设运行/off 档目录里没有 tools_search，提示点名它就只剩一次必然失败的调用。
+        assertFalse(
+            "不下发 tools_search 时索引不能宣传它",
+            withoutSearch.contains(AgentToolSearchCatalog.SEARCH),
+        )
+        assertTrue(
+            "没有搜索入口时仍要指引经转发调用",
+            withoutSearch.contains(AgentToolGroupCatalog.CALL),
+        )
     }
 
     @Test fun everyDeferredGroupCarriesUsageTextForTheLoadReceipt() {

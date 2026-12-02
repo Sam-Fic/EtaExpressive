@@ -121,12 +121,7 @@ internal object AgentModelClient {
          */
         toolLoadingFullCatalog: Boolean = false,
         /**
-         * 是否下发 tools_search（渐进加载按工具档）。按组档为 false：模型只能经
-         * tools_use_group 整组打开；off 档下本参数无意义（目录已全量）。
-         */
-        toolLoadingSearchEnabled: Boolean = true,
-        /**
-         * 缓存优先转发（search/group 档）：延迟组工具不进 `tools`，改用固定入口
+         * 缓存优先转发（渐进档）：延迟组工具不进 `tools`，改用固定入口
          * [AgentToolGroupCatalog.CALL] 转发，工具说明作为组加载回执进入历史尾部；
          * 同时启用会话级原生组集合（见 [resolveNativeGroups]）。off 档传 false，
          * 与 [toolLoadingFullCatalog]、预设运行互斥（调用方按会话锁定后传入）。
@@ -370,7 +365,6 @@ internal object AgentModelClient {
                 // 动态延迟组（MCP server）与搜索语料出口：见 AgentToolCatalog.build。
                 dynamicGroups = mcpProjection?.deferredGroups().orEmpty(),
                 searchIndex = searchIndex,
-                toolSearchEnabled = toolLoadingSearchEnabled,
                 // 预设运行：豁免延迟折叠并跳过 tools_search / tools_use_group。
                 presetToolNames = preset,
                 // 缓存优先档：只有会话级原生组的工具进目录，其余改由 tool_call 转发。
@@ -451,6 +445,8 @@ internal object AgentModelClient {
                 initialOpenedGroups
             },
             groupCallsViaToolCall = suffixMode,
+            // 组索引文案必须与目录一致：预设运行与 off 档不下发 tools_search，提示里也不能点名它。
+            toolSearchEnabled = !toolLoadingFullCatalog && effectivePresetTools == null,
             delegationResultRuleInPrefix = delegationResultRuleInPrefix.get(),
             // 提示点名的工具必须真的在目录里：缺席的工具连名字都不出现在提示里。
             callableTools = AgentToolCatalog.toolNames(tools),
@@ -593,6 +589,8 @@ internal object AgentModelClient {
                             // 缓存优先档按会话级原生组渲染 system：任何组开/关都不改文本。
                             openedToolGroups = if (suffixMode) nativeGroups.orEmpty() else nextOpenedGroups,
                             groupCallsViaToolCall = suffixMode,
+                            // 与目录同源：预设运行/off 档没有 tools_search，索引就不宣传它。
+                            toolSearchEnabled = !toolLoadingFullCatalog && effectivePresetTools == null,
                             // 结果解读规则是否常驻前缀：本 run 首次派发走回执，续跑/压缩后才置位。
                             delegationResultRuleInPrefix = delegationResultRuleInPrefix.get(),
                             // 每轮重新捕获：用户可能在两轮之间改了开关。
@@ -947,7 +945,7 @@ internal object AgentModelClient {
     }
 
     /**
-     * 缓存优先转发（search/group 档）的会话级原生组集合。
+     * 缓存优先转发（渐进档）的会话级原生组集合。
      *
      * 集合决定「哪些延迟组下发原生 schema」。它必须在 run 开始前就固定：run 中途变一次，
      * `tools` 就变一次，而 `tools` 排在 system 与历史之前，会连带整段前缀失效。

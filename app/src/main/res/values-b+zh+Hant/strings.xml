@@ -331,7 +331,6 @@
   <string name="app_press_back_again_to_exit">再按一次返回即可離開應用</string>
   <string name="settings_diagnostics">診斷</string>
   <string name="settings_file_logging">記錄診斷日誌</string>
-  <string name="settings_file_logging_summary">在本機記錄執行與去識別化診斷日誌（不含命令、參數與金鑰）</string>
   <string name="settings_file_logging_summary_off">不記錄新日誌；既有日誌保留</string>
   <string name="settings_export_logs">匯出日誌</string>
   <string name="settings_search_hint">搜尋設定項</string>
@@ -841,15 +840,12 @@
   <string name="settings_extensions_tools">Eta 設定與擴充</string>
   <string name="settings_extensions_tools_summary">允許模型管理 Eta 自身（模型、子代理、歷史、MCP、設定）、撰寫自己的配方工具、安裝 Skills 並寫入長期記憶</string>
   <string name="tools_loading_mode_title">工具漸進載入</string>
-  <string name="tools_loading_mode_summary">延遲載入的工具按工具或按組解鎖，新建會話後生效</string>
-  <string name="tools_loading_mode_search">按工具</string>
-  <string name="tools_loading_mode_group">按組</string>
+  <string name="tools_loading_mode_summary">延遲工具按需解鎖，新建會話後生效</string>
+  <string name="tools_loading_mode_search">按需載入</string>
   <string name="tools_loading_mode_off">關閉</string>
-  <string name="tools_loading_mode_search_effect">按工具搜尋解鎖所屬組；延遲組經 tool_call 轉發，以保持快取前綴穩定；新建會話或上下文壓縮後生效</string>
-  <string name="tools_loading_mode_group_effect">用 tools_use_group 整組開啟；延遲組經 tool_call 轉發，以保持快取前綴穩定；新建會話或上下文壓縮後生效</string>
+  <string name="tools_loading_mode_search_effect">用 tools_search 按關鍵詞發現工具並解鎖所屬組；參數按工具讀取；新建會話或上下文壓縮後生效</string>
   <string name="tools_loading_mode_off_effect">傳送完整工具目錄，新建會話或上下文壓縮後生效</string>
-  <string name="tools_loading_mode_search_hint">搜尋後解鎖所屬組</string>
-  <string name="tools_loading_mode_group_hint">整組一次性開啟</string>
+  <string name="tools_loading_mode_search_hint">關鍵詞搜尋，命中即解鎖所屬組</string>
   <string name="tools_loading_mode_off_hint">傳送完整工具目錄</string>
   <string name="tools_mcp_deferred_title">MCP 工具按需載入</string>
   <string name="tools_mcp_deferred_summary">依需求載入每個 MCP 伺服器的工具</string>
@@ -912,7 +908,6 @@
   <string name="settings_tool_review_mode_off_hint">任何呼叫都不確認</string>
   <string name="settings_tool_review_timeout_value">%1$d 秒</string>
   <string name="settings_subagent_tools">允許使用子代理</string>
-  <string name="settings_subagent_tools_summary">總開關：關閉後所有工作階段都不再委派新任務</string>
   <string name="settings_subagent_entry_summary">管理子代理，以及本工作階段是否允許委派</string>
   <string name="settings_screen_tools">螢幕觀察與 GUI 操作</string>
   <string name="settings_screen_tools_summary">允許模型讀取介面節點並點擊、滑動、輸入與按鍵。關閉後不再下發任何無障礙介面工具</string>
@@ -1170,6 +1165,8 @@
   <string name="pickup_local_ocr_only_title">純本地識別</string>
   <string name="pickup_local_ocr_only_summary">點「記取碼」後由本地 OCR 直接識別入庫並提醒，不經模型</string>
   <string name="pickup_local_ocr_only_summary_off">識別結果由模型確認並儲存</string>
+  <string name="pickup_local_ocr_only_requires_ocr">需先到 設定 → 模型供應商 → 傳統 OCR 模型 開啟取碼識別</string>
+  <string name="pickup_ocr_card_disabled">傳統 OCR 已關閉；請到 設定 → 模型供應商 → 傳統 OCR 模型 開啟</string>
   <string name="pickup_ocr_card_running">正在識別屏幕中的取碼…</string>
   <string name="pickup_ocr_card_done">螢幕取碼識別完成</string>
   <string name="pickup_ocr_card_none">未識別到取碼</string>
@@ -2348,9 +2345,9 @@
   <string name="title_model_title">標題模型</string>
   <string name="translate_model_title">翻譯模型</string>
   <string name="process_text_translate_prompt">翻譯下面這段選取的文字。請呼叫 translate 工具，然後只給出譯文：\n\n%1$s</string>
-  <string name="translate_model_description">「翻譯螢幕」與對話內 translate 工具共用。截圖直接作為圖片送給該模型、取回譯文，不做 OCR。優先選能讀圖的模型（例如 B 站 Index-Translate）</string>
+  <string name="translate_model_description">「翻譯螢幕」與對話內 translate 工具共用。截圖預設直接送給該模型；若設定了翻譯圖片辨識，或開啟傳統 OCR 的「圖片翻譯優先使用本地 OCR」，會先轉寫圖中文字再翻譯。優先選能讀圖的模型（例如 B 站 Index-Translate）</string>
   <string name="translate_vision_model_title">翻譯圖片辨識</string>
-  <string name="translate_vision_model_description">可選。設定後先把截圖或圖片裡的文字逐字轉寫，再交給翻譯模型翻譯，翻譯模型可以只支援文字。不設定則把圖片直接送給翻譯模型</string>
+  <string name="translate_vision_model_description">可選。設定後預設優先使用該視覺模型轉寫截圖文字；開啟傳統 OCR 的「圖片翻譯優先使用本地 OCR」後改為本地 OCR 優先，本地文字不足再回退該視覺模型。轉寫後的文字再交給翻譯模型，翻譯模型可以只支援文字</string>
   <string name="model_feature_custom">使用自訂模型</string>
   <string name="model_feature_select">選擇模型</string>
   <string name="model_feature_missing">未選擇或模型不可用</string>
@@ -3259,6 +3256,9 @@
   <string name="media_settings_entry_summary">依語義（而非檔名）搜尋本機圖片、影片與檔案</string>
   <string name="media_model_group">嵌入模型</string>
   <string name="media_model_title">模型</string>
+  <string name="media_model_source_title">下載來源</string>
+  <string name="media_model_source_hugging_face">Hugging Face</string>
+  <string name="media_model_source_hf_mirror">Hugging Face 鏡像</string>
   <string name="media_status_last_built">上次建構 %1$s</string>
   <string name="media_status_never_built">尚未建立索引</string>
   <string name="media_model_omnimodal">全模態 740M</string>

@@ -202,11 +202,6 @@ internal class AgentLocalTools(
     /** 本轮不可用的 MCP server：server 名 → 原因，供 tools_search 未命中回执使用。 */
     private val mcpUnavailableServers: () -> Map<String, String> = { emptyMap() },
     /**
-     * 渐进加载是否为「按工具」档（下发 tools_search）。按组档工具不在目录里，
-     * 正常不会被调用；这里兜底拒绝模型猜名重试，并指回 tools_use_group。
-     */
-    private val toolSearchEnabled: () -> Boolean = { true },
-    /**
      * 判断模型收窄后的可打开组（M2，control 模式）；null = 未接管。
      *
      * 只用于**区分错误来源**：同一个被拒的组，可能是用户关掉的，也可能是判断模型本轮
@@ -221,7 +216,7 @@ internal class AgentLocalTools(
      */
     private val decisionDiscoveryUnrestricted: () -> Boolean = { false },
     /**
-     * 缓存优先转发（search/group 档）：延迟组的工具不下发原生 schema，改为经 `tool_call` 转发。
+     * 缓存优先转发（渐进档）：延迟组的工具不下发原生 schema，改为经 `tool_call` 转发。
      *
      * 打开组时把每个工具的 `name / description / parameters` 作为工具结果回传（历史尾部），
      * 因此请求前缀保持字节稳定；执行侧只多一层「真实名解析 + 真实 schema 校验」，
@@ -566,7 +561,6 @@ internal class AgentLocalTools(
                     // 全开只为拿到该组真实 schema；投影与禁用集仍按同一套判定生效。
                     openedToolGroups = AgentToolGroups.allIds,
                     dynamicGroups = dynamicToolGroups(),
-                    toolSearchEnabled = false,
                 )
             }.getOrNull() ?: return@getOrPut JSONArray()
             JSONArray().also { docs ->
@@ -1161,17 +1155,7 @@ internal class AgentLocalTools(
                 "skills_install_local" -> textResult(skillsInstallLocal(args))
                 AgentToolGroupCatalog.USE_GROUP -> textResult(useToolGroup(args))
                 AgentToolGroupCatalog.CALL -> invokeGroupedTool(args)
-                AgentToolSearchCatalog.SEARCH -> textResult(
-                    if (toolSearchEnabled()) {
-                        searchTools(args)
-                    } else {
-                        errorResult(
-                            code = "TOOL_SEARCH_DISABLED",
-                            message = "当前为按组渐进加载，tools_search 不可用；" +
-                                "请用 tools_use_group 打开所需工具组（见系统提示的组索引）。",
-                        )
-                    },
-                )
+                AgentToolSearchCatalog.SEARCH -> textResult(searchTools(args))
                 AgentSelfSettingsToolCatalog.GET_SETTINGS -> textResult(selfSettingsTool { selfSettingsTools.list() })
                 AgentSelfSettingsToolCatalog.SET_SETTINGS -> textResult(selfSettingsTool { selfSettingsTools.set(args) })
                 AgentSelfSettingsToolCatalog.MANAGE_MODELS -> textResult(selfSettingsTool { selfModelTools.execute(args) })

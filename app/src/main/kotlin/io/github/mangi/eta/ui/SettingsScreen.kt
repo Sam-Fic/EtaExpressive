@@ -278,7 +278,7 @@ internal fun SettingsScreen(
         },
     ) {
             anchors.reset()
-            // ── LLM 提供商 ──────────────────────────────────────────────
+            // ── 模型提供商 ──────────────────────────────────────────────
             settingsGroup(
                 title = { stringResource(R.string.settings_llm_providers) },
                 sectionModifier = Modifier.settingsSectionDiagnostics("agent"),
@@ -635,8 +635,6 @@ internal fun SettingsScreen(
                         context = context,
                         prefs = agentPrefs,
                         title = stringResource(R.string.settings_subagent_tools),
-                        // 全局总开关：与子代理页里「本会话 / 允许委派」区分开，此处说明作用域。
-                        summary = stringResource(R.string.settings_subagent_tools_summary),
                         key = Prefs.Keys.AGENT_SUBAGENT_TOOLS,
                         icon = SettingsIcons.of(SettingsKeys.TOOL_SUBAGENT),
                     )
@@ -732,7 +730,6 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.FILE_LOGGING) {
                     SwitchPreference(
                         title = stringResource(R.string.settings_file_logging),
-                        summary = stringResource(R.string.settings_file_logging_summary),
                         summaryOff = stringResource(R.string.settings_file_logging_summary_off),
                         checked = appSettings.fileLoggingEnabled,
                         onCheckedChange = { enabled ->
@@ -1270,16 +1267,15 @@ private fun ToolReviewTimeoutRow(title: String) {
 }
 
 /**
- * 工具渐进加载（三档）：与 [ToolReviewModeRow] 同族的下拉行。
+ * 工具渐进加载（两档）：与 [ToolReviewModeRow] 同族的下拉行。
  *
- * 档位语义与工具页一致：按工具 = tools_search 命中解锁所属组；按组 = 仅
- * tools_use_group 整组打开；关闭 = 下发完整工具目录。search/group 两档下延迟组
- * 一律经 `tool_call` 转发（高频组仍可升入会话级原生集合拿原生 schema）。写入
- * [Prefs.setToolLoadingMode]，新建会话生效；当前会话由 run 侧的会话锁保持原设置，
- * 直到下一次上下文压缩（见 [Prefs.unlockToolLoadingModeAtCompaction]）。
- *
- * 原第四档 suffix（缓存优先）已并入 search/group（转发回执 + 原生组集合对它们生效）；
- * 存量偏好值由 [Prefs.toolLoadingMode] 的读时迁移落到 search，因此这里不会选中它。
+ * 搜索发现 = 延迟组 + tools_search 关键词搜索，命中即解锁所属组；延迟组 schema 都不进
+ * `tools`，都经 `tool_call` 转发，组加载只列名字、参数按工具用 tools_use_group(tool=...)
+ * 读取。关闭 = 下发完整工具目录。原「按组」档并入搜索档：它只少一个 tools_search
+ * 定义，其余行为完全一致，不值得独立成档；存量 group/suffix 偏好由
+ * [Prefs.toolLoadingMode] 的读时迁移落到 search。写入 [Prefs.setToolLoadingMode]，
+ * 新建会话生效；当前会话由 run 侧的会话锁保持原设置，直到下一次上下文压缩
+ * （见 [Prefs.unlockToolLoadingModeAtCompaction]）。
  *
  * 行内摘要只描述当前档位及生效时机，各档位的一句话说明放在菜单项第二行。
  */
@@ -1290,22 +1286,18 @@ private fun ToolLoadingModeRow(
     var mode by remember { mutableStateOf(Prefs.toolLoadingMode()) }
     val options = listOf(
         Prefs.Keys.TOOL_LOADING_MODE_SEARCH,
-        Prefs.Keys.TOOL_LOADING_MODE_GROUP,
         Prefs.Keys.TOOL_LOADING_MODE_OFF,
     )
     val labels = listOf(
         stringResource(R.string.tools_loading_mode_search),
-        stringResource(R.string.tools_loading_mode_group),
         stringResource(R.string.tools_loading_mode_off),
     )
     val effects = listOf(
         stringResource(R.string.tools_loading_mode_search_effect),
-        stringResource(R.string.tools_loading_mode_group_effect),
         stringResource(R.string.tools_loading_mode_off_effect),
     )
     val hints = listOf(
         stringResource(R.string.tools_loading_mode_search_hint),
-        stringResource(R.string.tools_loading_mode_group_hint),
         stringResource(R.string.tools_loading_mode_off_hint),
     )
     val selectedIndex = options.indexOf(mode).coerceAtLeast(0)

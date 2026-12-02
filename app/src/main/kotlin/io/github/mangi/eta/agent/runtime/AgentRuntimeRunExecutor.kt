@@ -230,9 +230,8 @@ internal class AgentRuntimeRunExecutor(
             }
             // 渐进加载模式在会话首个 run 锁定（对齐 ZCode「新建会话生效，当前会话保持」），
             // 压缩边界例外：见下面 onEvent 里的 unlockToolLoadingModeAtCompaction。
-            // search = 延迟组 + tools_search 命中解锁；group = 仅 tools_use_group 整组打开；
-            // off = 发送完整工具目录。三档的布尔量一一对应：fullCatalog = off、
-            // searchEnabled = search、suffix（转发 + 原生组集合）= 非 off。
+            // search = 延迟组 + tools_search 命中解锁；off = 发送完整工具目录。
+            // 两个布尔量一一对应：fullCatalog = off、suffix（转发 + 原生组集合）= 非 off。
             val toolLoadingMode = runCatching {
                 Prefs.resolveToolLoadingMode(request.effectiveModelSessionId)
             }.getOrDefault(Prefs.Keys.TOOL_LOADING_MODE_SEARCH)
@@ -272,10 +271,9 @@ internal class AgentRuntimeRunExecutor(
             // 命中日程但目录实际为空（工具被单独禁用等）时安全退化回普通对话；
             // 纯对话预设（翻译/整理）保持零工具，不退化。
             val presetFallbackWhenEmpty = voicePreset?.injectCurrentTime == true || calendarGroupUsable
-            // 这里只表达会话档位；预设运行时由目录层按 preset 非空自行关闭 tools_search。
+            // tools_search 随渐进档常驻，预设运行时由目录层按 preset 非空自行关闭。
             // 这样命中日程但目录为空退化回普通对话时，仍保留原有的搜索能力。
-            val toolLoadingSearchEnabled = toolLoadingMode == Prefs.Keys.TOOL_LOADING_MODE_SEARCH
-            // 缓存优先转发：search/group 档延迟组工具都经固定入口 tool_call 转发，
+            // 缓存优先转发：渐进档延迟组工具都经固定入口 tool_call 转发，
             // 目录在会话内（原生组集合冻结的意义上）字节恒定；off 档保持全量原生 schema。
             // preset 运行不参与：模型侧 suffixMode 按 presetToolNames 排除（中途退化回
             // 普通对话时也保持 false），这里同步排除，两侧的目录与回执语义逐项一致。
@@ -293,7 +291,7 @@ internal class AgentRuntimeRunExecutor(
             // tools_search 的评分语料：目录重建时填入内置工具描述，MCP 描述在快照就绪后并入。
             val toolSearchIndex = java.util.concurrent.ConcurrentHashMap<String, String>()
             if (mcpProjection != null) toolSearchIndex.putAll(mcpSnapshot.toolDescriptions())
-            // 缓存优先转发（search/group 档）：tool_call 壳会落到 AgentLocalTools，而外层
+            // 缓存优先转发（渐进档）：tool_call 壳会落到 AgentLocalTools，而外层
             // 路由按工具名分派、够不到 MCP 执行器，因此必须把它与 schema 渲染一起注入，
             // 转发才能在按真实 schema 校验后把调用交给它。
             val mcpExecutor = McpToolExecutor(mcpSnapshot)
@@ -343,6 +341,7 @@ internal class AgentRuntimeRunExecutor(
                 // 对话内翻译：与语音浮窗「翻译屏幕」共用同一份翻译模型配置，
                 // 配置解析在首次调用时进行（未配置时工具返回明确报错，不阻塞目录）。
                 translateExecutor = AgentTranslateTool(
+                    context = appContext,
                     main = request.config,
                     controller = runController,
                     sessionId = request.effectiveModelSessionId,
@@ -472,7 +471,6 @@ internal class AgentRuntimeRunExecutor(
                 mcpUnavailableServers = {
                     if (mcpProjection != null) mcpSnapshot.unavailableServers() else emptyMap()
                 },
-                toolSearchEnabled = { toolLoadingSearchEnabled },
             )
             localTools = executor
             unownedSkillRoot = null
@@ -898,7 +896,6 @@ internal class AgentRuntimeRunExecutor(
                 mcpProjection = mcpProjection,
                 searchIndex = toolSearchIndex,
                 toolLoadingFullCatalog = toolLoadingFullCatalog,
-                toolLoadingSearchEnabled = toolLoadingSearchEnabled,
                 toolLoadingSuffixMode = toolLoadingSuffixMode,
                 // 自进化配方：每轮重新读取，已启用的配方即时出现在模型工具列表里。
                 // 必须是 provider：模型可能在 run 中途新建配方，固定快照会让它本轮就缺席。

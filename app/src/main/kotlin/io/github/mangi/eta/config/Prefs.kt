@@ -90,21 +90,27 @@ internal object Prefs {
         const val AGENT_DISABLED_TOOLS = "agent_disabled_tools"
 
         /**
-         * 渐进加载模式（三档；对齐 ZCode「工具搜索」设置的语义）：
-         * - [TOOL_LOADING_MODE_SEARCH]：按工具渐进：延迟组 + tools_search 关键词搜索，
-         *   命中即解锁所属组（单工具粒度最省 token）；高频组经会话级原生集合仍走原生
-         *   schema（见 [nativeGroups]），其余延迟组一律经 `tool_call` 转发；
-         * - [TOOL_LOADING_MODE_GROUP]：按组渐进（最初行为）：延迟组只能经
-         *   tools_use_group 整组打开，不下发 tools_search；
+         * 渐进加载模式（两档；对齐 ZCode「工具搜索」设置的语义）：
+         * - [TOOL_LOADING_MODE_SEARCH]：延迟组 + tools_search 关键词搜索，命中即解锁
+         *   所属组；高频组经会话级原生集合仍走原生 schema（见 [nativeGroups]），其余
+         *   延迟组一律经 `tool_call` 转发。组加载只列名字，参数按工具用
+         *   `tools_use_group(tool=...)` 读取。
          * - [TOOL_LOADING_MODE_OFF]：发送完整工具目录（所有延迟组视为已打开、MCP 全量）。
-         * 原来的 suffix 档（缓存优先）已并入 search/group：转发回执与原生组集合对三档
-         * 生效，off 档保持全量。新建会话生效；当前会话在上下文压缩后生效——见
-         * [resolveToolLoadingMode] 的会话锁定与 [unlockToolLoadingModeAtCompaction]。
+         * 已退役的 group 档（只按组索引发现）与 suffix 档（缓存优先）都并入 search：
+         * 二者都是它的真子集（同样的转发回执 + 原生组集合，只少一个工具级搜索）。
+         * 新建会话生效；当前会话在上下文压缩后生效——见 [resolveToolLoadingMode]
+         * 的会话锁定与 [unlockToolLoadingModeAtCompaction]。
          */
         const val AGENT_TOOL_LOADING_MODE = "agent_tool_loading_mode"
         const val TOOL_LOADING_MODE_SEARCH = "search"
-        const val TOOL_LOADING_MODE_GROUP = "group"
         const val TOOL_LOADING_MODE_OFF = "off"
+
+        /**
+         * 已退役的 group 档值：只由 [toolLoadingMode] 的读时迁移映射到
+         * [TOOL_LOADING_MODE_SEARCH]，不回写，回滚旧版仍认识原值。
+         * 两档合并后它只剩「不下发 tools_search」这一个差别，不值得独立成档。
+         */
+        const val TOOL_LOADING_MODE_GROUP = "group"
 
         /**
          * 已退役的 suffix 档值：只由 [toolLoadingMode] 的读时迁移映射到
@@ -124,7 +130,7 @@ internal object Prefs {
         const val TOOL_LOADING_MODE_RECHECK = "agent_tool_loading_mode_recheck"
 
         /**
-         * 会话级原生工具组集合（search/group 档共用）；三者一起构成单槽快照，会话 id 不匹配即视为未初始化。
+         * 会话级原生工具组集合（渐进档共用）；三者一起构成单槽快照，会话 id 不匹配即视为未初始化。
          * 与 [TOOL_LOADING_MODE_ACTIVE] 同样是「只记住当前会话」的既有模式，不引新表。
          */
         const val NATIVE_GROUPS_CONVERSATION = "agent_native_groups_conversation"
@@ -667,13 +673,13 @@ internal object Prefs {
     /**
      * 渐进加载模式的用户偏好值；见 [Keys.AGENT_TOOL_LOADING_MODE]。
      *
-     * 读时迁移：存量 suffix 档映射到 search——search 是它的超集（同样的 `tool_call`
-     * 转发回执 + 会话级原生组集合，还多一个工具级搜索）。与 [toolReviewMode] 同一套
-     * 约定：退役值不回写，回滚旧版仍认识原值。
+     * 读时迁移：存量 group 与 suffix 档都映射到 search——search 是它们的超集
+     * （同样的 `tool_call` 转发回执 + 会话级原生组集合，还多一个工具级搜索）。
+     * 与 [toolReviewMode] 同一套约定：退役值不回写，回滚旧版仍认识原值。
      */
     fun toolLoadingMode(): String =
         when (val mode = getString(Keys.AGENT_TOOL_LOADING_MODE, Keys.TOOL_LOADING_MODE_SEARCH)) {
-            Keys.TOOL_LOADING_MODE_SUFFIX -> Keys.TOOL_LOADING_MODE_SEARCH
+            Keys.TOOL_LOADING_MODE_SUFFIX, Keys.TOOL_LOADING_MODE_GROUP -> Keys.TOOL_LOADING_MODE_SEARCH
             else -> mode
         }
 
@@ -682,7 +688,7 @@ internal object Prefs {
     }
 
     /**
-     * 本会话锁定的渐进加载模式（三档，见 [Keys.AGENT_TOOL_LOADING_MODE]）。
+     * 本会话锁定的渐进加载模式（两档，见 [Keys.AGENT_TOOL_LOADING_MODE]）。
      *
      * ZCode 的语义是「新建会话或恢复会话时生效，当前会话保持原设置」：
      * 首次在某个会话上 run 时把用户偏好锁定到该会话 id，之后同一会话一律用锁定值，
@@ -710,7 +716,7 @@ internal object Prefs {
      * 收益恰恰随历史长度增长（一次前缀重写＝整段历史按未缓存价重付）。压缩本来就要重付整段
      * 历史，此时换档只额外损失 tools+system 那几 k，比任何其它时机都便宜。
      *
-     * 同时作废原生组快照：换档后旧集合不再适用，留在 search/group 档也该按压缩后的历史重新播种。
+     * 同时作废原生组快照：换档后旧集合不再适用，留在渐进档也该按压缩后的历史重新播种。
      * 只放开「用户已经改过的设置」，不自动升档——默认 search 的会话行为完全不变。
      * 本 run 不受影响：档位与原生组在 run 开始时就已取定。
      */
@@ -725,14 +731,10 @@ internal object Prefs {
     fun toolLoadingFullCatalog(conversationId: String): Boolean =
         resolveToolLoadingMode(conversationId) == Keys.TOOL_LOADING_MODE_OFF
 
-    /** 本会话是否下发 tools_search（仅按工具档；按组档走 tools_use_group 整组打开）。 */
-    fun toolLoadingSearchEnabled(conversationId: String): Boolean =
-        resolveToolLoadingMode(conversationId) == Keys.TOOL_LOADING_MODE_SEARCH
-
     /**
-     * 本会话是否走「原生组集合 + 转发回执」的缓存优先路径（search/group 档共用，off 档为 false）。
+     * 本会话是否走「原生组集合 + 转发回执」的缓存优先路径（渐进档共用，off 档为 false）。
      *
-     * run 执行器与 AgentModelClient 各自内联同一判定并额外排除 preset；本函数是三档
+     * run 执行器与 AgentModelClient 各自内联同一判定并额外排除 preset；本函数是档位
      * 语义的命名锚点，供测试与将来的调用方使用。
      */
     fun toolLoadingSuffixMode(conversationId: String): Boolean =

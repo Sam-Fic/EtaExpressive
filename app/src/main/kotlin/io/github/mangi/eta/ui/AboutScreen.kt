@@ -187,7 +187,6 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenCredits: () -> Unit, onOpenLi
                 item {
                     EtaClickableRow(
                         title = stringResource(R.string.licenses_title),
-                        summary = stringResource(R.string.licenses_row_summary),
                         leading = {
                             PreferenceIcon(
                                 icon = Icons.Rounded.Article,

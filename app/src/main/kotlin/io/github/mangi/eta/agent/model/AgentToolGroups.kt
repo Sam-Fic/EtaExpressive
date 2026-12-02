@@ -419,14 +419,17 @@ internal object AgentToolGroups {
      * [extraGroups] 是动态延迟组（MCP server），其行在静态组之后。
      *
      * 「何时才该打开」由表头和结尾各说一次，不再逐组重复；每行只留组 id 与内容摘要。
-     * 结尾同时宣传 `tools_search`：只需要一两个工具时按关键词搜，命中的组自动解锁，
-     * 省一次单独的打开轮次。
+     * 结尾在 [searchAvailable] 时宣传 `tools_search`：只需要一两个工具时按关键词搜，
+     * 命中的组自动解锁，省一次单独的打开轮次。预设运行/off 档不下发该工具，提示里也不能点名它
+     * ——模型照着调用只会拿到 TOOL_SEARCH_DISABLED，白费一轮。
      */
     fun indexMessage(
         availability: Availability,
         extraGroups: List<AgentToolGroup> = emptyList(),
         /** 缓存优先档：加载后立即经 [AgentToolGroupCatalog.CALL] 调用，不用等下一轮。 */
         callsViaToolCall: Boolean = false,
+        /** 本轮目录是否真的下发了 `tools_search`（渐进档且非预设运行）。 */
+        searchAvailable: Boolean = true,
     ): String? {
         val available = allGroups(extraGroups).filter { it.id in availability.openable }
         if (available.isEmpty()) return null
@@ -436,19 +439,32 @@ internal object AgentToolGroups {
                 appendLine("- id=${group.id} | ${group.summary}")
             }
             if (callsViaToolCall) {
+                val searchClause = if (searchAvailable) {
+                    ", or tools_search with keywords when you only need one or two tools — " +
+                        "a match opens the owning group for you. "
+                } else {
+                    " to load the whole group. "
+                }
                 append(
-                    "None of these tools are in your tool list. Call tools_use_group with an id, or " +
-                        "tools_search with keywords when you only need one or two tools — a match opens the " +
-                        "owning group for you. The result lists the usable tool names but not their " +
+                    "None of these tools are in your tool list. Call tools_use_group with an id" +
+                        searchClause +
+                        "The result lists the usable tool names but not their " +
                         "parameters: read a tool's parameters with tools_use_group (same group plus `tool`) " +
                         "before calling it with ${AgentToolGroupCatalog.CALL} ({name, arguments}). " +
                         "Never call a tool before its group is loaded, and do not open a group you do not need.",
                 )
             } else {
+                val searchClause = if (searchAvailable) {
+                    ", or tools_search with keywords when you only need one or two tools — " +
+                        "a match opens the owning group for you. "
+                } else {
+                    ". "
+                }
                 append(
                     "None of these tools are in your tool list yet. Call tools_use_group with an id to " +
-                        "load it, or tools_search with keywords when you only need one or two tools — " +
-                        "a match opens the owning group for you. Their tools appear from the next round " +
+                        "load it" +
+                        searchClause +
+                        "Their tools appear from the next round " +
                         "onward. Never call them before loading, and do not open a group you do not need.",
                 )
             }
@@ -634,7 +650,7 @@ internal object AgentToolGroupCatalog {
     private const val MAX_LISTED_TOOLS = 80
 
     /**
-     * 缓存优先转发（search/group 档共用）的通用调用入口名。
+     * 缓存优先转发（渐进档共用）的通用调用入口名。
      *
      * 延迟组的工具不再进入 `tools`：每次开组都会改写请求前缀，而 `tools` 排在 system
      * 与历史之前，一改就让 provider 的前缀缓存整段失效。改由这个 schema 恒定的入口转发，

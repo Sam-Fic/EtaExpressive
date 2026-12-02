@@ -156,7 +156,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
     val groupPermissions = stringResource(R.string.ui_permissions_560165)
     val groupAbout = stringResource(R.string.ui_about_bed172)
     return buildList {
-        // ── LLM 提供商 ──────────────────────────────────────────
+        // ── 模型提供商 ──────────────────────────────────────────
         add(
             SettingsEntry(
                 key = SettingsKeys.MODEL_PROVIDER,
@@ -512,7 +512,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.TOOL_LOADING_MODE,
                 title = stringResource(R.string.tools_loading_mode_title),
                 summary = stringResource(R.string.tools_loading_mode_summary),
-                keywords = "progressive 渐进 工具加载 tools_search tools_use_group 按工具 按组 关闭 延迟 搜索 转发 缓存",
+                keywords = "progressive 渐进 工具加载 tools_search tools_use_group 按需加载 按工具 按组 关闭 延迟 搜索 转发 缓存",
                 icon = SettingsIcons.of(SettingsKeys.TOOL_LOADING_MODE),
                 group = groupToolCapabilities,
                 destination = SettingsDestination.Inline,
@@ -628,7 +628,6 @@ internal fun settingsCatalog(): List<SettingsEntry> {
             SettingsEntry(
                 key = SettingsKeys.FILE_LOGGING,
                 title = stringResource(R.string.settings_file_logging),
-                summary = stringResource(R.string.settings_file_logging_summary),
                 keywords = "log logging 日志 诊断 记录 调试 debug 排查",
                 icon = SettingsIcons.of(SettingsKeys.FILE_LOGGING),
                 group = groupDiagnostics,

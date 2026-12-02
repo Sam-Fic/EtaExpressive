@@ -157,9 +157,9 @@ internal object AgentToolSearchCatalog {
     const val SEARCH = "tools_search"
 
     /**
-     * 只在「渐进加载为自动档」（[searchEnabled]）且存在「开关允许、尚未打开」的
-     * 延迟组时下发：按组档模型只能整组打开（tools_use_group），没有可搜索对象时
-     * 出现这个工具只会诱导模型空搜。与 tools_use_group 的枚举共用同一份 openable 集合。
+     * 只在「渐进档且非预设运行」（[searchEnabled]）且存在「开关允许、尚未打开」的
+     * 延迟组时下发：预设运行没有可搜索对象，出现这个工具只会诱导模型空搜。
+     * 与 tools_use_group 的枚举共用同一份 openable 集合。
      */
     fun appendTo(tools: JSONArray, openableGroupIds: List<String>, searchEnabled: Boolean = true) {
         if (!searchEnabled || openableGroupIds.isEmpty()) return

@@ -57,11 +57,6 @@ internal object AgentToolCatalog {
          */
         searchIndex: MutableMap<String, String>? = null,
         /**
-         * 是否下发 tools_search（渐进加载按工具档）。按组档为 false：延迟组只能整组打开，
-         * 不提供工具级搜索——目录其余部分与按工具档完全一致。
-         */
-        toolSearchEnabled: Boolean = true,
-        /**
          * 语音快捷功能预设：非 null 时跳过延迟组解锁，只保留这些工具（空集 = 零工具纯对话）。
          *
          * 预设工具不因「所属延迟组未打开」被折叠，但仍受组开关、单工具禁用与能力投影约束；
@@ -83,7 +78,7 @@ internal object AgentToolCatalog {
          */
         groupDiscoveryUnrestricted: Boolean = false,
         /**
-         * 缓存优先转发的会话级原生组集合（search/group 档共用）；null = 关闭该路径，
+         * 缓存优先转发的会话级原生组集合（渐进档共用）；null = 关闭该路径，
          * 保持既有渐进加载（off 档）。
          *
          * 非 null 时只有集合内的延迟组下发原生 schema，其余延迟组一律不下发，改由
@@ -220,12 +215,8 @@ internal object AgentToolCatalog {
                 allowEmptyGroupTool && openableGroupLimit != null && openable.isEmpty(),
         )
         // 工具级搜索与 tools_use_group 同一门面：有可打开的组才有可搜索的对象；
-        // 按组档不下发（模型仍可用 tools_use_group 整组打开）；预设运行两者都不给。
-        AgentToolSearchCatalog.appendTo(
-            emitted,
-            openable,
-            toolSearchEnabled && presetToolNames == null,
-        )
+        // 预设运行两者都不给。
+        AgentToolSearchCatalog.appendTo(emitted, openable, presetToolNames == null)
         if (AgentFileSystemTier.allowsFileTools(fileSystemTier)) {
             AgentFileVisionToolCatalog.appendTo(emitted)
             AgentTerminalToolCatalog.appendTo(emitted, fileSystemTier)
