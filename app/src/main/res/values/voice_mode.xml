@@ -3,7 +3,7 @@
     <string name="stats_model_cache_hit_rate">Cache hit rate</string>
     <string name="voice_title">Voice</string>
     <string name="voice_section_speech">Speech to text</string>
-    <string name="voice_section_tts">Read aloud</string>
+    <string name="voice_section_tts">Text to speech</string>
     <string name="voice_section_conversation">Voice conversation</string>
     <string name="voice_section_realtime">Doubao realtime call</string>
     <string name="voice_section_personal">My voices</string>

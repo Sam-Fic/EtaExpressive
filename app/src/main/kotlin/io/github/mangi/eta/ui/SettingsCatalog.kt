@@ -390,7 +390,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.VOICE,
                 title = stringResource(R.string.voice_title),
                 summary = null,
-                keywords = "voice tts asr 语音 朗读 播报 音色 唤醒 识别 豆包 doubao mimo 语音对话 语速 离线包",
+                keywords = "voice tts asr 语音 语音合成 语音识别 朗读 播报 音色 唤醒 识别 豆包 doubao mimo 语音对话 语速 离线包",
                 icon = SettingsIcons.of(SettingsKeys.VOICE),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.VoiceSettings),

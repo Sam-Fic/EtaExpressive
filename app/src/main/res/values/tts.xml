@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tts_title">Read aloud</string>
+    <string name="tts_title">Text to speech</string>
     <string name="tts_auto_read">Auto read replies</string>
     <string name="tts_auto_read_hint">Read each reply aloud automatically once it is generated, without tapping the read button</string>
     <string name="tts_stream_synth">Streaming synthesis</string>

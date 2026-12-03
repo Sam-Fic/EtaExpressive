@@ -21,8 +21,12 @@ import io.github.mangi.eta.data.model.SpeechSynthesisModels
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.ProviderRepository
 
+/**
+ * 「豆包实时通话」分组：实时通话是 ASR+LLM+TTS 一体的场景能力，挂在「语音对话」页内
+ * 做成带标题的分段组，不再单占一个分区。
+ */
 @Composable
-internal fun VoiceModeSettingsScreen(onBack: () -> Unit) {
+internal fun VoiceRealtimeSettingsGroup() {
     val config by DoubaoVoiceConfig.state.collectAsState()
     var providerPicker by remember { mutableStateOf(false) }
     var voicePicker by remember { mutableStateOf(false) }
@@ -59,63 +63,61 @@ internal fun VoiceModeSettingsScreen(onBack: () -> Unit) {
         io.github.mangi.eta.agent.voice.doubao.PersonalVoices.account(provider?.apiKey.orEmpty()) }
         .map { io.github.mangi.eta.agent.voice.tts.SpeechVoice(it.id, it.name, personal = true) }
 
-    VoiceSettingsSectionPage(title = stringResource(R.string.voice_section_realtime), onBack = onBack) {
-        voiceGroup(key = "doubao") {
-            item {
-                EtaSwitchRow(
-                    title = stringResource(R.string.voice_mode_doubao_enable),
-                    checked = config.duplexEnabled,
-                    onCheckedChange = { DoubaoVoiceConfig.save(context, config.copy(duplexEnabled = it)) },
-                )
-            }
-            item {
-                EtaClickableRow(
-                    title = stringResource(R.string.voice_mode_doubao_provider),
-                    summary = provider?.name ?: stringResource(R.string.voice_mode_doubao_provider_missing),
-                    onClick = { providerPicker = true },
-                )
-            }
-            item {
-                EtaClickableRow(
-                    title = stringResource(R.string.realtime_choose_voice),
-                    summary = availableVoices.firstOrNull { it.id == voice }?.name
-                    ?: stringResource(R.string.dv_not_selected),
-                    onClick = { voicePicker = true },
-                )
-            }
-            item {
-                EtaClickableRow(
-                    title = stringResource(if (refreshing) R.string.realtime_refreshing else R.string.realtime_refresh_voices),
-                    summary = stringResource(when (catalogStatus) {
-                            1 -> R.string.realtime_catalog_updated
-                            2 -> R.string.realtime_catalog_failed
-                            else -> R.string.realtime_catalog_builtin
-                    }),
-                    enabled = !refreshing,
-                    onClick = {
-                        if (!refreshing) scope.launch {
-                            refreshing = true
-                            try { voices = DoubaoRealtimeVoices.refresh(); catalogStatus = 1 }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { catalogStatus = 2 }
-                            finally { refreshing = false }
-                        }
-                    },
-                )
-            }
-            item {
-                // 与相邻分段行同容器：无边框输入框嵌进行内，不再是一个描边盒子套在容器里。
-                EtaSegmentedTextField(
-                    label = stringResource(R.string.voice_mode_doubao_instructions),
-                    value = instructions,
-                    onValueChange = {
-                        instructions = it
-                        Prefs.putString(Prefs.Keys.AGENT_VOICE_DOUBAO_INSTRUCTIONS, it)
-                    },
-                    minLines = 2,
-                    maxLines = 5,
-                )
-            }
+    VoiceGroup(title = stringResource(R.string.voice_section_realtime)) {
+        item {
+            EtaSwitchRow(
+                title = stringResource(R.string.voice_mode_doubao_enable),
+                checked = config.duplexEnabled,
+                onCheckedChange = { DoubaoVoiceConfig.save(context, config.copy(duplexEnabled = it)) },
+            )
+        }
+        item {
+            EtaClickableRow(
+                title = stringResource(R.string.voice_mode_doubao_provider),
+                summary = provider?.name ?: stringResource(R.string.voice_mode_doubao_provider_missing),
+                onClick = { providerPicker = true },
+            )
+        }
+        item {
+            EtaClickableRow(
+                title = stringResource(R.string.realtime_choose_voice),
+                summary = availableVoices.firstOrNull { it.id == voice }?.name
+                ?: stringResource(R.string.dv_not_selected),
+                onClick = { voicePicker = true },
+            )
+        }
+        item {
+            EtaClickableRow(
+                title = stringResource(if (refreshing) R.string.realtime_refreshing else R.string.realtime_refresh_voices),
+                summary = stringResource(when (catalogStatus) {
+                    1 -> R.string.realtime_catalog_updated
+                    2 -> R.string.realtime_catalog_failed
+                    else -> R.string.realtime_catalog_builtin
+                }),
+                enabled = !refreshing,
+                onClick = {
+                    if (!refreshing) scope.launch {
+                        refreshing = true
+                        try { voices = DoubaoRealtimeVoices.refresh(); catalogStatus = 1 }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { catalogStatus = 2 }
+                        finally { refreshing = false }
+                    }
+                },
+            )
+        }
+        item {
+            // 与相邻分段行同容器：无边框输入框嵌进行内，不再是一个描边盒子套在容器里。
+            EtaSegmentedTextField(
+                label = stringResource(R.string.voice_mode_doubao_instructions),
+                value = instructions,
+                onValueChange = {
+                    instructions = it
+                    Prefs.putString(Prefs.Keys.AGENT_VOICE_DOUBAO_INSTRUCTIONS, it)
+                },
+                minLines = 2,
+                maxLines = 5,
+            )
         }
     }
 

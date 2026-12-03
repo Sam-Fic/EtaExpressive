@@ -3,7 +3,7 @@
     <string name="stats_model_cache_hit_rate">快取命中率</string>
     <string name="voice_title">語音</string>
     <string name="voice_section_speech">語音辨識</string>
-    <string name="voice_section_tts">朗讀</string>
+    <string name="voice_section_tts">語音合成</string>
     <string name="voice_section_conversation">語音對話</string>
     <string name="voice_section_realtime">豆包即時通話</string>
     <string name="voice_section_personal">我的聲音</string>

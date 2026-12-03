@@ -3,7 +3,7 @@
     <string name="stats_model_cache_hit_rate">缓存命中率</string>
     <string name="voice_title">语音</string>
     <string name="voice_section_speech">语音识别</string>
-    <string name="voice_section_tts">朗读</string>
+    <string name="voice_section_tts">语音合成</string>
     <string name="voice_section_conversation">语音对话</string>
     <string name="voice_section_realtime">豆包实时通话</string>
     <string name="voice_section_personal">我的声音</string>

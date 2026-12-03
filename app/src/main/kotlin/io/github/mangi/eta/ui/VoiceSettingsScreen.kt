@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.voice.tts.SpeechPlaybackProfile
 import io.github.mangi.eta.ui.adaptive.EtaExpressiveToggleButton
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
 import io.github.mangi.eta.ui.adaptive.EtaScaffold
@@ -29,11 +30,17 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedScope
 import io.github.mangi.eta.ui.components.horizontalScrollEdgeFade
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 
+/**
+ * 语音设置页按**能力**分轴，而不是按使用场景：合成（说话）、识别（听写）、对话（把两者串起来的场景）。
+ *
+ * 保留 [READ_ALOUD] / [CONVERSATION] 两个旧名不重命名：它们与 [SpeechPlaybackProfile] 的档案名一一对应，
+ * 且 `rememberSaveable` 恢复旧存档时不会因枚举项缺失反序列化失败。
+ * `READ_ALOUD` 即「语音合成」分区（朗读档案），`CONVERSATION` 则额外承载实时通话与场景准入开关。
+ */
 internal enum class VoiceSettingsSection(val title: Int) {
     READ_ALOUD(R.string.voice_section_tts),
+    RECOGNITION(R.string.voice_section_speech),
     CONVERSATION(R.string.voice_section_conversation),
-    REALTIME(R.string.voice_section_realtime),
-    PERSONAL(R.string.voice_section_personal),
 }
 
 /** 「我的声音」内的子页：作为独立顶层页呈现（自带顶栏/返回），不再嵌套进分区内。 */
@@ -53,15 +60,22 @@ internal val VoiceGroupInsets = PaddingValues(
  *
  * 用单一入口替代各页 `item { EtaSegmentedColumn(modifier = padding) { item { … } } }`
  * 的三层包裹；条件行用 [EtaSegmentedScope.item] 的 `visible` 注册，显隐带分段动画。
+ *
+ * @param title 分组标题；为空时不渲染标题行。只在同一页存在多个语义不同的分组时才传，
+ *   主分组靠 Tab 名表达职责，不重复加标题。
  */
 @Composable
-internal fun VoiceGroup(content: EtaSegmentedScope.() -> Unit) {
-    EtaSegmentedColumn(modifier = Modifier.padding(VoiceGroupInsets), content = content)
+internal fun VoiceGroup(title: String? = null, content: EtaSegmentedScope.() -> Unit) {
+    EtaSegmentedColumn(modifier = Modifier.padding(VoiceGroupInsets), title = title, content = content)
 }
 
 /** [VoiceGroup] 的 LazyListScope 形式。 */
-internal fun LazyListScope.voiceGroup(key: Any? = null, content: EtaSegmentedScope.() -> Unit) {
-    item(key = key) { VoiceGroup(content) }
+internal fun LazyListScope.voiceGroup(
+    key: Any? = null,
+    title: String? = null,
+    content: EtaSegmentedScope.() -> Unit,
+) {
+    item(key = key) { VoiceGroup(title = title, content = content) }
 }
 
 /** Reuses section content without nesting a second page title/scaffold. */
@@ -136,12 +150,16 @@ internal fun VoiceSettingsScreen(
                 CompositionLocalProvider(LocalEmbeddedVoiceSettings provides true) {
                     key(selected) {
                         when (selected) {
-                            VoiceSettingsSection.READ_ALOUD -> TtsSettingsScreen(onBack)
-                            VoiceSettingsSection.CONVERSATION -> TtsSettingsScreen(onBack, conversation = true)
-                            VoiceSettingsSection.REALTIME -> VoiceModeSettingsScreen(onBack)
-                            VoiceSettingsSection.PERSONAL -> PersonalVoicesScreen(
+                            // 合成与对话各用一份 TTS 档案（各自的云端/模型/音色），不共用同一个入口。
+                            VoiceSettingsSection.READ_ALOUD -> TtsSettingsScreen(
                                 onBack = onBack,
-                                onOpenSubPage = onOpenVoiceSubPage,
+                                profile = SpeechPlaybackProfile.READ_ALOUD,
+                                onOpenVoiceSubPage = onOpenVoiceSubPage,
+                            )
+                            VoiceSettingsSection.RECOGNITION -> VoiceRecognitionSettingsScreen(onBack)
+                            VoiceSettingsSection.CONVERSATION -> TtsSettingsScreen(
+                                onBack = onBack,
+                                profile = SpeechPlaybackProfile.CONVERSATION,
                             )
                         }
                     }

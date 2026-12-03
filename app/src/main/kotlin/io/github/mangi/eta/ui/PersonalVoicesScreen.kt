@@ -40,26 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-internal fun PersonalVoicesScreen(
-    onBack: () -> Unit,
-    onOpenSubPage: (VoiceSubPage) -> Unit = {},
-) {
-    val view = LocalView.current
-    // 分区根不再拦截返回：让 miuix `NavDisplay` 统一处理，保留预测性返回预览。
-    VoiceSettingsSectionPage(title = stringResource(R.string.voice_section_personal), onBack = onBack) {
-        voiceGroup(key = "personal") {
-            item {
-                EtaClickableRow(title = stringResource(R.string.pv_doubao_voice),
-                    onClick = { onOpenSubPage(VoiceSubPage.DOUBAO_VOICES) })
-            }
-            item {
-                EtaClickableRow(title = stringResource(R.string.pv_mimo_voice),
-                    onClick = { onOpenSubPage(VoiceSubPage.MIMO_VOICES) })
-            }
-        }
-    }
-}
+// 「我的声音」原先作为独立分区，现已并入「语音合成」页的分组；豆包/MiMo 音色子页仍走独立路由，
+// 所以这个文件只保留 MiMo 子页与其说明组件，不再提供 PersonalVoicesScreen 入口。
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

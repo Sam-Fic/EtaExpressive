@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tts_title">朗讀</string>
+    <string name="tts_title">語音合成</string>
     <string name="tts_auto_read">自動朗讀回覆</string>
     <string name="tts_auto_read_hint">回覆產生後自動朗讀，無需手動點擊朗讀按鈕</string>
     <string name="tts_stream_synth">串流合成朗讀</string>

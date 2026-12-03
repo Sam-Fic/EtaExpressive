@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.voice.doubao.DoubaoVoiceConfig
 import io.github.mangi.eta.agent.voice.tts.SpeechEngineResolver
 import io.github.mangi.eta.agent.voice.tts.ReadAloudVoiceHistory
 import io.github.mangi.eta.agent.voice.tts.SpeechPlayback
@@ -19,19 +20,31 @@ import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 
+/**
+ * 合成设置页：同一套 UI 按 [profile] 渲染「语音合成」（朗读档案）或「语音对话」（对话档案）。
+ *
+ * 两份档案各自持久化、互不覆盖；对话档案额外多一个场景准入开关与「豆包实时通话」分组。
+ */
 @Composable
-internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false) {
-    val profile = if (conversation) SpeechPlaybackProfile.CONVERSATION else SpeechPlaybackProfile.READ_ALOUD
-    val previewOwner = if (conversation) "voice-conversation-preview" else "tts-preview"
+internal fun TtsSettingsScreen(
+    onBack: () -> Unit,
+    profile: SpeechPlaybackProfile,
+    onOpenVoiceSubPage: (VoiceSubPage) -> Unit = {},
+) {
+    val isReadAloud = profile == SpeechPlaybackProfile.READ_ALOUD
+    val previewOwner = if (isReadAloud) "tts-preview" else "voice-conversation-preview"
     val context = LocalContext.current
+    // 对话档案需要场景准入开关（是否在输入区暴露语音对话入口），与合成设置同一页时在此加载。
+    val voiceConfig by DoubaoVoiceConfig.state.collectAsState()
+    LaunchedEffect(Unit) { DoubaoVoiceConfig.load(context) }
     var cloud by remember(profile) { mutableStateOf(Prefs.getString(profile.modeKey) == "cloud") }
     var providerId by remember(profile) { mutableStateOf(Prefs.getString(profile.providerKey)) }
     var modelId by remember(profile) { mutableStateOf(Prefs.getString(profile.modelKey)) }
     var voice by remember(profile) { mutableStateOf(Prefs.getString(profile.voiceKey)) }
     var picker by remember { mutableStateOf(false) }
     var voicePicker by remember { mutableStateOf(false) }
-    // 自动朗读只属于「朗读」分区：语音对话（conversation）本身就在逐句朗读回复。
-    var autoRead by remember(profile) { mutableStateOf(!conversation && ReplyReadAloudPreference.autoRead) }
+    // 自动朗读只属于「语音合成」分区：语音对话本身就在逐句朗读回复。
+    var autoRead by remember(profile) { mutableStateOf(isReadAloud && ReplyReadAloudPreference.autoRead) }
     var streamSynth by remember(profile) { mutableStateOf(ReplyReadAloudPreference.streamSynthesis) }
     var backgroundContinue by remember(profile) { mutableStateOf(ReplyReadAloudPreference.continueInBackground) }
     val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
@@ -59,6 +72,8 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false
         onDispose { SpeechPlayback.stopOwned("preview_dispose") { it == previewOwner } }
     }
     val sample = stringResource(R.string.tts_sample)
+    // 分组标题必须先在这里解析：voiceGroup 的 title 在 LazyListScope 里求值，那里不是组合作用域。
+    val personalTitle = stringResource(R.string.voice_section_personal)
     LaunchedEffect(cloud, providerId, selectedProvider?.id, engine, modelId, catalog, voice) {
         // A missing/expired personal voice must not silently become a public voice.
         if (voice.startsWith("etaClone") || voice.startsWith("S_") || voice.startsWith("mimo-local-")) return@LaunchedEffect
@@ -77,12 +92,22 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false
         Prefs.putString(profile.voiceKey, fallback)
         ReadAloudVoiceHistory.remember(context, providerId, modelId, fallback, profile)
     }
-    VoiceSettingsSectionPage(title = stringResource(if (conversation) R.string.voice_section_conversation else R.string.tts_title), onBack = onBack) {
-        // 朗读/对话共用一套分段行：云开关、模型、音色、试听按序平铺，
+    VoiceSettingsSectionPage(title = stringResource(if (isReadAloud) R.string.voice_section_tts else R.string.voice_section_conversation), onBack = onBack) {
+        // 合成/对话共用一套分段行：云开关、模型、音色、试听按序平铺，
         // 云相关行随开关以分段动画显隐（visible 注册），不再按条件拆多个嵌套组。
-        if (conversation) item(key = "conversation_recognition") { VoiceConversationRecognitionSettings() }
         voiceGroup(key = "tts") {
-            if (!conversation) item(key = "tts_auto_read") {
+            if (!isReadAloud) item(key = "conversation_enable") {
+                // 场景准入开关归「语音对话」：控制输入区是否暴露语音对话入口，
+                // 既不属于合成也不属于识别，所以放在对话页最前。
+                EtaSwitchRow(
+                    title = stringResource(R.string.voice_mode_universal_enable),
+                    checked = voiceConfig.conversationEnabled,
+                    onCheckedChange = {
+                        DoubaoVoiceConfig.save(context, voiceConfig.copy(conversationEnabled = it))
+                    },
+                )
+            }
+            if (isReadAloud) item(key = "tts_auto_read") {
                 EtaSwitchRow(
                     title = stringResource(R.string.tts_auto_read),
                     summary = stringResource(R.string.tts_auto_read_hint),
@@ -93,7 +118,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false
                     },
                 )
             }
-            if (!conversation) item(key = "tts_stream_synth", visible = autoRead) {
+            if (isReadAloud) item(key = "tts_stream_synth", visible = autoRead) {
                 EtaSwitchRow(
                     title = stringResource(R.string.tts_stream_synth),
                     summary = stringResource(R.string.tts_stream_synth_hint),
@@ -105,7 +130,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false
                     },
                 )
             }
-            if (!conversation) item(key = "tts_auto_read_background", visible = autoRead) {
+            if (isReadAloud) item(key = "tts_auto_read_background", visible = autoRead) {
                 EtaSwitchRow(
                     title = stringResource(R.string.tts_auto_read_background),
                     summary = stringResource(R.string.tts_auto_read_background_hint),
@@ -158,6 +183,24 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, conversation: Boolean = false
                 )
             }
         }
+        // 「我的声音」是音色素材库，供合成直接选用（实时通话也会跨页引用豆包个人音色）；
+        // 作为独立素材分组挂在合成页末尾，不再单占一个 Tab。
+        if (isReadAloud) voiceGroup(key = "personal", title = personalTitle) {
+            item {
+                EtaClickableRow(
+                    title = stringResource(R.string.pv_doubao_voice),
+                    onClick = { onOpenVoiceSubPage(VoiceSubPage.DOUBAO_VOICES) },
+                )
+            }
+            item {
+                EtaClickableRow(
+                    title = stringResource(R.string.pv_mimo_voice),
+                    onClick = { onOpenVoiceSubPage(VoiceSubPage.MIMO_VOICES) },
+                )
+            }
+        }
+        // 实时通话是 ASR+LLM+TTS 一体的场景能力，与对话准入同属「语音对话」页，独立成带标题的分组。
+        if (!isReadAloud) item(key = "realtime") { VoiceRealtimeSettingsGroup() }
     }
     TtsModelPickerDialog(
         state = models, show = picker, onDismiss = { picker = false },

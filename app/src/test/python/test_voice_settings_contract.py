@@ -23,6 +23,9 @@ class VoiceSettingsContractTest(unittest.TestCase):
         block = root[root.index('entry<AppRoute.VoiceSettings>'):root.index('entry<AppRoute.AppearanceSettings>')]
         self.assertEqual(4, block.count('VoiceSettingsScreen('))
         self.assertNotIn('pushRoute(', block)
+        # 旧「语音识别」路由落到识别分区，旧「语音对话」路由落到对话分区。
+        self.assertIn('initialSection = io.github.mangi.eta.ui.VoiceSettingsSection.RECOGNITION', block)
+        self.assertIn('initialSection = io.github.mangi.eta.ui.VoiceSettingsSection.CONVERSATION', block)
         self.assertIn('is AppRoute.VoiceSettings ->', read('ui/app/AgentAppShell.kt'))
 
     def test_personal_voice_subpages_are_real_routes(self):
@@ -54,21 +57,33 @@ class VoiceSettingsContractTest(unittest.TestCase):
                           'SingleChoiceSegmentedButtonRow', 'EtaSegmentedDropdownRow', 'voice_section_choose',
                           'VoiceGroup {'):
             self.assertNotIn(forbidden, source)
-        # 听写并入语音对话后不再有独立的「语音识别」分段；识别设置在语音对话段内。
-        for name in ('READ_ALOUD', 'CONVERSATION', 'REALTIME', 'PERSONAL'):
+        # 设置页按「能力」分三段：语音合成 / 语音识别 / 语音对话。
+        # 历史上（提交 57851107f）删掉 RECOGNITION 的理由是「听写入口并入语音对话」——那是运行时
+        # 入口轴，与本轮设置页信息架构按能力分轴无关；听写入口仍不复活（VoiceEntryPolicy 的断言在
+        # 下方 test_dictation_merges_into_conversation_with_live_tail_follow 里单独保留）。
+        # 这里禁止的是 REALTIME / PERSONAL 再次变回独立分区。
+        for name in ('READ_ALOUD', 'RECOGNITION', 'CONVERSATION'):
             self.assertIn(f'VoiceSettingsSection.{name} ->', source)
-        self.assertNotIn('RECOGNITION', source)
+        for retired in ('REALTIME', 'PERSONAL'):
+            self.assertNotIn(retired, source)
 
     def test_section_roots_do_not_nest_full_page_scaffolds(self):
         self.assertIn('LocalEmbeddedVoiceSettings provides true', read('ui/VoiceSettingsScreen.kt'))
-        for file in ('TtsSettingsScreen', 'VoiceModeSettingsScreen', 'PersonalVoicesScreen'):
+        # 识别分区与 MiMo 音色子页各自是 `VoiceSettingsSectionPage` 的根；实时通话已降级为
+        # 「语音对话」页内的分组，不再自带整页根。
+        for file in ('TtsSettingsScreen', 'VoiceConversationRecognitionSettings', 'PersonalVoicesScreen'):
             source = read(f'ui/{file}.kt')
             self.assertIn('VoiceSettingsSectionPage(', source)
             # 分段根不再嵌套整页脚手架（当前 M3 脚手架为 EtaScaffoldPage）。
             self.assertNotIn('EtaScaffoldPage(', source)
         tts = read('ui/TtsSettingsScreen.kt')
-        self.assertNotIn('PersonalVoicesScreen(', tts)
-        self.assertIn('if (conversation) item(key = "conversation_recognition")', tts)
+        # 识别内容不再寄生在合成页内，改由独立「语音识别」分区承载。
+        self.assertNotIn('conversation_recognition', tts)
+        # 「我的声音」在合成页内成组；实时通话在对话页内成组。
+        self.assertIn('voiceGroup(key = "personal", title =', tts)
+        self.assertIn('VoiceRealtimeSettingsGroup()', tts)
+        # 场景准入开关归「语音对话」页，不再留在实时通话分组里。
+        self.assertIn('conversationEnabled', tts)
         self.assertNotIn('conversationEnabled', read('ui/VoiceModeSettingsScreen.kt'))
 
     def test_tts_profile_members_exist_and_both_read_and_write_use_them(self):

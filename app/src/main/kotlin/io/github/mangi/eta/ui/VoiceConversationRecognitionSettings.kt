@@ -15,7 +15,15 @@ import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedTextField
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 
-/** Own ASR selections; only the downloaded offline model is shared with dictation. */
+/** 「语音识别」分区：云识别与本机离线识别两套配置，外加离线语音包。 */
+@Composable
+internal fun VoiceRecognitionSettingsScreen(onBack: () -> Unit) {
+    VoiceSettingsSectionPage(title = stringResource(R.string.voice_section_speech), onBack = onBack) {
+        item(key = "recognition") { VoiceConversationRecognitionSettings() }
+    }
+}
+
+/** 识别方式与离线包的行体；不含场景准入开关（「启用语音对话」属于「语音对话」页）。 */
 @Composable
 internal fun VoiceConversationRecognitionSettings() {
     val context = LocalContext.current
@@ -24,13 +32,6 @@ internal fun VoiceConversationRecognitionSettings() {
     LaunchedEffect(Unit) { DoubaoVoiceConfig.load(context); OfflineSpeechPack.initialize(context) }
     // 云识别/本机识别两套配置随开关用 visible 平铺切换，共用一组分段列表。
     VoiceGroup {
-        item {
-            EtaSwitchRow(
-                title = stringResource(R.string.voice_mode_universal_enable),
-                checked = config.conversationEnabled,
-                onCheckedChange = { DoubaoVoiceConfig.save(context, config.copy(conversationEnabled = it)) },
-            )
-        }
         item {
             EtaSwitchRow(
                 title = stringResource(R.string.voice_conversation_cloud_asr),

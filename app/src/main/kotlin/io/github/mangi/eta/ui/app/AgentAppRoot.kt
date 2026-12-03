@@ -1829,6 +1829,8 @@ fun AgentAppRoot(
             entry<AppRoute.SpeechSettings>(swipeDismiss = navSwipeDismiss) {
                 io.github.mangi.eta.ui.VoiceSettingsScreen(
                     onBack = ::popRoute,
+                    // 旧的「语音识别」入口落到按能力重划后的识别分区。
+                    initialSection = io.github.mangi.eta.ui.VoiceSettingsSection.RECOGNITION,
                     onOpenVoiceSubPage = ::openVoiceSubPage,
                 )
             }
