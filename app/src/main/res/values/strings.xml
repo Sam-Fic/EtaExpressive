@@ -2033,6 +2033,10 @@
   <string name="mcp_delete_server_summary">Remove this endpoint, its token, and tool settings</string>
   <string name="mcp_enable_risky_tool">Enable this tool?</string>
   <string name="mcp_enable_risky_tool_summary">%1$s on %2$s may modify data or interact with external services. Enable it only if you trust the server</string>
+  <string name="mcp_batch_enable_risky_tools">Enable these tools?</string>
+  <string name="mcp_batch_enable_risky_tools_summary">%1$d of the selected tools may modify data or interact with external services. Enable them only if you trust %2$s</string>
+  <string name="mcp_enable_selected_tools">Enable selected</string>
+  <string name="mcp_disable_selected_tools">Disable selected</string>
   <string name="mcp_enable_tool">Enable</string>
   <string name="mcp_update_token_summary">Enter a new token, or leave it blank to remove authentication</string>
   <string name="mcp_bearer_token">Bearer token</string>

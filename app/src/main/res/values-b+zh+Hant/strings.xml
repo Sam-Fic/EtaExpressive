@@ -2153,6 +2153,10 @@
   <string name="mcp_delete_server_summary">移除此位址、Token 與工具設定</string>
   <string name="mcp_enable_risky_tool">啟用此工具？</string>
   <string name="mcp_enable_risky_tool_summary">%2$s 的 %1$s 可能修改資料或存取外部服務，請僅在信任該伺服器時啟用</string>
+  <string name="mcp_batch_enable_risky_tools">啟用這些工具？</string>
+  <string name="mcp_batch_enable_risky_tools_summary">已選工具中有 %1$d 個可能修改資料或存取外部服務，請僅在信任 %2$s 時啟用</string>
+  <string name="mcp_enable_selected_tools">啟用所選</string>
+  <string name="mcp_disable_selected_tools">停用所選</string>
   <string name="mcp_enable_tool">啟用</string>
   <string name="mcp_update_token_summary">輸入新 Token，留空則移除身分驗證</string>
   <string name="mcp_bearer_token">Bearer Token</string>

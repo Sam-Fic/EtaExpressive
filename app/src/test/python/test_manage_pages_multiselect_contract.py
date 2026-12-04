@@ -5,7 +5,8 @@
   Checklist→Close 原位切换、进退场等由 test_selection_kit_contract.py 锁死）；
   页面只负责：引用共享件 + 传入动作组 + 确认弹窗 + 全选口径；
 - 长按行进入多选；多选态行尾换官方 Checkbox；「已选 n 项」并入分组标题；
-- 动作组：工具配方 = 全选 + 批量启停 + 删除；MCP = 全选 + 删除；
+- 动作组：工具配方 = 全选 + 批量启停 + 删除；MCP 服务器列表 = 全选 + 删除
+  （详情页工具列表另有批量启停，单独断言）；
   豆包音色 = 全选 + 移除本地记录（多选态播放按钮让位）；
   远程设备 = 全选 + 删除（多选态状态点与删除按钮让位）；
   技能 = 全选 + 批量启停 + 删除（勾选集混入内置技能时删除禁用——内置只能移除重装）；
@@ -71,9 +72,10 @@ class MultiSelectPagesContractTest(unittest.TestCase):
         self.assertIn('if (allEnabled) Icons.Rounded.ToggleOff else Icons.Rounded.ToggleOn', bar)
         self.assertIn('Icons.Rounded.Delete', bar)
         self.assertIn('showBatchDeleteDialog = true', self.sources['recipes'])
-        # MCP：全选 + 删除（无启停）。
-        bar = self._bar(self.sources['mcp'])
-        self.assertNotIn('ToggleOn', self.sources['mcp'])
+        # MCP 服务器列表：全选 + 删除（无启停）；详情页工具列表的批量启停单独断言。
+        list_screen = self.sources['mcp'].split('internal fun McpServerDetailScreen(', 1)[0]
+        bar = self._bar(list_screen)
+        self.assertNotIn('Icons.Rounded.ToggleOn', list_screen)
         self.assertIn('Icons.Rounded.Delete', bar)
         self.assertIn('showBatchDeleteDialog = true', self.sources['mcp'])
         # 豆包音色：全选 + 移除本地记录（无启停、无彻底删除）。
@@ -93,6 +95,20 @@ class MultiSelectPagesContractTest(unittest.TestCase):
         self.assertIn('Icons.Rounded.Delete', bar)
         self.assertIn('selectedAllDeletable', bar)
         self.assertIn('showBatchDeleteDialog = true', self.sources['skills'])
+
+    def test_mcp_detail_tools_support_batch_toggle(self):
+        # MCP 详情页工具列表：段标题行入口 + 长按工具行进多选 + 批量启停；
+        # 可能改数据的工具批量启用前二次确认，勾选口径只含当前工具表。
+        detail = self.sources['mcp'].split('internal fun McpServerDetailScreen(', 1)[1]
+        self.assertIn('EtaSelectionEntryAction(', detail)
+        self.assertIn('onLongClickLabel = stringResource(R.string.action_enter_selection)', detail)
+        self.assertIn('if (selectionMode) onToggleChecked() else onToggle(!switchChecked)', detail)
+        self.assertIn(
+            'if (allSelectedToolsEnabled) Icons.Rounded.ToggleOff else Icons.Rounded.ToggleOn',
+            detail)
+        self.assertIn('pendingBatchEnableTools = toEnable.map { it.name }.toSet()', detail)
+        self.assertIn('R.string.mcp_batch_enable_risky_tools', detail)
+        self.assertIn('McpServerRepository.setToolsEnabled(', detail)
 
     def test_skills_delete_eligibility_separates_builtin(self):
         # 删除资格：选中项必须全部满足 canDeleteUserSkill（user 源且已安装）。
@@ -163,6 +179,8 @@ class MultiSelectPagesContractTest(unittest.TestCase):
             'media_selected_count', 'media_action_multiselect', 'media_action_select_all',
             'media_action_deselect_all', 'action_enter_selection', 'action_cancel',
             'recipe_disable', 'recipe_batch_delete_message', 'mcp_batch_delete_message',
+            'mcp_enable_selected_tools', 'mcp_disable_selected_tools',
+            'mcp_batch_enable_risky_tools', 'mcp_batch_enable_risky_tools_summary',
             'dv_batch_target', 'dv_batch_removed', 'remote_agents_batch_delete_message',
             'skills_batch_delete_message',
         )

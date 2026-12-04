@@ -70,9 +70,15 @@ internal object McpServerRepository {
     }
 
     suspend fun setToolEnabled(serverId: String, toolName: String, enabled: Boolean) {
+        setToolsEnabled(serverId, listOf(toolName), enabled)
+    }
+
+    /** 批量启停：一次读写落库，避免逐个工具更新触发多次 Flow 发射与列表闪烁。 */
+    suspend fun setToolsEnabled(serverId: String, toolNames: Collection<String>, enabled: Boolean) {
+        if (toolNames.isEmpty()) return
         val server = requireNotNull(serverById(serverId)) { "MCP 服务器不存在" }
         val names = server.enabledToolNames.toMutableSet()
-        if (enabled) names += toolName else names -= toolName
+        if (enabled) names.addAll(toolNames) else names.removeAll(toolNames.toSet())
         update(server.copy(enabledToolNames = names))
     }
 
