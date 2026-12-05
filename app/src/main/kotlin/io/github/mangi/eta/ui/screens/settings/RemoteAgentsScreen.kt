@@ -304,6 +304,9 @@ internal fun RemoteAgentsScreen(
                                 }
                             },
                             onLongClickLabel = stringResource(R.string.action_enter_selection),
+                            // 多选态整行只负责勾选，不再进入编辑器；默认导航箭头必须同步隐藏，
+                            // 否则 Checkbox 右侧仍会保留一个暗示「点进详情」的 chevron。
+                            showChevron = !selectionMode,
                             // 行首是「服务器」类别图标（与 MCP 服务器页的 Dns 同族）；
                             // 连接状态属于状态标记，挪到行尾，不与类别图标抢行首槽。
                             leading = {
