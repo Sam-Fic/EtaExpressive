@@ -15,7 +15,7 @@
 
 EtaExpressive is more than just a chat box. Connect your own model to your phone: it can call system APIs, see the screen, run a terminal, read and write files, and retrieve on-device information such as notifications, calendars, and photos. Asking questions and getting things done can happen seamlessly within the same conversation.
 
-It is based on [Eta](https://github.com/Mangi-11/Eta). The upstream project has built the Agent Runtime, system entry points, and tool layer; this project continues to improve daily usability: compression strategies, backup and restore, open-with actions, vision models, the browser, and the Linux environment. You choose the model and provider, and **you must supply your own API Key (BYOK)**.
+It is based on [Eta](https://github.com/Mangi-11/Eta). The upstream project has built the Agent Runtime, system entry points, and tool layer; this fork redesigns the interface around **Material Design 3 Expressive** and adds a set of mobile-scenario and agent capabilities on top, detailed in the next section. You choose the model and provider, and **you must supply your own API Key (BYOK)**.
 
 **What it can actually reach:**
 - **System:** Alarms, volume, media, and device status directly via Android APIs, without navigating through UI menus step by step.
@@ -29,17 +29,24 @@ Requires **Android 14 or later on ARM64 (arm64-v8a) devices**. The APK only pack
 [Download APK](https://github.com/Sam-Fic/EtaExpressive/releases/latest) · [Getting Started](#getting-started)
 
 ## Changes in This Fork
-Built on top of the [Eta upstream](https://github.com/Mangi-11/Eta), this fork primarily redesigns the interface appearance around the **Material Design 3 Expressive (M3E)** visual style and adds a batch of functional improvements. The following lists the core differences compared to the upstream (see commit history for full details):
+Built on top of the [Eta upstream](https://github.com/Mangi-11/Eta), this fork mainly delivers a **Material Design 3 Expressive (M3E)** redesign plus a set of mobile-scenario and agent capabilities that upstream does not have. Only part of the changes is listed below (see the commit history for the full change set):
 
-### Appearance and UI
-- **Material Design 3 Expressive (M3E) Adaptation**: Chat bubbles, cards, buttons, and transition animations have been redesigned referencing the example specifications of [Material Design 3 Expressive](https://m3.material.io), making the overall visual style closer to Google's latest Material expressive design.
-- **Detail Polish**: Details are continuously being refined. You are welcome to try it out. If you have any suggestions, please feel free to submit an issue or pull request.
+### Interface and Interaction
+- **Full M3E redesign**: Buttons, cards, segmented controls, menus, and dialogs use the official M3E components and tokens; press morph, list item animations, empty states, and destructive-action colors follow one shared standard.
+- **Wide screen and transitions**: Settings use a list-detail layout on wide screens (persistent left pane, independent back stack on the right); page transitions use miuix NavDisplay with system screen-corner adaptation, and management lists share one multi-select pattern.
 
-### Functional Improvements
-- **MCP Self-Configuration**: Added the `eta_configure_mcp` tool, allowing the Agent to configure MCP servers (add, remove, update, query, refresh discovery, enable/disable tools) directly through conversation; configurations take effect from the next turn of conversation.
-- **Local Skill Installation**: Added the `skills_install_local` tool, supporting direct installation of Skills from local phone directories (e.g., download folders, extracted ZIPs, Linux workspace paths); it automatically validates whether the directory contains only a single Skill and supports overwriting existing versions.
-- **CI and Test Stability**: Fixed timing-sensitive assertions and lint errors in multiple unit tests, ensuring the `verify` job passes stably in GitHub Actions.
-- **Release Workflow**: Aligned with the actual release process, adding automatic generation of bilingual (Chinese/English) changelogs and Release Assets uploads.
+### Mobile Scenarios
+- **Xiaomi Super Island / live activities**: Uses the Xiaomi Super Island `param_v2` template 16 with the dual-channel behavior (expand only when a new ID is first posted, auto-dismiss after 8 seconds). Run progress and terminal states such as completed, failed, stopped, and waiting-for-answer can appear on the island; the running card shows progress, and the island's "supplement" action opens the input capsule. Non-Xiaomi devices fall back to official live activities or regular notifications.
+- **Voice**: The "dictation" entry in the chat composer and assistant popup uses the glow capsule for one-shot dictation, with optional offline speech packs (sherpa-onnx / sherpa-ncnn) for local recognition and synthesis. Screen presets are ranked by foreground app, screen text, and usage frequency, and can translate the screen, save pickup codes, organize content, or solve questions.
+- **Translation and on-device OCR**: An in-chat `translate` tool, a dedicated translation model, and a system text-menu "Translate" action (selection results land as a draft first); app-level on-device OCR can be enabled per scenario: pickup codes, wake-word screen reading, image translation, and screen organizing.
+
+### Agent Capabilities
+- **Decision model**: Before the first model request of each turn, a lightweight model classifies the intent and narrows the available tool groups. Supports control/advise/shadow modes, an escalation model, and fail-open/fail-closed policies.
+- **Four tool-review levels**: Read-only / standard / smart review / fully allowed. Smart review lets the chat model or the decision model adjudicate medium- and high-risk calls one by one.
+- **Progressive tool loading**: `tools_search` discovers tools by keyword and unlocks their groups; MCP tools load lazily per server, reducing the tool catalog sent each turn.
+- **Dispatch agent**: The main session only routes and triages; subtasks are dispatched as work orders to a dispatch console, with waiting-for-answer synchronization, operation-right queuing, and completion reports.
+- **Remote agents**: Connect to Pi / OpenCode running on the local network and use the phone as a front end for remote sessions.
+- **In-chat self-configuration**: `eta_configure_mcp` lets the agent manage MCP servers (add/remove/update/query, refresh discovery, enable/disable tools); `skills_install_local` installs Skills from local directories.
 
 For a complete list of new features, please refer to this repository's [Releases](https://github.com/Sam-Fic/EtaExpressive/releases) and [commit history](https://github.com/Sam-Fic/EtaExpressive/commits/main).
 
