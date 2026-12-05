@@ -19,6 +19,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextStyle
 import io.github.mangi.eta.ui.model.AgentModelPickerProjector
+import io.github.mangi.eta.ui.model.supportsTranslationImageRecognition
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 
@@ -36,9 +37,9 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
     }
     var picker by remember { mutableStateOf(false) }
     val providers by remember { ProviderRepository.providersFlow() }.collectAsState(initial = emptyList())
-    // 只有辅助视觉页按 supportsVision 过滤：它必须真的能读图。
-    // 翻译模型页不能过滤——Index-Translate 这类端点把 vision 标成 false（实测图片输入可用），
-    // 按元数据过滤会把整页模型隐藏，翻译能力就没得选了。
+    // 只有辅助视觉页严格按 supportsVision 过滤：它必须真的能读图。
+    // 翻译模型主列表不能过滤——Index-Translate 这类端点把 vision 标成 false（实测图片输入可用），
+    // 按元数据过滤会把模型隐藏；下方翻译图片识别列表仅对该系列单独放行。
     val vision = feature == ModelFeature.VISION
     val title = stringResource(
         when (feature) {
@@ -72,9 +73,15 @@ internal fun ModelFeatureSettingsScreen(feature: ModelFeature, onBack: () -> Uni
         )
         all.copy(
             providerGroups = all.providerGroups.map { group ->
-                group.copy(models = group.models.filter { !it.supportsImageGeneration && !it.supportsVideoGeneration && it.supportsVision })
+                group.copy(models = group.models.filter {
+                    !it.supportsImageGeneration && !it.supportsVideoGeneration &&
+                        it.supportsTranslationImageRecognition
+                })
             }.filter { it.models.isNotEmpty() },
-            selectedModel = all.selectedModel?.takeIf { !it.supportsImageGeneration && !it.supportsVideoGeneration && it.supportsVision },
+            selectedModel = all.selectedModel?.takeIf {
+                !it.supportsImageGeneration && !it.supportsVideoGeneration &&
+                    it.supportsTranslationImageRecognition
+            },
         )
     }
     EtaScaffoldPage(title = title, onBack = onBack) {

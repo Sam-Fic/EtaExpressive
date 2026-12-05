@@ -159,7 +159,7 @@ private fun ModelEditPage(
         )
     }
     val automaticVision = remember(model.id, modelId, model.attachment, model.inputModalities) {
-        modelId.trim() == model.modelId && VisionChatModels.matches(model)
+        modelId.trim() == model.modelId && VisionChatModels.automaticSupport(model)
     }
     var visionOverrideActive by rememberSaveable(model.id, isNew) {
         mutableStateOf(model.visionOverride != null)

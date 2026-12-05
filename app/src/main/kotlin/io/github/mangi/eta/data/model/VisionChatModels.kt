@@ -33,6 +33,15 @@ internal object VisionChatModels {
 
     fun matches(model: Model): Boolean = matches(model.modelId, model.inputModalities)
 
+    /**
+     * 未手动覆盖时，编辑页展示的自动视觉状态。
+     *
+     * 必须与 [Model.supportsVision] 的 `attachment ?: matches` 回退顺序一致；
+     * 不能只按模型 ID 推断，否则远端明确返回 attachment=false 时，开关会显示为开，
+     * 实际保存的 visionOverride 仍为 null，列表与运行时却继续按不支持图片处理。
+     */
+    fun automaticSupport(model: Model): Boolean = model.attachment ?: matches(model)
+
     @Suppress("UNUSED_PARAMETER")
     fun matches(modelId: String, inputModalities: List<String> = emptyList()): Boolean {
         val id = modelId.lowercase()

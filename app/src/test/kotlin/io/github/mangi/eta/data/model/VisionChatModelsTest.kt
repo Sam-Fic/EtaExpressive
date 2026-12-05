@@ -44,6 +44,21 @@ class VisionChatModelsTest {
     }
 
     @Test
+    fun automaticSwitchMatchesEffectiveValueBeforeManualOverride() {
+        val inferred = model("Index-Translate-9B")
+        assertTrue(VisionChatModels.automaticSupport(inferred))
+        assertTrue(inferred.supportsVision)
+
+        val remoteFalse = inferred.copy(attachment = false)
+        assertFalse(VisionChatModels.automaticSupport(remoteFalse))
+        assertFalse(remoteFalse.supportsVision)
+
+        val remoteTrue = model("deepseek-chat").copy(attachment = true)
+        assertTrue(VisionChatModels.automaticSupport(remoteTrue))
+        assertTrue(remoteTrue.supportsVision)
+    }
+
+    @Test
     fun overrideCanBeResetWithoutDestroyingRemoteMetadata() {
         val remote = model("gpt-4o").copy(inputModalities = listOf("text", "image"), attachment = true)
         val disabled = remote.copy(visionOverride = false)

@@ -169,6 +169,31 @@ class AgentModelPickerProjectorTest {
     }
 
     @Test
+    fun translationImageReaderKeepsIndexTranslateWhenVisionMetadataIsFalse() {
+        fun option(
+            modelId: String,
+            sourceType: String = ProviderSourceTypes.CUSTOM,
+            supportsVision: Boolean = false,
+        ) = AgentModelOptionUi(
+            id = modelId,
+            providerId = "provider",
+            providerName = "Provider",
+            providerSourceType = sourceType,
+            modelId = modelId,
+            displayName = modelId,
+            contextWindow = null,
+            supportsVision = supportsVision,
+        )
+
+        assertTrue(option("Index-Translate-9B", ProviderSourceTypes.INDEX_TRANSLATE).supportsTranslationImageRecognition)
+        assertTrue(option("Index-Translate-9B").supportsTranslationImageRecognition)
+        assertTrue(option("index_translate-2b").supportsTranslationImageRecognition)
+        assertTrue(option("IndexTranslate-2B").supportsTranslationImageRecognition)
+        assertTrue(option("gpt-4o", supportsVision = true).supportsTranslationImageRecognition)
+        assertFalse(option("deepseek-chat").supportsTranslationImageRecognition)
+    }
+
+    @Test
     fun latestContextUsage_usesLastMeasuredRoundAndSelectedWindow() {
         val selected = AgentModelOptionUi(
             id = "model",

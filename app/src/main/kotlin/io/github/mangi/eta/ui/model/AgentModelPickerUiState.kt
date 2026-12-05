@@ -53,6 +53,23 @@ internal data class AgentModelOptionUi(
     val requestEndpoint: io.github.mangi.eta.agent.model.EndpointKind = io.github.mangi.eta.agent.model.EndpointKind.CHAT_COMPLETIONS,
 )
 
+/**
+ * 是否可作为「翻译图片识别」模型。
+ *
+ * Index-Translate 的 `/v1/models` 可能把视觉能力标成 false，但该系列实测支持图片输入；
+ * 运行时的翻译转写也会强制按视觉请求，因此候选过滤必须与此处保持一致。
+ * 此豁免只用于翻译图片识别，不改变通用辅助视觉模型的严格过滤。
+ */
+internal val AgentModelOptionUi.supportsTranslationImageRecognition: Boolean
+    get() {
+        if (supportsVision) return true
+        if (providerSourceType == ProviderSourceTypes.INDEX_TRANSLATE) return true
+        val normalizedModelId = modelId.lowercase()
+            .replace("-", "")
+            .replace("_", "")
+        return "indextranslate" in normalizedModelId
+    }
+
 @Immutable
 internal data class AgentContextUsageUi(
     val contextTokens: Int?,
