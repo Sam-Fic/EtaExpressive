@@ -1590,6 +1590,7 @@ private fun AgentMessageBlock(
                 allowSpeech = allowSpeech,
                 speechPreface = speechPreface,
                 generatedAtMillis = message.generatedAtMillis,
+                durationMs = message.durationMs,
                 showMessageActions = showMessageActions,
                 messageActionsEnabled = messageActionsEnabled,
                 branchEnabled = branchEnabled,

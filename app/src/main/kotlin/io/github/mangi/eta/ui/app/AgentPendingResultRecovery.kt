@@ -24,6 +24,7 @@ internal object AgentPendingResultRecovery {
         result: AgentRuntimeWire.RunResult,
         promptSupplement: AgentUiHandoffPayload.Supplement? = null,
         supplements: List<AgentUiHandoffPayload.Supplement>,
+        /** checkpoint 只记录完成瞬间，无法重建本轮起点；恢复出的回复不显示耗时。 */
         generatedAtMillis: Long? = null,
     ): Outcome {
         val content = result.content.takeIf { result.ok && it.isNotBlank() }

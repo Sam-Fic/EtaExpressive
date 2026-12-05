@@ -2263,6 +2263,8 @@
   <string name="revision_history_unavailable">无法定位这条消息对应的原始上下文，已取消操作并保留现有历史；这不代表会话已压缩</string>
   <string name="appearance_message_timestamps">消息时间戳</string>
   <string name="appearance_message_timestamps_summary">显示本轮回复的完成时间</string>
+  <string name="appearance_message_duration">本轮耗时</string>
+  <string name="message_duration_label">耗时 %1$s</string>
   <string name="appearance_fold_work_process">回答后收起工作过程</string>
   <string name="appearance_fold_level_aggressive">激进折叠</string>
   <string name="appearance_fold_level_aggressive_summary">只保留你的消息和最终回复，中间的思考与工具收进一张卡片</string>

@@ -162,6 +162,7 @@ class AgentConversationStoreTest {
                     isStreaming = false,
                     renderMarkdown = true,
                     generatedAtMillis = 1_800_000_000_000L,
+                    durationMs = 95_000L,
                     usage = TokenUsageUi(
                         contextTokens = 100,
                         inputTokens = 30,

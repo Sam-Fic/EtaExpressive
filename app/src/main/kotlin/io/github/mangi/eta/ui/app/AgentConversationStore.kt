@@ -695,6 +695,7 @@ internal object AgentConversationStore {
                         reasoningTokens = usage?.reasoningTokens,
                         cachedTokens = usage?.cachedTokens,
                         generatedAtMillis = generatedAtMillis,
+                        durationMs = durationMs,
                         usageDiagnosticsJson = UsageDiagnosticsJson.encode(usageDiagnostics),
                     )
                 }
@@ -803,6 +804,7 @@ internal object AgentConversationStore {
                 isStreaming = false,
                 renderMarkdown = renderMarkdown ?: true,
                 generatedAtMillis = generatedAtMillis,
+                durationMs = durationMs,
                 usage = TokenUsageUi(
                     contextTokens = contextTokens,
                     inputTokens = inputTokens,

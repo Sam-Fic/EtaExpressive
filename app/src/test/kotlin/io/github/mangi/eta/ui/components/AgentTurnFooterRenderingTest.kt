@@ -16,6 +16,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.data.model.AppearanceSettings
+import io.github.mangi.eta.ui.app.LocalAppearanceSettings
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
@@ -25,6 +27,7 @@ import io.github.mangi.eta.ui.model.TokenUsageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.UserMessageUi
+import io.github.mangi.eta.ui.model.formatReconnectElapsed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +79,64 @@ class AgentTurnFooterRenderingTest {
         assertEquals(listOf("edit:user", "branch:answer", "regenerate:answer", "delete:answer"), callbacks)
         footer(answer.id).assertIsDisplayed()
         compose.onAllNodesWithContentDescription(text(R.string.copy_answer)).assertCountEquals(1)
+    }
+
+    @Test fun durationAndTimestampShareRightAlignedFooterTail() {
+        val answer = AgentMessageUi(
+            "answer",
+            "Answer with metadata",
+            generatedAtMillis = 1_800_000_000_000L,
+            durationMs = 12_300L,
+            renderMarkdown = false,
+        )
+        val messages = mutableStateOf<List<AgentChatMessageUi>>(listOf(
+            UserMessageUi("user", "Question"), answer,
+        ))
+        showConversation(
+            messages,
+            appearance = AppearanceSettings(
+                messageTimestampsEnabled = true,
+                messageDurationEnabled = true,
+            ),
+        )
+        val timestampLabel = formatMessageTimestamp(1_800_000_000_000L, java.time.ZoneId.systemDefault())
+        val durationLabel = RuntimeEnvironment.getApplication()
+            .getString(R.string.message_duration_label, formatReconnectElapsed(12_300L))
+        val timestamp = compose.onNodeWithText(timestampLabel)
+        val duration = compose.onNodeWithText(durationLabel)
+        timestamp.assertIsDisplayed()
+        duration.assertIsDisplayed()
+        val timestampBounds = timestamp.fetchSemanticsNode().boundsInRoot
+        val durationBounds = duration.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "duration should render below the timestamp",
+            durationBounds.top >= timestampBounds.bottom,
+        )
+        assertTrue(
+            "both tail labels should share the right edge",
+            kotlin.math.abs(timestampBounds.right - durationBounds.right) < 1f,
+        )
+    }
+
+    @Test fun footerTailIsAbsentWhenBothMetadataTogglesAreOff() {
+        val answer = AgentMessageUi(
+            "answer",
+            "Answer with metadata",
+            generatedAtMillis = 1_800_000_000_000L,
+            durationMs = 12_300L,
+            renderMarkdown = false,
+        )
+        val messages = mutableStateOf<List<AgentChatMessageUi>>(listOf(
+            UserMessageUi("user", "Question"), answer,
+        ))
+        showConversation(messages)
+        compose.onNodeWithText(
+            formatMessageTimestamp(1_800_000_000_000L, java.time.ZoneId.systemDefault()),
+        ).assertDoesNotExist()
+        compose.onNodeWithText(
+            RuntimeEnvironment.getApplication()
+                .getString(R.string.message_duration_label, formatReconnectElapsed(12_300L)),
+        ).assertDoesNotExist()
     }
 
     @Test fun stoppedNoticeOwnsTheOnlyFooterAfterItsTrailingSteps() {
@@ -229,10 +290,14 @@ class AgentTurnFooterRenderingTest {
         states: MutableMap<String, StreamingMarkdownState> = mutableStateMapOf(),
         paused: Boolean = false,
         supplyTimelineEntries: MutableState<Boolean> = mutableStateOf(false),
+        appearance: AppearanceSettings = AppearanceSettings(),
     ) {
         compose.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                CompositionLocalProvider(LocalStreamingMarkdownStates provides states) {
+                CompositionLocalProvider(
+                    LocalAppearanceSettings provides appearance,
+                    LocalStreamingMarkdownStates provides states,
+                ) {
                     Box(Modifier.fillMaxSize()) {
                         AgentConversationMessages(
                             visibleMessages = messages.value,

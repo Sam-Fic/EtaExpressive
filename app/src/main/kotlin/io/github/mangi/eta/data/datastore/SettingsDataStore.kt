@@ -60,6 +60,8 @@ internal object SettingsDataStore {
         booleanPreferencesKey("appearance_morph_loading_before_response")
     private val APPEARANCE_MESSAGE_TIMESTAMPS_ENABLED =
         booleanPreferencesKey("appearance_message_timestamps_enabled")
+    private val APPEARANCE_MESSAGE_DURATION_ENABLED =
+        booleanPreferencesKey("appearance_message_duration_enabled")
     private val APPEARANCE_ANSWER_FOLD_LEVEL =
         stringPreferencesKey("appearance_answer_fold_level")
     private val APPEARANCE_ICON_LIGHT = intPreferencesKey("appearance_icon_light")
@@ -644,6 +646,7 @@ internal object SettingsDataStore {
             morphLoadingIndicator = this[APPEARANCE_MORPH_LOADING_INDICATOR] ?: true,
             morphLoadingBeforeResponseOnly = this[APPEARANCE_MORPH_LOADING_BEFORE_RESPONSE] ?: false,
             messageTimestampsEnabled = this[APPEARANCE_MESSAGE_TIMESTAMPS_ENABLED] ?: false,
+            messageDurationEnabled = this[APPEARANCE_MESSAGE_DURATION_ENABLED] ?: false,
             answerFoldLevel = AnswerFoldLevel.fromPersistedValue(this[APPEARANCE_ANSWER_FOLD_LEVEL]),
             iconLightColor = this[APPEARANCE_ICON_LIGHT] ?: AppearanceSettings.DEFAULT_ICON_LIGHT,
             iconDarkColor = this[APPEARANCE_ICON_DARK] ?: AppearanceSettings.DEFAULT_ICON_DARK,
@@ -664,6 +667,7 @@ internal object SettingsDataStore {
         this[APPEARANCE_MORPH_LOADING_INDICATOR] = settings.morphLoadingIndicator
         this[APPEARANCE_MORPH_LOADING_BEFORE_RESPONSE] = settings.morphLoadingBeforeResponseOnly
         this[APPEARANCE_MESSAGE_TIMESTAMPS_ENABLED] = settings.messageTimestampsEnabled
+        this[APPEARANCE_MESSAGE_DURATION_ENABLED] = settings.messageDurationEnabled
         this[APPEARANCE_ANSWER_FOLD_LEVEL] = settings.answerFoldLevel.persistedValue
         this[APPEARANCE_ICON_LIGHT] = settings.iconLightColor
         this[APPEARANCE_ICON_DARK] = settings.iconDarkColor

@@ -278,6 +278,8 @@ internal data class EtaConversationAnalysisMessage(
     val media: List<String> = emptyList(),
     val images: List<EtaConversationAnalysisImage> = emptyList(),
     val generatedAtMillis: Long? = null,
+    /** 本轮对话耗时；旧文件缺项。 */
+    val durationMs: Long? = null,
 )
 
 /**

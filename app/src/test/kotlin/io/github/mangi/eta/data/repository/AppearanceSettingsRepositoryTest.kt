@@ -28,6 +28,7 @@ class AppearanceSettingsRepositoryTest {
             accentColor = AppearanceAccentColor.TEAL,
             interfaceScale = 0.9f,
             messageTimestampsEnabled = true,
+            messageDurationEnabled = true,
         )
 
         try {

@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -36,6 +37,7 @@ import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
+import io.github.mangi.eta.ui.model.formatReconnectElapsed
 import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -103,6 +105,7 @@ internal fun AgentTurnFooter(
         allowSpeech = message is AgentMessageUi,
         speechPreface = speechPreface,
         generatedAtMillis = (message as? AgentMessageUi)?.generatedAtMillis,
+        durationMs = (message as? AgentMessageUi)?.durationMs,
         showMessageActions = true,
         messageActionsEnabled = messageActionsEnabled,
         branchEnabled = branchEnabled,
@@ -129,6 +132,7 @@ internal fun AgentMessageActionRow(
     allowSpeech: Boolean,
     speechPreface: String,
     generatedAtMillis: Long?,
+    durationMs: Long?,
     showMessageActions: Boolean,
     messageActionsEnabled: Boolean,
     branchEnabled: Boolean,
@@ -243,20 +247,42 @@ internal fun AgentMessageActionRow(
         EtaConnectedGroupRow {
             groupActions.forEachIndexed { index, action -> action(index, groupActions.size) }
         }
-        if (LocalAppearanceSettings.current.messageTimestampsEnabled) {
-            val timestamp = generatedAtMillis?.takeIf { it > 0L }
-            if (timestamp != null) {
-                val zone = java.time.ZoneId.systemDefault()
-                val label = remember(timestamp, zone) { formatMessageTimestamp(timestamp, zone) }
-                M3Text(
-                    text = label,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    style = etaTextStyle(EtaType.Caption),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
+        val appearance = LocalAppearanceSettings.current
+        val timestamp = generatedAtMillis?.takeIf { it > 0L }
+        val zone = java.time.ZoneId.systemDefault()
+        val timestampLabel = if (appearance.messageTimestampsEnabled && timestamp != null) {
+            remember(timestamp, zone) { formatMessageTimestamp(timestamp, zone) }
+        } else null
+        val duration = durationMs?.takeIf { it >= 0L }
+        val durationLabel = if (appearance.messageDurationEnabled && duration != null) {
+            stringResource(R.string.message_duration_label, formatReconnectElapsed(duration))
+        } else null
+        if (timestampLabel != null || durationLabel != null) {
+            // 右对齐尾槽：时间戳在上、耗时在下；两者都关闭时不发射，保持按钮组贴左。
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                if (timestampLabel != null) {
+                    M3Text(
+                        text = timestampLabel,
+                        style = etaTextStyle(EtaType.Caption),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                if (durationLabel != null) {
+                    M3Text(
+                        text = durationLabel,
+                        style = etaTextStyle(EtaType.Caption),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

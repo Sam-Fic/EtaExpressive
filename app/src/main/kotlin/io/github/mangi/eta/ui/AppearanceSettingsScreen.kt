@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Launch
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.Style
@@ -236,6 +237,7 @@ internal fun AppearanceSettingsScreen(onBack: () -> Unit) {
             onSetPaletteStyle = { style -> update { current -> current.copy(paletteStyle = style) } },
             onSetPureBlack = { enabled -> update { current -> current.copy(pureBlackEnabled = enabled) } },
             onSetTimestamps = { enabled -> update { current -> current.copy(messageTimestampsEnabled = enabled) } },
+            onSetDurations = { enabled -> update { current -> current.copy(messageDurationEnabled = enabled) } },
             onSetAnswerFoldLevel = { level ->
                 update { current -> current.copy(answerFoldLevel = level) }
             },
@@ -311,6 +313,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
     onSetPaletteStyle: (AppearancePaletteStyle) -> Unit,
     onSetPureBlack: (Boolean) -> Unit,
     onSetTimestamps: (Boolean) -> Unit,
+    onSetDurations: (Boolean) -> Unit,
     onSetAnswerFoldLevel: (AnswerFoldLevel) -> Unit,
     onSetMorphLoading: (Boolean) -> Unit,
     onSetMorphBeforeResponse: (Boolean) -> Unit,
@@ -548,6 +551,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
                     summary = stringResource(R.string.appearance_message_timestamps_summary),
                     checked = appearance.messageTimestampsEnabled,
                     onCheckedChange = onSetTimestamps,
+                )
+            }
+            item {
+                // 同组三行都带类别图标（§2.15 全有或全无）；标题已自解释，按 §2.16 不写副标题。
+                EtaSwitchRow(
+                    leading = {
+                        PreferenceIcon(icon = Icons.Rounded.Timer)
+                    },
+                    title = stringResource(R.string.appearance_message_duration),
+                    checked = appearance.messageDurationEnabled,
+                    onCheckedChange = onSetDurations,
                 )
             }
             item {

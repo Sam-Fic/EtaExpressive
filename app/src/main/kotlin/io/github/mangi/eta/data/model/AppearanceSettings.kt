@@ -22,6 +22,8 @@ data class AppearanceSettings(
     val morphLoadingIndicator: Boolean = true,
     val morphLoadingBeforeResponseOnly: Boolean = false,
     val messageTimestampsEnabled: Boolean = false,
+    /** 在最终回复的页脚展示本轮对话耗时；默认关闭。 */
+    val messageDurationEnabled: Boolean = false,
     /**
      * 本轮已经给出正文回答、且生成停下之后，回答之前的内容怎么收（档位见 [AnswerFoldLevel]）。
      *

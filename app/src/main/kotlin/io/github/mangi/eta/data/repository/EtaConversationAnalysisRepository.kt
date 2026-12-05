@@ -374,6 +374,7 @@ internal object EtaConversationAnalysisRepository {
             media = if (includeImages) AgentToolMediaPreviews.decode(mediaJson) else emptyList(),
             images = images,
             generatedAtMillis = generatedAtMillis,
+            durationMs = durationMs,
         )
     }
 
@@ -451,6 +452,7 @@ internal object EtaConversationAnalysisRepository {
             imageCount = imageCount,
             toolsJson = encodeStringList(tools),
             generatedAtMillis = generatedAtMillis,
+            durationMs = durationMs,
             usageDiagnosticsJson = UsageDiagnosticsJson.encode(diagnostics),
         )
     }

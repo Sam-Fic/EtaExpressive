@@ -19,7 +19,7 @@ class McpAlwaysLoadContractTest(unittest.TestCase):
         entities = (BASE / "data/db/McpEntities.kt").read_text()
         self.assertIn('@ColumnInfo(name = "always_load")', entities)
         database = (BASE / "data/db/EtaDatabase.kt").read_text()
-        self.assertIn("internal const val ETA_SCHEMA_VERSION = 44", database)
+        self.assertIn("internal const val ETA_SCHEMA_VERSION = 45", database)
         self.assertIn("MIGRATION_41_42", database)
         self.assertIn("ADD COLUMN always_load INTEGER NOT NULL DEFAULT 0", database)
         self.assertIn("MIGRATION_41_42,", database)

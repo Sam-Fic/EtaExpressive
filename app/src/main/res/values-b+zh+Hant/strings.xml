@@ -2372,6 +2372,8 @@
   <string name="revision_history_unavailable">無法定位這則訊息對應的原始上下文，已取消操作並保留現有歷史；這不代表會話已壓縮</string>
   <string name="appearance_message_timestamps">訊息時間戳</string>
   <string name="appearance_message_timestamps_summary">顯示本輪回覆的完成時間</string>
+  <string name="appearance_message_duration">本輪耗時</string>
+  <string name="message_duration_label">耗時 %1$s</string>
   <string name="appearance_fold_work_process">回覆後收起工作程序</string>
   <string name="appearance_fold_level_aggressive">激進收合</string>
   <string name="appearance_fold_level_aggressive_summary">只保留你的訊息與最終回覆，中間的思考與工具收進一張卡片</string>

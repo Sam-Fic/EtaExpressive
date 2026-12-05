@@ -42,5 +42,6 @@ class ReplyTimestampTest {
         assertEquals("2026-09-20 16:37", formatMessageTimestamp(time, ZoneId.of("Asia/Shanghai")))
         assertEquals("2026-09-20 08:37", formatMessageTimestamp(time, ZoneId.of("UTC")))
         assertFalse(AppearanceSettings().messageTimestampsEnabled)
+        assertFalse(AppearanceSettings().messageDurationEnabled)
     }
 }

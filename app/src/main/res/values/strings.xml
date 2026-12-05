@@ -2393,6 +2393,8 @@
   <string name="revision_history_unavailable">Cannot locate the original context for this message. The operation was cancelled; existing history is preserved. This does not mean the conversation was compressed</string>
   <string name="appearance_message_timestamps">Message timestamps</string>
   <string name="appearance_message_timestamps_summary">Shows when each reply finished generating</string>
+  <string name="appearance_message_duration">Turn duration</string>
+  <string name="message_duration_label">%1$s elapsed</string>
   <string name="appearance_fold_work_process">Collapse after the answer</string>
   <string name="appearance_fold_level_aggressive">Aggressive</string>
   <string name="appearance_fold_level_aggressive_summary">Keeps only your messages and the final reply; everything in between folds into one card</string>

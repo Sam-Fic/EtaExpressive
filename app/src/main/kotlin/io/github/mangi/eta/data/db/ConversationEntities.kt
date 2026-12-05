@@ -145,6 +145,8 @@ internal data class ConversationMessageEntity(
     @ColumnInfo(name = "image_count") val imageCount: Int = 0,
     @ColumnInfo(name = "tools_json") val toolsJson: String = "[]",
     @ColumnInfo(name = "generated_at_millis") val generatedAtMillis: Long? = null,
+    /** 本轮对话耗时（毫秒）。旧数据与失败轮次为 null，页脚据此决定是否展示。 */
+    @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
     /**
      * 该行 assistant 回执对应的前缀缓存归因（[io.github.mangi.eta.data.model.UsageDiagnosticsJson] 编码）。
      * 空串表示旧数据或本地估算；只含枚举值与 token 数，可随会话导出。

@@ -133,6 +133,8 @@ data class AgentMessageUi(
     val renderMarkdown: Boolean = true,
     val usage: TokenUsageUi? = null,
     val generatedAtMillis: Long? = null,
+    /** 本轮对话耗时（发送→生成完成，毫秒）。仅在成功收尾时写入；失败/停止、恢复与旧数据为 null。 */
+    val durationMs: Long? = null,
     /**
      * 这一轮真实回执对应的前缀缓存归因。随消息落库、随会话导出，
      * 让 `cached=0` 事后能区分「前缀被我们改了」与「上游缓存丢失」。

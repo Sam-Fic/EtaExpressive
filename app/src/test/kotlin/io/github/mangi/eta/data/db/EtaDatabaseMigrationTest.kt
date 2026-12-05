@@ -278,6 +278,52 @@ class EtaDatabaseMigrationTest {
     }
 
     @Test
+    fun migration44To45AddsDurationColumnIdempotently() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val databaseName = "migration-44-45-${UUID.randomUUID()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(databaseName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(44) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            db.execSQL(
+                                "CREATE TABLE conversation_messages (" +
+                                    "id TEXT NOT NULL PRIMARY KEY, conversation_id TEXT NOT NULL, " +
+                                    "sort_index INTEGER NOT NULL, type TEXT NOT NULL, content TEXT NOT NULL, " +
+                                    "generated_at_millis INTEGER)",
+                            )
+                            db.execSQL(
+                                "INSERT INTO conversation_messages " +
+                                    "(id, conversation_id, sort_index, type, content, generated_at_millis) " +
+                                    "VALUES ('assistant-1', 'conv-1', 0, 'assistant', '保留的回复', 1800000000000)",
+                            )
+                        }
+
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    },
+                )
+                .build(),
+        )
+        try {
+            val db = helper.writableDatabase
+            EtaDatabase.MIGRATION_44_45.migrate(db)
+            EtaDatabase.MIGRATION_44_45.migrate(db)
+            db.query(
+                "SELECT content, generated_at_millis, duration_ms FROM conversation_messages WHERE id = 'assistant-1'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("保留的回复", cursor.getString(0))
+                assertEquals(1_800_000_000_000L, cursor.getLong(1))
+                assertTrue(cursor.isNull(2))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migration32To33BoundsOversizedInFlightEventRows() {
         val context = RuntimeEnvironment.getApplication() as Context
         val databaseName = "migration-32-33-${UUID.randomUUID()}.db"

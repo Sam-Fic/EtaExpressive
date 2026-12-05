@@ -402,7 +402,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 title = stringResource(R.string.appearance_title),
                 summary = null,
                 // 语言已收进外观页：搜索词同时覆盖两种表述（语言 / 中文 / 英文 …）。
-                keywords = "appearance theme 外观 主题 深色 暗色 夜间 浅色 配色 动态取色 壁纸 language locale 语言 中文 英文 繁体 多语言 国际化 i18n",
+                keywords = "appearance theme 外观 主题 深色 暗色 夜间 浅色 配色 动态取色 壁纸 language locale 语言 中文 英文 繁体 多语言 国际化 i18n 耗时 用时 时长 duration elapsed",
                 icon = SettingsIcons.of(SettingsKeys.APPEARANCE),
                 group = groupGeneral,
                 destination = SettingsDestination.Route(AppRoute.AppearanceSettings),

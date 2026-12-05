@@ -275,6 +275,8 @@ internal class AgentAppState(
     private val contextEstimateDiagnostics = ContextEstimateDiagnostics()
     private val invalidatedUsageRuns = mutableSetOf<String>()
     private val runGeneratedAtMillis = mutableMapOf<String, Long>()
+    /** 本轮发送墙钟时间；与 generatedAtMillis 同基准，用于计算整轮耗时。 */
+    private val runStartedAtMillis = mutableMapOf<String, Long>()
     // A stopped worker still owns its transcript until its terminal result is committed.
     private val stoppingRuns = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     // The UI must be able to unlock itself: a stop that never gets a RunResult cannot hold the screen.
@@ -2855,6 +2857,7 @@ internal class AgentAppState(
                     result = result,
                     promptSupplement = payload?.promptSupplement,
                     supplements = payload?.supplements.orEmpty(),
+                    // checkpoint 只记录完成瞬间，无法重建本轮起点；恢复出的回复不显示耗时。
                     generatedAtMillis = recoveryPlan.checkpoint?.events
                         ?.filterIsInstance<AgentEvent.RunFinished>()?.lastOrNull()?.generatedAtMillis,
                 )
@@ -3026,7 +3029,7 @@ internal class AgentAppState(
         }
         setConversationStreaming(runId, false)
         runMessageProjector.clearRun(runId)
-        runGeneratedAtMillis.remove(runId)
+        forgetRunTiming(runId)
         branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId); invalidatedUsageRuns.remove(runId)
         runOverheadTokens.remove(runId); runContextWindows.remove(runId)
         contextEstimateDiagnostics.clear(runId)
@@ -5359,6 +5362,9 @@ internal class AgentAppState(
             return
         }
         if (consumeDraft) conversationDrafts.replace(conversationId, "")
+        // 计时口径：从发出本轮消息（含发送前的准备/上下文压缩）到回复生成完成。
+        // 用墙钟与 RunFinished 的 generatedAtMillis 同基准，避免后台挂起夸大耗时。
+        runStartedAtMillis[runId] = System.currentTimeMillis()
         val runAssistant = requestOverheadAssistant(state)
         // Resolve and freeze the remembered mode for THIS submitted binding before any coroutine.
         // Later UI toggles must not mutate an in-flight request or affect a different model.
@@ -5966,7 +5972,7 @@ internal class AgentAppState(
         snapshotPartialAssistantToHistory(runId)
         setConversationStreaming(runId, false)
         val conversationId = conversationIdForRun(runId)
-        runGeneratedAtMillis.remove(runId)
+        forgetRunTiming(runId)
         branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId); invalidatedUsageRuns.remove(runId)
         runOverheadTokens.remove(runId); runContextWindows.remove(runId)
         contextEstimateDiagnostics.clear(runId)
@@ -5986,7 +5992,7 @@ internal class AgentAppState(
         replaceLatestAssistantWithNotice(runId, SystemNoticeCode.RuntimeFailed, error)
         setConversationStreaming(runId, false)
         val conversationId = conversationIdForRun(runId)
-        runGeneratedAtMillis.remove(runId)
+        forgetRunTiming(runId)
         branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId); invalidatedUsageRuns.remove(runId)
         runOverheadTokens.remove(runId); runContextWindows.remove(runId)
         contextEstimateDiagnostics.clear(runId)
@@ -6558,7 +6564,7 @@ internal class AgentAppState(
             discardQueuedRunEvents(runId)
             runMessageProjector.clearRun(runId)
             runMessageProjector.seal(runId)
-            runGeneratedAtMillis.remove(runId)
+            forgetRunTiming(runId)
             branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId)
             runOverheadTokens.remove(runId); runContextWindows.remove(runId)
             contextEstimateDiagnostics.clear(runId)
@@ -6635,7 +6641,7 @@ internal class AgentAppState(
         discardQueuedRunEvents(runId)
         runMessageProjector.clearRun(runId)
         runMessageProjector.seal(runId)
-        runGeneratedAtMillis.remove(runId)
+        forgetRunTiming(runId)
         branchRequestBoundaries.remove(runId)
         runConversationIds.remove(runId)
         runUsageOwners.remove(runId)
@@ -6666,7 +6672,7 @@ internal class AgentAppState(
             discardQueuedRunEvents(runId)
             runMessageProjector.clearRun(runId)
             runMessageProjector.seal(runId)
-            runGeneratedAtMillis.remove(runId)
+            forgetRunTiming(runId)
             branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId)
             runOverheadTokens.remove(runId); runContextWindows.remove(runId)
             contextEstimateDiagnostics.clear(runId)
@@ -8365,7 +8371,7 @@ internal class AgentAppState(
         }
         conversationId?.let(pendingInRunCompactConversationIds::remove)
         runMessageProjector.clearRun(runId)
-        runGeneratedAtMillis.remove(runId)
+        forgetRunTiming(runId)
         branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId); invalidatedUsageRuns.remove(runId)
         runOverheadTokens.remove(runId); runContextWindows.remove(runId)
         contextEstimateDiagnostics.clear(runId)
@@ -8386,6 +8392,12 @@ internal class AgentAppState(
             // 用户主动停止（含重试等待中停止）时保留队列，不自动续发。
             onConversationRunSettled(conversationId, flushQueue = stoppedDuringRetry == null)
         }
+    }
+
+    /** 运行期计时只对进行中的 run 有意义；任何收尾/取消路径都必须同时丢弃，避免泄漏。 */
+    private fun forgetRunTiming(runId: String) {
+        runGeneratedAtMillis.remove(runId)
+        runStartedAtMillis.remove(runId)
     }
 
     private fun updateRunTrace(
@@ -8538,6 +8550,7 @@ internal class AgentAppState(
         runId: String,
         fallbackContent: String,
         generatedAtMillis: Long? = runGeneratedAtMillis[runId],
+        durationMs: Long? = turnDurationMs(runStartedAtMillis[runId], generatedAtMillis),
     ) {
         updateMessages(runId) { messages ->
             val targetIndex = AgentRunMessageProjector.resultTargetIndex(runId, messages)
@@ -8549,6 +8562,7 @@ internal class AgentAppState(
                     isStreaming = false,
                     renderMarkdown = true,
                     generatedAtMillis = generatedAtMillis,
+                    durationMs = durationMs,
                 )
             } else {
                 val targetRound = (messages[targetIndex] as AgentMessageUi).id
@@ -8565,6 +8579,7 @@ internal class AgentAppState(
                             isStreaming = false,
                             renderMarkdown = true,
                             generatedAtMillis = message.generatedAtMillis ?: generatedAtMillis,
+                            durationMs = message.durationMs ?: durationMs,
                         )
                     } else {
                         message
