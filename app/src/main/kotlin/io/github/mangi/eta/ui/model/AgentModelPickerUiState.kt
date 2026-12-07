@@ -45,6 +45,7 @@ internal data class AgentModelOptionUi(
     val displayName: String,
     val contextWindow: Int?,
     val preferredReasoningEffort: ReasoningEffort? = null,
+    val supportsChatTurn: Boolean = true,
     val supportsVision: Boolean = true,
     val supportsImageGeneration: Boolean = false,
     val supportsVideo: Boolean = false,
@@ -144,7 +145,9 @@ internal object AgentModelPickerProjector {
         return SpeechSynthesisModels.mergeCatalog(provider).filter { model ->
             if (!model.isEnabled) return@filter false
             if (speechOnly && !SpeechSynthesisModels.isReadAloudModel(model, provider)) return@filter false
-            if (!includeSpeechModels && model.supportsSpeechSynthesis) return@filter false
+            // 语音合成模型只在朗读类选择器里出现；其余场景只列对话 / 生图 / 生视频。
+            if (model.supportsSpeechSynthesis && !includeSpeechModels && !speechOnly) return@filter false
+            if (!model.isSceneSelectable) return@filter false
             seen.add(model.modelId.lowercase())
         }
     }
@@ -159,6 +162,7 @@ internal object AgentModelPickerProjector {
             displayName = model.displayName.ifBlank { model.modelId },
             contextWindow = model.effectiveContextWindow,
             preferredReasoningEffort = model.preferredReasoningEffort,
+            supportsChatTurn = model.supportsChatTurn,
             gptSpeedSupported = io.github.mangi.eta.data.model.supportsGptSpeedBinding(this, model),
             supportsVision = model.supportsVision,
             supportsImageGeneration = model.supportsImageGeneration,

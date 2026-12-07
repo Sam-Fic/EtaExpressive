@@ -411,7 +411,7 @@ class RemoteModelFetcherTest {
             "step-3.7-flash",
         )
         chatIds.forEach { id ->
-            assertTrue(id, RemoteModelFetcher.isChatCapableModel(modelWithId(id)))
+            assertTrue(id, modelWithId(id).supportsChatTurn)
         }
     }
 
@@ -424,19 +424,53 @@ class RemoteModelFetcherTest {
             "cosyvoice-v3-plus",
             "qwen-image-2.0-pro-2026-06-22",
             "wanx2.1-t2v-turbo",
+            "sora-2",
+            "grok-imagine-image-2.0",
             "text-embedding-v4",
             "gte-rerank-v2",
             "qwen-ocr",
         )
         nonChatIds.forEach { id ->
-            assertFalse(id, RemoteModelFetcher.isChatCapableModel(modelWithId(id)))
+            assertFalse(id, modelWithId(id).supportsChatTurn)
         }
     }
 
     @Test
     fun modelWithoutTextOutputIsNotChatCapable() {
         val imageOnly = modelWithId("custom-model").copy(outputModalities = listOf("image"))
-        assertFalse(RemoteModelFetcher.isChatCapableModel(imageOnly))
+        assertFalse(imageOnly.supportsChatTurn)
+    }
+
+    @Test
+    fun sceneSelectableKeepsChatGenerationAndSpeechModels() {
+        listOf(
+            "qwen3.7-plus",
+            "qwen-image-2.0-pro-2026-06-22",
+            "dall-e-3",
+            "gpt-image-1",
+            "wanx2.1-t2v-turbo",
+            "veo-3.1",
+            "qwen-tts-2026-05-20",
+            "cosyvoice-v3-plus",
+        ).forEach { id ->
+            assertTrue(id, modelWithId(id).isSceneSelectable)
+        }
+        // 仅凭输出模态声明的纯生图条目同样可选。
+        val imageOnly = modelWithId("custom-model").copy(outputModalities = listOf("image"))
+        assertTrue(imageOnly.isSceneSelectable)
+    }
+
+    @Test
+    fun sceneSelectableDropsModelsWithoutAnyScene() {
+        listOf(
+            "fun-asr-flash-2026-06-15",
+            "whisper-1",
+            "text-embedding-v4",
+            "gte-rerank-v2",
+            "qwen-ocr",
+        ).forEach { id ->
+            assertFalse(id, modelWithId(id).isSceneSelectable)
+        }
     }
 
     private fun modelWithId(modelId: String): Model =

@@ -25,7 +25,7 @@ import io.github.mangi.eta.ui.model.AgentModelPickerUiState
 internal fun resolveSubAgentProfileConfig(profile: SubAgentProfile, providers: List<ProviderSetting>): AgentModelClient.ModelConfig? {
     val provider = providers.singleOrNull { it.id == profile.providerId && it.isEnabled } ?: return null
     val model = provider.models.singleOrNull { it.id == profile.modelId && it.isEnabled } ?: return null
-    if (model.supportsSpeechSynthesis || !profile.acceptsModel(model.supportsImageGeneration, model.supportsVideoGeneration)) return null
+    if (!profile.acceptsModel(model)) return null
     return runCatching { RuntimeConfigRepository.buildRuntimeConfig(provider, model) }.getOrNull()
 }
 
@@ -89,7 +89,12 @@ internal fun profileCompatibleModels(
     profile: SubAgentProfile,
 ): AgentModelPickerUiState {
     val projected = AgentModelPickerProjector.project(providers, profile.providerId, profile.modelId)
-    return projected.copy(providerGroups = projected.providerGroups.map { group ->
-        group.copy(models = group.models.filter { profile.acceptsModel(it.supportsImageGeneration, it.supportsVideoGeneration) })
-    }.filter { it.models.isNotEmpty() })
+    return projected.copy(
+        providerGroups = projected.providerGroups.map { group ->
+            group.copy(models = group.models.filter { profile.acceptsModel(it.supportsImageGeneration, it.supportsVideoGeneration) })
+        }.filter { it.models.isNotEmpty() },
+        selectedModel = projected.selectedModel?.takeIf {
+            profile.acceptsModel(it.supportsImageGeneration, it.supportsVideoGeneration)
+        },
+    )
 }

@@ -67,7 +67,7 @@ internal object ChildWorkerConfigResolver {
                 ?: return unavailable(ChildTaskConfigPolicy.Availability.PROVIDER_UNAVAILABLE)
             val model = provider.models.firstOrNull { it.id == profile.modelId && it.isEnabled }
                 ?: return unavailable(ChildTaskConfigPolicy.Availability.MODEL_UNAVAILABLE)
-            if (model.supportsSpeechSynthesis || !profile.acceptsModel(model.supportsImageGeneration, model.supportsVideoGeneration))
+            if (!profile.acceptsModel(model))
                 return unavailable(ChildTaskConfigPolicy.Availability.ROLE_INCOMPATIBLE)
             // The revision is based on persisted user settings BEFORE OAuth token refresh. A parent
             // network failure, token renewal, profile rename or another worker's edit is not a change.

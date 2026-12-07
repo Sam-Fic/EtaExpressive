@@ -64,7 +64,9 @@ internal object RemoteModelFetcher {
                 } else {
                     fetchOpenAiCompatible(provider, controller, client, credentials)
                 }
-                val models = if (profile == ProviderConnectionProfile.OPENAI_CODEX) fetched else fetched.filter(::isChatCapableModel)
+                // 目录保持远端全量：场景选择器再按模型能力筛选，避免这里提前丢掉生图、
+                // 生视频、语音合成模型。
+                val models = fetched
                 controller.throwIfCancelled()
                 if (binding != null && !credentials.isCurrent(binding)) {
                     throw ProviderAuthException("oauth_session_changed", "登录账号已变更，请重新拉取模型")
@@ -208,38 +210,6 @@ internal object RemoteModelFetcher {
         require(body.size <= MAX_CATALOG_BYTES) { "服务商模型目录超过大小限制" }
         body.toString(Charsets.UTF_8)
     }
-
-    /**
-     * 判断远端目录中的模型是否可用于 Agent 对话。
-     *
-     * OpenAI 兼容平台的 /models 会混入语音识别、语音合成、图像/视频生成、
-     * embedding、rerank 等非对话模型（例如阿里百炼一次返回数百个）。这些模型
-     * 无法参与 Agent 的文本工具调用循环，拉取时按 id 命名特征与输出模态过滤掉。
-     */
-    internal fun isChatCapableModel(model: Model): Boolean {
-        if (model.outputModalities.isNotEmpty() &&
-            model.outputModalities.none { it.equals(Model.TEXT_MODALITY, ignoreCase = true) }
-        ) {
-            return false
-        }
-        val id = model.modelId.lowercase()
-        return NON_CHAT_MODEL_ID_MARKERS.none { it in id }
-    }
-
-    private val NON_CHAT_MODEL_ID_MARKERS = listOf(
-        // 语音识别
-        "asr", "whisper", "paraformer", "sensevoice", "gummy",
-        // 语音合成与声音模型
-        "tts", "speech", "voice", "cosyvoice", "sambert",
-        // 向量与排序
-        "embedding", "rerank",
-        // 图像生成与理解外的图像专用模型
-        "image", "dall-e", "flux", "stable-diffusion", "wanx", "hidream",
-        // 视频生成
-        "video", "veo-",
-        // 其他非对话专用模型
-        "ocr", "music", "moderation",
-    )
 
     private fun JsonObject.toModel(defaultOwnedBy: String?): Model? {
         val modelId = string("id")?.trim().orEmpty()

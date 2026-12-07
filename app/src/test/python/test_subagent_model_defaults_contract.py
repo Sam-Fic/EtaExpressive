@@ -44,7 +44,7 @@ class SubAgentModelDefaultsContractTest(unittest.TestCase):
         self.assertIn('expectedOwnerState = capturedOwnerState', confirm)
         for check in ('current != expectedProfile', 'existing != null',
                       'old.parallelLimit(parallelLimitChange.model) != parallelLimitChange.expected',
-                      'parallelLimitChange.model != binding', 'model.supportsSpeechSynthesis',
+                      'parallelLimitChange.model != binding', '!draft.acceptsModel(model)',
                       'old.parallelLimits', 'enabled && canCommit()'):
             self.assertIn(check, confirm)
         txn = self.repo.split('fun updateConfirmedProfile(', 1)[1].split('fun saveLegacyConfiguration(', 1)[0]

@@ -62,6 +62,26 @@ data class Model(
     val supportsTools: Boolean
         get() = toolCall == true
 
+    /** 可参与 Agent 文本对话循环：排除 ASR / TTS / embedding 以及生图、生视频专用模型。 */
+    val supportsChatTurn: Boolean
+        get() = ChatCapableModels.matches(this) &&
+            !supportsImageGeneration &&
+            !supportsVideoGeneration &&
+            !supportsSpeechSynthesis
+
+    /** 主聊天发送路径可用：文本对话、生图、生视频。语音合成走朗读设置，不算。 */
+    val isComposerUsable: Boolean
+        get() = supportsChatTurn || supportsImageGeneration || supportsVideoGeneration
+
+    /**
+     * 任一场景可选中：对话、生图、生视频、语音合成。
+     *
+     * 供应商模型列表展示远端全量条目，各场景选择器用本属性过滤；
+     * ASR、embedding、rerank 等没有发送路径的条目只留在供应商目录里。
+     */
+    val isSceneSelectable: Boolean
+        get() = isComposerUsable || supportsSpeechSynthesis
+
     val supportsReasoning: Boolean
         get() = effectiveReasoning == true
 

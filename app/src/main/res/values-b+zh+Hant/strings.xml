@@ -1075,7 +1075,7 @@
   <string name="page_custom_model_25be0f">自訂模型</string>
   <string name="page_set_as_current_model_183d7d">設為當前模型</string>
   <string name="page_please_complete_the_linux_basic_tool_installation_fi_2ab81b">請先完成 Linux 基礎工具安裝</string>
-  <string name="page_the_remote_end_did_not_return_a_usable_conversation__781487">遠端未傳回可用對話模型，已保留現有模型</string>
+  <string name="page_the_remote_end_did_not_return_a_usable_conversation__781487">遠端未傳回任何模型，已保留現有模型</string>
   <string name="page_select_zip_skills_package_982a44">選擇 ZIP Skill 包</string>
   <string name="page_select_the_skill_pack_containing_skill_md_18af9d">選擇包含 SKILL.md 的 Skill 包</string>
   <string name="page_reset_3d8134">重設</string>
@@ -1604,8 +1604,9 @@
   <item quantity="other">已取得 %d 個模型</item>
   </plurals>
   <string name="provider_models_endpoint_summary">讀取 %1$s 的 /models 清單</string>
-  <string name="provider_models_fetched_filtered">已取得 %1$d 個模型，略過 %2$d 個非對話模型</string>
   <string name="provider_models_sync_summary">已同步 %1$d 個遠端模型，移除 %2$d 個遠端已下架模型</string>
+  <string name="provider_tag_non_chat">非對話模型</string>
+  <string name="provider_model_no_composer_scene">此模型不能設為目前模型</string>
   <string name="provider_model_list_count">模型清單（共 %1$d 個）</string>
   <string name="provider_model_list_matches">模型清單（符合 %1$d / %2$d 個）</string>
   <string name="provider_model_saved">已儲存：%1$s</string>

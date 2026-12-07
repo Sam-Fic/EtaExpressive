@@ -25,7 +25,8 @@ internal data class ModelFeatureSelection(val custom: Boolean, val providerId: S
         val compatible = when (generationRole) {
             "image_generation" -> model.supportsImageGeneration
             "video_generation" -> model.supportsVideoGeneration
-            null -> !model.supportsImageGeneration && !model.supportsVideoGeneration
+            // 辅助功能都走文本对话；目录全量后必须排除 ASR / embedding 等条目。
+            null -> model.supportsChatTurn
             else -> false
         }
         if (!compatible) return null

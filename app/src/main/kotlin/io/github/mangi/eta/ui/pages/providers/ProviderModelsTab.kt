@@ -213,7 +213,8 @@ internal fun ProviderModelsTab(
                                         return@launch
                                     }
                                     val models = fetchedCatalog.models
-                                    val chatModels = models.filter(RemoteModelFetcher::isChatCapableModel)
+                                    // 目录保持远端全量：生图、生视频、语音合成等模型都在列表里，
+                                    // 由各自的场景选择器再按能力筛选。
                                     val syncResult = ModelRepository.syncRemoteCatalog(fetchedCatalog, emptySet())
                                     if (syncResult.applied) {
                                         RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
@@ -227,28 +228,18 @@ internal fun ProviderModelsTab(
                                     } else null
                                     val existingKeys = ModelRepository.modelsByProvider(provider.id)
                                         .map { it.modelId.trim().lowercase() }.toSet()
-                                    val fresh = chatModels
+                                    val fresh = models
                                         .distinctBy { it.modelId.trim().lowercase() }
                                         .filter { it.modelId.trim().lowercase() !in existingKeys }
-                                    val filteredCount = models.size - chatModels.size
                                     if (fresh.isEmpty()) {
-                                        message = if (chatModels.isEmpty()) {
+                                        message = if (models.isEmpty()) {
                                             context.getString(R.string.page_the_remote_end_did_not_return_a_usable_conversation__781487)
                                         } else {
                                             syncMessage ?: context.getString(R.string.provider_remote_none_new)
                                         }
                                     } else {
                                         remoteCandidates = fresh
-                                        message = if (filteredCount > 0) {
-                                            listOfNotNull(
-                                                syncMessage,
-                                                context.getString(
-                                                    R.string.provider_models_fetched_filtered,
-                                                    chatModels.size,
-                                                    filteredCount,
-                                                ),
-                                            ).joinToString("\n")
-                                        } else syncMessage
+                                        message = syncMessage
                                     }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
@@ -418,10 +409,15 @@ internal fun ProviderModelsTab(
                                 onEditModel?.invoke(model.id, false)
                             },
                             onSetCurrent = {
-                                onSelectCurrent?.invoke(model.id)
-                                scope.launch {
-                                    RuntimeConfigRepository.setSelectedModelId(model.id)
-                                    RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
+                                if (!model.isComposerUsable) {
+                                    // 目录全量后会出现 ASR / embedding 等条目：它们能列出来但不能当主模型。
+                                    message = context.getString(R.string.provider_model_no_composer_scene)
+                                } else {
+                                    onSelectCurrent?.invoke(model.id)
+                                    scope.launch {
+                                        RuntimeConfigRepository.setSelectedModelId(model.id)
+                                        RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
+                                    }
                                 }
                             },
                         )
@@ -709,14 +705,22 @@ private fun showsReasoningTag(model: Model): Boolean {
 private fun capabilityTags(model: Model): List<String> {
     val context = LocalContext.current
     return buildList {
-    add(
-        model.effectiveContextWindow?.let { contextWindow ->
-            stringResource(
-                R.string.provider_context_tag,
-                formatCompactTokenCount(contextWindow),
-            )
-        } ?: context.getString(R.string.page_context_unknown_b6ae7b)
-    )
+    // 生成类模型没有对话上下文，用能力标签替代上下文标签，避免整行只剩「上下文未知」；
+    // 没有任何场景可用的条目（ASR、embedding 等）明确标注，方便用户判断。
+    when {
+        model.supportsVideoGeneration -> add(context.getString(R.string.act_role_video))
+        model.supportsImageGeneration -> add(context.getString(R.string.hosted_tool_image_generation))
+        model.supportsSpeechSynthesis -> add(context.getString(R.string.provider_compatible_speech_name))
+        !model.isSceneSelectable -> add(context.getString(R.string.provider_tag_non_chat))
+        else -> add(
+            model.effectiveContextWindow?.let { contextWindow ->
+                stringResource(
+                    R.string.provider_context_tag,
+                    formatCompactTokenCount(contextWindow),
+                )
+            } ?: context.getString(R.string.page_context_unknown_b6ae7b)
+        )
+    }
     if (showsReasoningTag(model)) add(context.getString(R.string.ui_support_thinking_5b9e4c))
     }
 }

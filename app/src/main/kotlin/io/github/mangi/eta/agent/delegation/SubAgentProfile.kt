@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.delegation
 
 import io.github.mangi.eta.agent.model.ModelFeatureSelection
 import io.github.mangi.eta.data.model.GptSpeedMode
+import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ReasoningEffort
 import org.json.JSONObject
 
@@ -29,6 +30,16 @@ internal data class SubAgentProfile(
         "image_generation" -> image
         "video_generation" -> video
         else -> !image && !video
+    }
+
+    /**
+     * 模型级判定：文本角色还要求模型能参与对话循环（排除 ASR / TTS / embedding 等），
+     * 媒体角色只认对应生成能力。供应商目录全量展示，绑定校验必须自己兜住。
+     */
+    fun acceptsModel(model: Model): Boolean = when (role) {
+        "image_generation" -> model.supportsImageGeneration
+        "video_generation" -> model.supportsVideoGeneration
+        else -> model.supportsChatTurn
     }
     fun withRole(next: String): SubAgentProfile = (if (role == next ||
         (!isMedia && next in setOf("implementation", "review"))) copy(role = next)

@@ -251,9 +251,7 @@ internal class AgentSelfSubAgentTools(private val conversationId: String = "") {
             if (modelInput.isEmpty()) return Outcome.Failure("INVALID_ARGUMENT", "绑定模型需要提供 model")
             val model = findModel(provider, modelInput)
                 ?: return Outcome.Failure("MODEL_NOT_FOUND", "供应商 ${provider.name} 下找不到模型：$modelInput")
-            if (model.modelId.isBlank() || model.supportsSpeechSynthesis ||
-                !next.acceptsModel(model.supportsImageGeneration, model.supportsVideoGeneration)
-            ) {
+            if (model.modelId.isBlank() || !next.acceptsModel(model)) {
                 return Outcome.Failure("MODEL_NOT_SUPPORTED", "模型 ${model.modelId} 不能用于 role=${next.role}")
             }
             next = next.copy(providerId = provider.id, modelId = model.id)

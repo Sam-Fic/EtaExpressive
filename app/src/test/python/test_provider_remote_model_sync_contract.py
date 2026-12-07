@@ -37,11 +37,15 @@ class ProviderRemoteModelSyncContractTest(unittest.TestCase):
             self.refresh,
         )
         self.assertIsNotNone(sync_call)
-        filtered = self.refresh.index("val chatModels = models.filter(RemoteModelFetcher::isChatCapableModel)")
+        models = self.refresh.index("val models = fetchedCatalog.models")
         latest = self.refresh.index("val existingKeys = ModelRepository.modelsByProvider(provider.id)")
-        fresh = self.refresh.index("val fresh = chatModels")
+        fresh = self.refresh.index("val fresh = models")
         empty_candidates = self.refresh.index("if (fresh.isEmpty())")
-        self.assertLess(filtered, sync_call.start())
+        # 目录保持远端全量：拉取路径不再按能力过滤，筛选交给场景选择器。
+        self.assertNotIn("val candidates", self.refresh)
+        self.assertNotIn("isCatalogModel", self.refresh)
+        self.assertNotIn("isChatCapableModel", self.refresh)
+        self.assertLess(models, sync_call.start())
         self.assertLess(sync_call.end(), latest)
         self.assertLess(latest, fresh)
         self.assertLess(fresh, empty_candidates)
@@ -73,7 +77,7 @@ class ProviderRemoteModelSyncContractTest(unittest.TestCase):
         )
         self.assertNotIn("addedCount", self.refresh)
         runtime = self.refresh.index("RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)")
-        self.assertLess(runtime, self.refresh.index("val fresh = chatModels"))
+        self.assertLess(runtime, self.refresh.index("val fresh = models"))
 
     def test_selective_addition_dialog_is_still_the_only_new_model_import(self):
         self.assertIn("remoteCandidates = fresh", self.refresh)
@@ -107,10 +111,10 @@ class ProviderRemoteModelSyncContractTest(unittest.TestCase):
             r"syncResult\.removedCount,?\s*\)\s*} else null",
         )
         no_candidates = self.refresh.split("if (fresh.isEmpty()) {", 1)[1].split("remoteCandidates = fresh", 1)[0]
-        self.assertIn("if (chatModels.isEmpty())", no_candidates)
+        self.assertIn("if (models.isEmpty())", no_candidates)
         self.assertIn("R.string.page_the_remote_end_did_not_return_a_usable_conversation__781487", no_candidates)
         self.assertIn("syncMessage ?: context.getString(R.string.provider_remote_none_new)", no_candidates)
-        self.assertIn("else syncMessage", self.refresh)
+        self.assertIn("message = syncMessage", self.refresh)
 
     def test_default_english_and_chinese_summaries_use_matching_placeholders(self):
         for locale in ("values", "values-b+zh+Hans", "values-b+zh+Hant"):

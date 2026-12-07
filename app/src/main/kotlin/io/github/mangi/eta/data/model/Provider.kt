@@ -190,6 +190,14 @@ internal fun ProviderSetting.withApiKey(apiKey: String): ProviderSetting =
         is CustomProviderSetting -> copy(apiKey = apiKey)
     }
 
-internal fun ProviderSetting.selectedOrFirstModel(modelId: String?): Model? =
-    models.firstOrNull { it.id == modelId && it.isEnabled }
-        ?: models.filter { it.isEnabled }.minByOrNull { it.sortOrder }
+/**
+ * 记住的模型优先；否则优先选能参与对话的模型，再退到任一场景可用的模型，最后按排序取第一个。
+ * 目录保持远端全量后，第一条可能是 ASR / embedding，不能直接拿它当默认模型。
+ */
+internal fun ProviderSetting.selectedOrFirstModel(modelId: String?): Model? {
+    val enabled = models.filter { it.isEnabled }
+    return enabled.firstOrNull { it.id == modelId }
+        ?: enabled.filter { it.supportsChatTurn }.minByOrNull { it.sortOrder }
+        ?: enabled.filter { it.isSceneSelectable }.minByOrNull { it.sortOrder }
+        ?: enabled.minByOrNull { it.sortOrder }
+}

@@ -160,8 +160,7 @@ internal class ConversationSubAgentEditor(
                     ?: throw LostOwner()
                 currentCoroutineContext().ensureActive()
                 val model = provider.models.singleOrNull { it.id == draft.modelId && it.isEnabled } ?: throw LostOwner()
-                if (model.modelId.isBlank() || model.supportsSpeechSynthesis ||
-                    !draft.acceptsModel(model.supportsImageGeneration, model.supportsVideoGeneration))
+                if (model.modelId.isBlank() || !draft.acceptsModel(model))
                     throw LostOwner()
                 SubAgentParallelModel(provider.id, model.modelId)
             }
