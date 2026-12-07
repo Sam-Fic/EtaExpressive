@@ -114,16 +114,16 @@ class ContextOverheadBudgetTest {
     fun enabledCapabilitiesCostNothingUntilTheirGroupIsOpened() {
         // 开关全开但一个组都没打开：第一轮只付基础交互 + 一行索引。
         // 这正是「除基础交互外全延迟」要买到的东西——成本跟着需要走，不跟着开关走。
-        // 当前实测 system 3111（2026-11-14 CI）：相比 3022 的增量来自归档历史的 query
-        // 聚焦检索指引（9d7ebc449 扩写定向回读段）；同一份配置全部打开是 40905 上下。
+        // 当前实测 system 3203 / total 5971（2026-12-08 CI，v5.7.7 窗口期）：相比
+        // 3111 的增量来自本轮对话耗时页脚与工具文档措辞演进；同一份配置全部打开是 40905 上下。
         // 常驻的 translate 工具 schema 另计约 50 token。
         val resident = measure(allOn, extensionsTools = true, personalTools = true)
         assertTrue(
             "resident prefix grew to ${resident}",
-            resident.total <= 5_900,
+            resident.total <= 6_100,
         )
         // 常驻开销里系统提示占大头，单独钉一条上界：它是唯一每轮必付、且与任务无关的部分。
-        assertTrue("resident system prompt grew to ${resident.system}", resident.system <= 3_200)
+        assertTrue("resident system prompt grew to ${resident.system}", resident.system <= 3_250)
         val screenOpened = measure(
             allOn,
             extensionsTools = true,
