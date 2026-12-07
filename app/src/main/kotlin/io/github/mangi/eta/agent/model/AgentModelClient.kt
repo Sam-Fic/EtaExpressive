@@ -250,11 +250,8 @@ internal object AgentModelClient {
         val mcpGroups = mcpProjection?.deferredGroups().orEmpty()
         // 跨 run 恢复的三个来源：历史工具名反推（静态组 + MCP server 组）、
         // 压缩边界标记（工具调用被压缩掉时的兜底）、决策模型预开。
-        fun historyOpenedGroups(): Set<String> {
-            val historyNames = historyToolNames(outboundHistory)
-            return AgentToolGroups.deferredGroupsOf(historyNames, mcpGroups) +
-                mcpProjection?.openedGroupIdsFrom(historyNames).orEmpty() +
-                AgentToolGroups.openedGroupsFromMarkers(outboundHistory.map { it.content }) +
+        fun historyOpenedGroups(): Set<String> =
+            openedGroupsFromHistory(outboundHistory, mcpProjection) +
                 // 决策预开：control 下 allowed 全集、advise 下只预开 selected∪sticky∪历史保护。
                 decision?.openedGroups.orEmpty() +
                 // off 模式（发送完整工具目录）：所有延迟组视为已打开，决策枚举随之失效。
@@ -264,7 +261,6 @@ internal object AgentModelClient {
                 } else {
                     emptySet()
                 }
-        }
         // 缓存优先转发：与会话锁定互斥——off 档已下发完整目录，预设运行自己管工具集。
         val suffixMode = toolLoadingSuffixMode && !toolLoadingFullCatalog && presetToolNames == null
         // control 成功/fail-closed 时限制 tools_use_group 的枚举；null 表示不接管。
@@ -694,8 +690,56 @@ internal object AgentModelClient {
                 val name = function.optString("name").takeIf { it.isNotBlank() } ?: continue
                 // 缓存优先档的历史里，真实工具名在 tool_call 的参数里；只取外层名会让
                 // 「本会话已经用过的组」读不出来，原生集合就永远长不大。
+                // 参数被脱敏成占位时解析不出内层名，由 openedGroupsFromToolReceipts 兜底。
                 add(AgentSensitiveToolPolicy.resolveName(name, function.optString("arguments")))
             }
+        }
+    }
+
+    /**
+     * 从历史恢复「目录侧应视为已打开」的延迟组。
+     *
+     * Runtime 在创建执行器时也要用同一份结果做种子：只让目录看到组、执行侧的
+     * [io.github.mangi.eta.agent.tool.AgentLocalTools] 仍报 `TOOL_GROUP_NOT_LOADED`，
+     * 模型会以为恢复失败又重开一轮。调用方还需自行并上 decision / 全量目录等
+     * 本轮运行态的组。
+     */
+    internal fun openedGroupsFromHistory(
+        history: List<ConversationMessage>,
+        mcpProjection: McpToolProjection?,
+    ): Set<String> {
+        val mcpGroups = mcpProjection?.deferredGroups().orEmpty()
+        val historyNames = historyToolNames(history)
+        val knownGroups = AgentToolGroups.allIds + mcpGroups.map { it.id }
+        return AgentToolGroups.deferredGroupsOf(historyNames, mcpGroups) +
+            mcpProjection?.openedGroupIdsFrom(historyNames).orEmpty() +
+            // 工具名反推对 `tool_call` 壳无能为力：壳名在历史里保留，真实工具名却在
+            // 已脱敏的 arguments 里。组加载/参数读取回执本身带 `group` 且不脱敏，
+            // 直接扫回执可以补上这条跨 run 恢复链。
+            openedGroupsFromToolReceipts(history, knownGroups) +
+            AgentToolGroups.openedGroupsFromMarkers(history.map { it.content })
+    }
+
+    /**
+     * 从工具回执里恢复已打开的延迟组。
+     *
+     * `tools_use_group` 的组加载与参数读取回执都带 `group`，且该工具不在敏感清单里，
+     * 会原样进入持久会话。这条路径不依赖 assistant 调用名，所以即使真实工具名藏在
+     * `tool_call` 的脱敏参数里，跨 run 也能把组恢复出来。
+     *
+     * 只收 [knownGroups] 内的 id：历史里可能出现已删除的服务器或旧组名，不能把它们
+     * 当成可打开状态塞进本轮目录。
+     */
+    private fun openedGroupsFromToolReceipts(
+        history: List<ConversationMessage>,
+        knownGroups: Set<String>,
+    ): Set<String> = buildSet {
+        history.forEach { message ->
+            if (message.role != "tool" || message.content.isBlank()) return@forEach
+            val payload = runCatching { JSONObject(message.content) }.getOrNull() ?: return@forEach
+            if (!payload.optBoolean("ok")) return@forEach
+            val group = payload.optString("group").trim()
+            if (group.isNotEmpty() && group in knownGroups) add(group)
         }
     }
 

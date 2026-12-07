@@ -3469,6 +3469,7 @@
   <string name="tool_ui_copy_text_to_the_system_clipboard">將文字寫入系統剪貼簿</string>
   <string name="tool_ui_read_the_current_system_clipboard">讀取系統剪貼簿的目前內容</string>
   <string name="tool_load_tool_group">載入工具組</string>
+  <string name="tool_read_tool_params">讀取工具參數</string>
   <string name="action_conversation_menu">會話操作</string>
   <string name="action_enter_selection">進入多選</string>
   <string name="action_terminal_menu">終端操作</string>

@@ -312,14 +312,20 @@ internal class AgentCalendarTools(
             }
 
         val created = JSONArray()
+        // 扁平 ID 数组：`created` 里的对象同时带标题与时间，敏感工具结果脱敏时只能
+        // 保留标量数组，整段对象会被丢掉。跨 run 只剩 count 时模型无法精确删除或修改，
+        // 只能重新搜索；把 ID 单独摊平后，`event_ids` 会通过脱敏白名单原样保留。
+        val createdIds = JSONArray()
         var failed: JSONObject? = null
         for ((index, spec) in specs.withIndex()) {
             val payload = runCatching { JSONObject(create(spec).content) }.getOrNull()
             if (payload?.optBoolean("ok") == true) {
+                val eventId = payload.optLong("event_id")
+                if (eventId > 0L) createdIds.put(eventId)
                 created.put(
                     JSONObject()
                         .put("index", index)
-                        .put("event_id", payload.optLong("event_id"))
+                        .put("event_id", eventId)
                         .put("title", payload.optString("title"))
                         .put("start_local", payload.optString("start_local")),
                 )
@@ -338,6 +344,7 @@ internal class AgentCalendarTools(
                     .put("tool", "create_calendar_events")
                     .put("calendar", calendar.name)
                     .put("created", created)
+                    .put("event_ids", createdIds)
                     .put("count", created.length())
                     .put("summary", "已在日历「${calendar.name}」创建 ${created.length()} 条日程"),
             )
@@ -347,6 +354,7 @@ internal class AgentCalendarTools(
             .put("tool", "create_calendar_events")
             .put("calendar", calendar.name)
             .put("created", created)
+            .put("event_ids", createdIds)
             .put("failed", failed)
             .put(
                 "code",

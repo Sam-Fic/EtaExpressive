@@ -12,6 +12,14 @@ internal class AgentInvalidToolArgumentsGuard {
     private val failures = mutableMapOf<String?, Int>()
     /** 延迟组未打开时的调用按组分桶，与下面的参数校验预算完全隔离。 */
     private val groupHints = mutableMapOf<String, Int>()
+    /**
+     * 历史脱敏占位回传按工具分桶，不计入参数硬停预算。
+     *
+     * 占位是持久化层的历史形态，不是模型构造的参数；把它算进 3 次硬停会让一次
+     * 跨 run 的占位误读直接终止整轮并触发错误重连。这里只升级纠正文案，不设
+     * [stopMessage]，给模型足够轮次按参数文档重建。
+     */
+    private val redactedPlaceholderHints = mutableMapOf<String, Int>()
     var stopMessage: String? = null
         private set
 
@@ -41,6 +49,31 @@ internal class AgentInvalidToolArgumentsGuard {
         return Rejection(TOOL_GROUP_HINT_CODE, message)
     }
 
+    /**
+     * 模型把历史脱敏占位当成真实参数回传：这是**历史形态误读**，不是参数错误。
+     *
+     * 与 [reject] 的 3 次硬停预算隔离：占位不可能通过校验，计数只用于在重复时
+     * 升级为「先读参数文档」的强提示，永不设置 [stopMessage]。同工具一次成功调用
+     * 会清掉它的桶。
+     */
+    fun rejectRedactedPlaceholder(toolName: String): Rejection {
+        val key = toolName.trim().ifBlank { "tool_call" }
+        val count = ((redactedPlaceholderHints[key] ?: 0) + 1).coerceAtMost(MAX_REDACTED_PLACEHOLDER_HINTS)
+        redactedPlaceholderHints[key] = count
+        val message = if (count >= MAX_REDACTED_PLACEHOLDER_HINTS) {
+            "工具 $key 的 arguments 已连续 $count 次是历史脱敏占位（{\"redacted\":true}）。" +
+                "本次调用未执行；占位不会计入参数硬停预算，但继续回传也永远不会成功。" +
+                "请先调用 tools_use_group(group=<所属组>, tool=$key) 读取该工具的参数文档，" +
+                "再按文档重新构造 arguments；经 tool_call 转发时还要给出回执里列出的 name。"
+        } else {
+            "工具 $key 的 arguments 是历史脱敏占位（{\"redacted\":true}），不是真实参数。" +
+                "敏感工具的参数只在执行它的回合内可见，之后在历史里一律显示为该占位。" +
+                "本次调用未执行；请不要照抄占位，按该工具的参数文档自行构造 arguments" +
+                "（经 tool_call 转发的组工具还需给出回执里列出的 name）。"
+        }
+        return Rejection(REDACTED_PLACEHOLDER_CODE, message)
+    }
+
     fun reject(toolName: String, declared: Boolean, validationError: String): Rejection {
         val key = if (declared) toolName.trim() else null
         val count = ((failures[key] ?: 0) + 1).coerceAtMost(MAX_FAILURES)
@@ -65,20 +98,25 @@ internal class AgentInvalidToolArgumentsGuard {
         // Exhaustion is sticky even if the same batch later contains a corrected call.
         if (stopMessage != null) return
         failures.remove(toolName.trim())
+        redactedPlaceholderHints.remove(toolName.trim())
     }
 
     fun clearExhaustion() {
         stopMessage = null
         failures.clear()
         groupHints.clear()
+        redactedPlaceholderHints.clear()
     }
 
     companion object {
         const val MAX_FAILURES = 3
         /** 同一延迟组最多提醒几次；只影响文案强度，不终止 run。 */
         const val MAX_GROUP_HINTS = 2
+        /** 同一工具的脱敏占位最多升级几次；只影响文案强度，不终止 run。 */
+        const val MAX_REDACTED_PLACEHOLDER_HINTS = 2
         const val FAILURE_CODE = "INVALID_TOOL_ARGUMENTS"
         const val STOP_CODE = "INVALID_TOOL_ARGUMENTS_REPAIR_EXHAUSTED"
         const val TOOL_GROUP_HINT_CODE = "TOOL_GROUP_NOT_OPENED"
+        const val REDACTED_PLACEHOLDER_CODE = "TOOL_ARGUMENTS_REDACTED_PLACEHOLDER"
     }
 }

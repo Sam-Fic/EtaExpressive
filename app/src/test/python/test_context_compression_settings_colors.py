@@ -76,9 +76,10 @@ class ContextCompressionSettingsColorsTest(unittest.TestCase):
         row = self.rows.split("fun EtaSwitchRow(", 1)[1].split("fun EtaClickableRow(", 1)[0]
         # 开关行摘要走 when 双态：关闭态 summaryOff 取代开启态 summary，
         # 两态文案都交给分段行的 supportingContentColor 令牌（onSurfaceVariant）。
+        # 空串按「没有副标题」处理（规范 §2.16）：否则空 Text 仍占一行，行高变双行。
         self.assertIn("supportingContent = when {", row)
-        self.assertIn("!checked && summaryOff != null -> ({ Text(text = summaryOff) })", row)
-        self.assertIn("summary != null -> ({ Text(text = summary) })", row)
+        self.assertIn("!checked && !summaryOff.isNullOrBlank() -> ({ Text(text = summaryOff) })", row)
+        self.assertIn("!summary.isNullOrBlank() -> ({ Text(text = summary) })", row)
         # 「未选择模型」等可点行摘要同样走 supportingContent 槽。
         clickable = self.rows.split("fun EtaClickableRow(", 1)[1]
         self.assertIn("supportingContent = summaryText?.let { { Text(text = it) } },", clickable)

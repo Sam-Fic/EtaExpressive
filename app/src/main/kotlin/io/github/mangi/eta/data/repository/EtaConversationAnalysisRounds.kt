@@ -186,9 +186,14 @@ internal object EtaConversationAnalysisRounds {
 
     private fun groupNameOf(call: EtaConversationAnalysisToolCall): String? {
         if (call.name != USE_GROUP_TOOL) return null
-        val source = call.argumentsDetail?.takeIf { it.isNotBlank() }
-            ?: call.argumentsSummary?.takeIf { it.isNotBlank() }
-            ?: return null
+        // `tools_use_group` 有两种形态：只带 group 的「加载组」，以及带 group + tool 的
+        // 「读取单个工具参数」。参数读取不改变组状态，不能算一次 open，否则真实会话里
+        // 2 次加载会被统计成 7 次（导出里已出现）。结果回执是最可靠的判别点：
+        // 加载回执有 tools 数组，参数回执有 tool_docs。
+        if (call.resultDetail?.contains(TOOL_DOCS_MARKER) == true) return null
+        val detail = call.argumentsDetail?.takeIf { it.isNotBlank() }
+        if (detail != null && TOOL_ARG_PATTERN.containsMatchIn(detail)) return null
+        val source = detail ?: call.argumentsSummary?.takeIf { it.isNotBlank() } ?: return null
         return GROUP_NAME_PATTERN.find(source)?.groupValues?.get(1)
     }
 
@@ -237,4 +242,10 @@ internal object EtaConversationAnalysisRounds {
 
     /** 兼容 `{"group":"calendar"}` 与 `group=calendar` 两种参数呈现。 */
     private val GROUP_NAME_PATTERN = Regex("group\"?\\s*[:=]\\s*\"?([A-Za-z0-9_]+)")
+
+    /** 参数读取调用的 `tool` 键；只有 `group` 的才是真正的组加载。 */
+    private val TOOL_ARG_PATTERN = Regex("\"tool\"\\s*:")
+
+    /** 参数文档回执的标识；加载回执只有 `tools`。 */
+    private const val TOOL_DOCS_MARKER = "\"tool_docs\""
 }

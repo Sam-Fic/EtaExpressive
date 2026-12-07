@@ -72,6 +72,19 @@ internal object AgentCalendarIntent {
     )
 
     /**
+     * 必须依赖日历组以外工具才能完成的外部数据源线索。
+     *
+     * 命中日历意图时 Runtime 会下发收窄的日程预设（只含日程读写工具，跳过
+     * tools_search / tools_use_group）。「根据我的课程表，添加日程」这类跨源任务
+     * 因此看不到课表 MCP，只能拿截图猜日期。出现课表、MCP、文件、网页等来源时
+     * 退回普通目录，让模型自己发现并打开所需工具组。
+     */
+    private val EXTERNAL_SOURCE = Regex(
+        "课表|课程表|timetable|MCP|服务器|邮件|附件|文件|网页|链接|表格|excel|csv|数据库",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
      * 本轮指令是否属于日程任务。
      *
      * 判定口径：
@@ -98,4 +111,13 @@ internal object AgentCalendarIntent {
     /** 是否为明确的「添加日程」任务：决定要不要启用专用短提示与最低思考档。 */
     fun writeIntent(prompt: String): Boolean =
         matches(prompt) && CALENDAR_WRITE_INTENT.containsMatchIn(prompt)
+
+    /**
+     * 是否必须借助日历组以外的工具（课表 MCP、文件、网页等）才能完成。
+     *
+     * 只影响 Runtime 是否启用日程预设；返回 true 时走普通目录，保留渐进加载与
+     * 工具搜索，模型仍可通过 tools_search / tools_use_group 打开日历组。
+     */
+    fun requiresExternalTools(prompt: String): Boolean =
+        prompt.isNotBlank() && EXTERNAL_SOURCE.containsMatchIn(prompt)
 }

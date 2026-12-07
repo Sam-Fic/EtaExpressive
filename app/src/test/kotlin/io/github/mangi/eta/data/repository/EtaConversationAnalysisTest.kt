@@ -99,6 +99,32 @@ class EtaConversationAnalysisTest {
     }
 
     @Test
+    fun groupParamReadsAreNotCountedAsGroupOpens() {
+        // `tools_use_group` 带 tool 参数时是读取单个工具文档，不改变组状态；
+        // 旧统计把它和真正的加载都算成 open，2 次加载会显示成 7 次。
+        val messages = listOf(
+            message("user-1", 0, "user", "看课表"),
+            message(
+                "run-1-tool-1-open", 1, "tool", toolName = "tools_use_group", toolStatus = "Success",
+                argumentsDetail = """{"group":"mcp:abc"}""",
+                resultDetail = """{"ok":true,"group":"mcp:abc","tools":["mcp_x"]}""",
+            ),
+            message(
+                "run-1-tool-1-doc", 2, "tool", toolName = "tools_use_group", toolStatus = "Success",
+                argumentsDetail = """{"group":"mcp:abc","tool":"mcp_x"}""",
+                resultDetail = """{"ok":true,"group":"mcp:abc","tool":"mcp_x","tool_docs":[]}""",
+            ),
+            message("assistant-run-1-1-0", 3, "assistant", "好了"),
+        )
+
+        val rounds = EtaConversationAnalysisRounds.segment(messages, listOf("run-1"))
+        val summary = EtaConversationAnalysisRounds.summarize(messages, rounds)
+        val group = summary.toolGroups.single { it.name == "mcp" }
+        assertEquals(1, group.opens)
+        assertEquals(listOf("mcp"), rounds.single().openedGroups)
+    }
+
+    @Test
     fun keepsOneRoundWhenTheModelSpeaksBeforeCallingATool() {
         // 同一轮里模型先说话再调工具：两个 assistant 行属于同一回合，用量只落在最后一行。
         val messages = listOf(
@@ -292,7 +318,9 @@ class EtaConversationAnalysisTest {
         // 应用过的运行 id 被重映射成新值后跟着走：回合切分靠它解析消息 id，
         // 且新值不会撞导出设备库里已有的 runId。
         assertTrue(conversation.appliedRuntimeRunIdsJson != "[]")
-        assertTrue(!conversation.appliedRuntimeRunIdsJson.contains("run-1"))
+        // 精确到 JSON 字符串边界：新 runId 是 `run-<uuid>`，UUID 恰好以 1 开头时
+        // 裸子串会误判成旧 id，导致 1/16 概率的假失败。
+        assertTrue(!conversation.appliedRuntimeRunIdsJson.contains("\"run-1\""))
 
         val restored = dao.messagesForConversation(newId)
         assertEquals(4, restored.size)

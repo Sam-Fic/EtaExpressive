@@ -224,6 +224,13 @@ internal class AgentLocalTools(
      */
     private val groupToolsViaCall: Boolean = false,
     /**
+     * 跨 run 从历史恢复的已打开延迟组：必须与目录侧 `initialOpenedGroups` 同源。
+     *
+     * 目录看到组、执行侧仍为空时，模型经 `tool_call` 转发会被 [invokeGroupedTool]
+     * 报 `TOOL_GROUP_NOT_LOADED`，于是又白开一轮 tools_use_group。
+     */
+    initiallyOpenedToolGroups: Set<String> = emptySet(),
+    /**
      * MCP 组的真实 schema（按组 id 渲染）。缓存优先档下 MCP 工具也不进 `tools`，
      * 回执文档与参数校验都从这里取；来源是 run 内冻结的 MCP 快照，与目录追加同源。
      */
@@ -280,11 +287,27 @@ internal class AgentLocalTools(
     /**
      * 本次 run 里已按需打开的工具域。AgentModelClient 在下一轮重建目录时读取它，
      * 与技能安装的 next_turn 语义一致：打开后最早下一轮生效。
+     *
+     * 初始值来自跨 run 历史恢复（[initiallyOpenedToolGroups]）：目录侧已把组算作打开，
+     * 执行侧必须同样认可，否则 `tool_call` 转发仍会报未加载。
      */
-    private val openedToolGroups = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val openedToolGroups = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply {
+        addAll(initiallyOpenedToolGroups)
+    }
 
     /** 供宿主在每轮重建目录时读取。 */
     fun openedToolGroups(): Set<String> = openedToolGroups.toSet()
+
+    /**
+     * 目录侧已预开的组（决策命中的组、屏幕上下文组）：执行侧必须同步认可。
+     *
+     * 这些组不经过 `tools_use_group`，目录会直接把它们当成已打开；只靠
+     * [initiallyOpenedToolGroups] 的历史种子还不够，否则经 `tool_call` 转发时
+     * 仍会报 `TOOL_GROUP_NOT_LOADED`，模型只能再走一次开组流程。
+     */
+    fun acceptPreOpenedToolGroups(groups: Set<String>) {
+        if (groups.isNotEmpty()) openedToolGroups.addAll(groups)
+    }
     private val deviceController = RootShellDeviceController(logger, {
         val excluded = screenshotExcludedPackages()
         if (selfSurface.active && runCatching(selfForegroundPackage).getOrNull() == context.packageName) {

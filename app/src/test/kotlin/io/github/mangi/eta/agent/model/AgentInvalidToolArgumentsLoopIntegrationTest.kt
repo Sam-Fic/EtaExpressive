@@ -171,23 +171,55 @@ class AgentInvalidToolArgumentsLoopIntegrationTest {
         }
     }
 
-    @Test fun redactedPlaceholderCopyGetsTargetedGuidanceInsideTheSameBudget() {
+    @Test fun redactedPlaceholderCopyGetsTargetedGuidanceWithoutConsumingTheHardStopBudget() {
         // 真实会话里模型把历史脱敏占位 {"redacted":true} 当作 tool_call 的真实参数回传，
-        // 通用的「缺少必填字段」看不出错因；纠正文案必须自述占位性质，预算照常计数。
+        // 通用的「缺少必填字段」看不出错因；占位属于历史形态误读，不能占用 3 次硬停预算，
+        // 否则一次跨 run 的误读就会终止整轮并触发错误重连。
         val catalog = tools().put(function("tool_call", "name"))
         val run = runBatches(
             List(3) { index -> listOf(invalid("copy-$index", name = "tool_call", arguments = "{\"redacted\":true}")) },
             catalog = catalog,
         )
-        assertStopped(run, requests = 3, results = 3)
+        assertCompleted(run, requests = 4, results = 3)
         assertTrue(run.executed.isEmpty())
-        assertEquals(listOf(INVALID, INVALID, STOP), run.results.map { it.getString("code") })
-        run.results.take(2).forEach { result ->
+        assertEquals(List(3) { PLACEHOLDER }, run.results.map { it.getString("code") })
+        run.results.forEach { result ->
             val message = result.getString("message")
             assertTrue(message.contains("历史脱敏占位"))
-            assertTrue(message.contains("不要把占位原样回传"))
+            assertTrue(message.contains("不会计入参数硬停预算") || message.contains("不要照抄占位"))
             assertFalse(message.contains("缺少必填字段"))
         }
+    }
+
+    @Test fun placeholderCopiesDoNotConsumeTheThreeStrikeBudget() {
+        // 占位不占预算：两次占位之后仍要累计三次真实参数错误才终止。
+        val catalog = tools().put(function("tool_call", "name"))
+        val run = runBatches(listOf(
+            listOf(invalid("copy-1", name = "tool_call", arguments = "{\"redacted\":true}")),
+            listOf(invalid("bad-1")),
+            listOf(invalid("bad-2")),
+            listOf(invalid("bad-3")),
+        ), catalog = catalog)
+        assertStopped(run, requests = 4, results = 4)
+        assertTrue(run.executed.isEmpty())
+        assertEquals(listOf(PLACEHOLDER, INVALID, INVALID, STOP), run.results.map { it.getString("code") })
+    }
+
+    @Test fun bulkCalendarDeletesAreRejectedBeforeExecution() {
+        // 同一批 3 条删除即使审查模式为 OFF 也先整批拦下：OFF 是「逐次不打扰」，
+        // 不是「允许一次误删一批」。模型先确认范围，再分批执行。
+        val catalog = JSONArray().put(function("delete_calendar_event", "event_id"))
+        val calls = List(3) { index ->
+            Call("del-$index", "delete_calendar_event", "{\"event_id\":\"${index + 1}\"}")
+        }
+        val run = runBatches(listOf(calls), catalog = catalog)
+        assertCompleted(run, requests = 2, results = 3)
+        assertTrue(run.executed.isEmpty())
+        assertEquals(
+            List(3) { "BULK_DESTRUCTIVE_CONFIRMATION_REQUIRED" },
+            run.results.map { it.getString("code") },
+        )
+        assertTrue(run.results.first().getString("message").contains("批量删除"))
     }
 
     private data class Call(val id: String, val name: String, val arguments: String)
@@ -342,5 +374,6 @@ class AgentInvalidToolArgumentsLoopIntegrationTest {
     private companion object {
         const val INVALID = AgentInvalidToolArgumentsGuard.FAILURE_CODE
         const val STOP = AgentInvalidToolArgumentsGuard.STOP_CODE
+        const val PLACEHOLDER = AgentInvalidToolArgumentsGuard.REDACTED_PLACEHOLDER_CODE
     }
 }

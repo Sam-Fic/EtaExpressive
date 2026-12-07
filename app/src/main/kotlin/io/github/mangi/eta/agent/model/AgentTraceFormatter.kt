@@ -71,6 +71,9 @@ internal class AgentTraceFormatter(
             "inspect_virtual_backend" -> "检查虚拟屏状态"
             "read_compacted_history" -> "读取压缩历史"
             "tools_search" -> summarizeQueryArguments("搜索工具", toolCall.argumentsJson)
+            // 同一个入口有两种语义：只带 group 是加载整组，带 tool 是读取单个工具参数。
+            // 不拆开的话，卡片和导出里都会显示成「加载工具组」，看起来像反复加载。
+            "tools_use_group" -> summarizeToolGroupArguments(toolCall.argumentsJson)
             "read_image" -> localizedText(R.string.trace_action_read_image, "查看图片或视频")
             "translate" -> localizedText(R.string.trace_action_translate, "翻译内容")
             "delegate_task" -> localizedText(R.string.trace_action_delegate, "委派子代理任务")
@@ -218,6 +221,16 @@ internal class AgentTraceFormatter(
         if (redacted.length <= maxChars) return redacted
         return redacted.take(maxChars) +
             localizedText(R.string.trace_detail_truncated, "\n… （已截断，共 %1\$d 字符）", redacted.length)
+    }
+
+    /** 组加载 vs 参数读取：`tool` 在场时补上工具名，避免两者都显示成「加载工具组」。 */
+    private fun summarizeToolGroupArguments(argumentsJson: String): String {
+        val tool = runCatching { JSONObject(argumentsJson).optString("tool").trim() }.getOrNull().orEmpty()
+        return if (tool.isNotEmpty()) {
+            "${localizedText(R.string.tool_read_tool_params, "读取工具参数")} · $tool"
+        } else {
+            localizedText(R.string.tool_load_tool_group, "加载工具组")
+        }
     }
 
     /** 外部 URI 摘要不记录 path、query、fragment 或用户信息。 */

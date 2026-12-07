@@ -240,7 +240,11 @@ internal class AgentRuntimeRunExecutor(
             // 显式快捷功能预设优先；命中关键词时要求个人数据开关开着，且日历读写权限或 root
             // 至少有一个可用，否则不预热（避免绕过开关/权限，也避免下发空目录）。
             val voicePreset = AgentVoiceToolPresets.resolve(request.toolPreset)
-            val calendarIntentHit = voicePreset == null && AgentCalendarIntent.matches(request.prompt)
+            // 课表 MCP / 文件 / 网页等跨源任务不走日程预设：预设只下发日程读写工具，
+            // 会把模型需要的其它工具整块裁掉（真实日志里模型只能拿截图猜日期）。
+            val calendarIntentHit = voicePreset == null &&
+                AgentCalendarIntent.matches(request.prompt) &&
+                !AgentCalendarIntent.requiresExternalTools(request.prompt)
             val calendarGroupUsable = calendarIntentHit && allowPersonal && runCatching {
                 AgentToolCapabilities.capture(appContext)
             }.getOrNull()?.let { it.rootAvailable || it.calendarReadable || it.calendarWritable } == true
@@ -347,6 +351,13 @@ internal class AgentRuntimeRunExecutor(
             val popupRun = request.handoff?.source == AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE
             val entryScreenFallback = popupRun && !presetRun && request.images.isEmpty() && allowScreen &&
                 request.config.screenTools && request.entryScreenImagePath.isNotBlank()
+            // 跨 run 恢复已打开的组：目录侧（AgentModelClient）会按历史回执补回组索引，
+            // 执行侧必须同步，否则 tool_call 转发仍会报 TOOL_GROUP_NOT_LOADED。
+            // 组状态本来只在 run 内有效，这里只恢复历史里确实打开过的组。
+            val recoveredOpenedGroups = AgentModelClient.openedGroupsFromHistory(
+                history = request.history,
+                mcpProjection = mcpProjection,
+            )
             val executor = AgentLocalTools(
                 context = appContext, logger = AndroidAgentLogger, browserRunId = request.runId,
                 guiControl = guiRun,
@@ -397,6 +408,7 @@ internal class AgentRuntimeRunExecutor(
                 // 目录发原生 schema、执行器却按转发出回执（含中途退化回普通对话的路径——
                 // 模型侧的 suffixMode 用原始 presetToolNames 判定，同样保持 false）。
                 groupToolsViaCall = toolLoadingSuffixMode && !presetRun,
+                initiallyOpenedToolGroups = recoveredOpenedGroups,
                 frozenSurface = runSurface,
                 chooseSurface = { toolName, toolsClosed ->
                     // 先写会话再等弹窗退场；返回值取自会话，工具侧与会话保持一致。
@@ -867,6 +879,11 @@ internal class AgentRuntimeRunExecutor(
                 )
             }
             decisionPlanRef.set(decisionPlan)
+            // 决策预开与「唤起即屏幕上下文」同样只改目录侧：把同一批组交给执行器，
+            // 否则缓存优先档里这些组经 tool_call 调用时会被判未加载。
+            executor.acceptPreOpenedToolGroups(
+                decisionPlan?.openedGroups.orEmpty() + screenLookOpenedGroups,
+            )
             // M4：只观测「决策没选、却实际执行」的延迟组；降级/续跑 overlay 内部会自动跳过。
             val decisionMismatch = decisionPlan?.let { plan ->
                 AgentDecisionMismatch.Tracker(plan, request.effectiveModelSessionId, request.runId)

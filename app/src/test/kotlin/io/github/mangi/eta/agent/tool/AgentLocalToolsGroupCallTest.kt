@@ -57,6 +57,7 @@ class AgentLocalToolsGroupCallTest {
         mcpAlwaysLoad: Set<String> = emptySet(),
         mcpUnavailable: Map<String, String> = emptyMap(),
         searchDescriptions: Map<String, String> = emptyMap(),
+        openedGroups: Set<String> = emptySet(),
     ): AgentLocalTools = AgentLocalTools(
         context = RuntimeEnvironment.getApplication() as Context,
         logger = NoOpLogger,
@@ -72,6 +73,7 @@ class AgentLocalToolsGroupCallTest {
         mcpAlwaysLoadNames = { mcpAlwaysLoad },
         mcpUnavailableServers = { mcpUnavailable },
         toolSearchDescriptions = { searchDescriptions },
+        initiallyOpenedToolGroups = openedGroups,
     )
 
     private fun mcpServer(): AgentToolGroup = AgentToolGroup(
@@ -144,6 +146,29 @@ class AgentLocalToolsGroupCallTest {
                 "错误必须给出可自救的下一步",
                 result.getString("message").contains("tools_use_group(group=terminal)"),
             )
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun aGroupRecoveredFromHistoryIsCallableWithoutOpeningItAgain() {
+        // 跨 run 恢复：目录侧按历史回执把组算作已打开，执行侧种子必须同步，
+        // 否则模型按目录直接 tool_call 会撞上 TOOL_GROUP_NOT_LOADED 又白开一轮。
+        val executed = mutableListOf<String>()
+        val server = mcpServer()
+        val tools = tools(
+            dynamicGroups = listOf(server),
+            openedGroups = setOf(server.id),
+            mcpSchemas = { mcpDemoSchemas() },
+            mcpExecutor = { call ->
+                executed += call.name
+                AgentModelClient.ToolResult("""{"ok":true}""")
+            },
+        )
+        try {
+            val result = forward(tools, "demo_tool", JSONObject().put("q", "x"))
+            assertTrue(result.getBoolean("ok"))
+            assertEquals(listOf("demo_tool"), executed)
         } finally {
             tools.close()
         }

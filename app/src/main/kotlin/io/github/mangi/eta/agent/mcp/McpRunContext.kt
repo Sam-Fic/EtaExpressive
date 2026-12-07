@@ -101,6 +101,10 @@ internal class McpRunSnapshot(
                         .append(deferredTools.size).append(" 个工具：")
                     append(deferredTools.take(MCP_SUMMARY_TOOL_LIMIT).joinToString("、") { it.definition.name })
                     if (deferredTools.size > MCP_SUMMARY_TOOL_LIMIT) append(" 等")
+                    // 只按服务端显式声明的 destructiveHint 标记；未声明时不猜测，
+                    // 避免把纯查询服务器也写成「含破坏性工具」。
+                    val destructive = deferredTools.count { it.definition.destructiveHint == true }
+                    if (destructive > 0) append("；其中 ").append(destructive).append(" 个声明为破坏性")
                 },
                 toolNames = deferredTools.map { it.modelName }.toSet(),
                 label = "MCP 服务器「${server.name}」",

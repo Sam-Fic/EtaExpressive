@@ -3503,6 +3503,7 @@
   <string name="tool_ui_copy_text_to_the_system_clipboard">Copy text to the system clipboard</string>
   <string name="tool_ui_read_the_current_system_clipboard">Read the current system clipboard</string>
   <string name="tool_load_tool_group">Load tool group</string>
+  <string name="tool_read_tool_params">Read tool parameters</string>
   <string name="action_conversation_menu">Conversation actions</string>
   <string name="action_enter_selection">Enter selection mode</string>
   <string name="action_terminal_menu">Terminal actions</string>

@@ -1476,6 +1476,21 @@ internal class AgentLoop(
         toolCalls: List<AgentModelClient.ToolCall>,
         outcomes: MutableList<ToolOutcome>,
     ) {
+        // 批量删除的硬底线：与审查模式无关。OFF 表达的是「逐次不要打扰」，
+        // 不等于允许一次误删一批；模型把「先删掉重建」执行成 10 条删除时，
+        // 用户只能中途 stop，留下半完成状态。这里整批拦下，要求先确认。
+        val destructiveDeletes = toolCalls.count { isBulkDestructiveTool(it) }
+        if (destructiveDeletes >= BULK_DESTRUCTIVE_THRESHOLD) {
+            val message = "同一批里有 $destructiveDeletes 个删除操作，已整体拦下，未做任何改动。" +
+                "批量删除容易在日期或范围核对出错时造成大范围误删；" +
+                "请先用 ask_user 列出将删除的条目（标题与时间）并取得明确同意，再分批执行" +
+                "（每批不超过 ${BULK_DESTRUCTIVE_THRESHOLD - 1} 条）。" +
+                "如果这些条目是你在本轮刚创建的，不要用删除来修正日期：先核对目标日期，再决定是否重建。"
+            toolCalls.forEach { call ->
+                outcomes += rejectedToolOutcome(round, call, BULK_DESTRUCTIVE_CONFIRMATION_CODE, message)
+            }
+            return
+        }
         val parallel = AgentPureReadTools.parallelIndices(toolCalls.map { it.name })
         if (parallel.isEmpty()) {
             toolCalls.forEachIndexed { index, call -> outcomes += executeTool(round, call, index) }
@@ -1515,6 +1530,16 @@ internal class AgentLoop(
             throw failure as? Exception ?: IllegalStateException(failure)
         }
         check(outcomesArray.none { it == null }) { "并行工具批次缺少结果" }
+    }
+
+    /**
+     * 会成批造成不可逆个人数据删除的工具。MCP 工具名是动态的，按 `delete` 段兜底；
+     * 只用于「同一批数量过多」的硬底线，不替代逐工具的审查策略。
+     */
+    private fun isBulkDestructiveTool(call: AgentModelClient.ToolCall): Boolean {
+        // 渐进加载档会把组内工具收在 tool_call 壳里，必须按真实名判定。
+        val name = AgentSensitiveToolPolicy.resolveName(call.name, call.argumentsJson)
+        return name in BULK_DESTRUCTIVE_TOOLS || (name.startsWith("mcp_") && name.contains("delete"))
     }
 
     private fun pureReadWorkers(toolCount: Int, parallelCount: Int): java.util.concurrent.ExecutorService =
@@ -1610,18 +1635,21 @@ internal class AgentLoop(
             }
             // 模型把历史脱敏占位 {"redacted":true} 当真实参数回传时，通用校验文案只说
             // 「缺少必填字段」，模型看不出自己错在哪（真实会话里照抄占位白耗过一轮）。
-            // 换成定向说明：占位是历史形态、不可照抄 + 正确的重调方式；预算仍走 reject
-            // 的硬停计数，不给无限重试。
-            val rejectionError = if (AgentConversationCodec.isRedactedArgumentsPlaceholder(toolCall.argumentsJson)) {
-                "arguments 是历史脱敏占位（{\"redacted\":true}），不是真实参数：敏感工具的参数只在" +
-                    "执行它的回合内可见，之后在历史里一律显示为该占位。重新调用时请按该工具的参数文档" +
-                    "自行构造 arguments（经 tool_call 转发的组工具还需给出回执里列出的 name），" +
-                    "不要把占位原样回传。"
-            } else validationError
+            // 占位是持久化层的历史形态，不是模型构造的参数；单独计数、升级文案，
+            // 不占 3 次参数硬停预算，避免一次跨 run 误读直接终止整轮并触发错误重连。
+            if (AgentConversationCodec.isRedactedArgumentsPlaceholder(toolCall.argumentsJson)) {
+                val hint = invalidToolArgumentsGuard.rejectRedactedPlaceholder(toolCall.name)
+                return rejectedToolOutcome(
+                    round = round,
+                    toolCall = toolCall,
+                    code = hint.code,
+                    message = hint.message,
+                )
+            }
             val rejection = invalidToolArgumentsGuard.reject(
                 toolName = toolCall.name,
                 declared = declared,
-                validationError = rejectionError,
+                validationError = validationError,
             )
             invalidArgumentsInBatch++
             return rejectedToolOutcome(
@@ -1894,5 +1922,14 @@ internal class AgentLoop(
         /** 历史段指纹取样的头/尾消息条数：中段改写靠总字符数捕捉。 */
         private const val PREFIX_DIGEST_HEAD = 8
         private const val PREFIX_DIGEST_TAIL = 2
+
+        /** 同一批删除达到该数量时整体拦下，要求先向用户确认（与审查模式无关）。 */
+        private const val BULK_DESTRUCTIVE_THRESHOLD = 3
+        private const val BULK_DESTRUCTIVE_CONFIRMATION_CODE = "BULK_DESTRUCTIVE_CONFIRMATION_REQUIRED"
+        private val BULK_DESTRUCTIVE_TOOLS = setOf(
+            "delete_calendar_event",
+            "delete_alarm",
+            "delete_note",
+        )
     }
 }

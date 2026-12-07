@@ -50,6 +50,36 @@ class AgentDeferredToolGroupLoopTest {
     }
 
     @Test
+    fun aGroupReceiptInHistoryRestoresTheOpenedGroupAcrossRuns() {
+        // 跨 run 恢复不能只靠 assistant 调用名：经 tool_call 转发的 MCP 调用在历史里
+        // 只剩壳名与脱敏参数。tools_use_group 的成功回执带 group 且不脱敏，必须能恢复。
+        val provider = ScriptedProvider(listOf(
+            { request, _ ->
+                assertTrue(
+                    "历史回执已打开 terminal 组，首轮目录就应包含 run_command",
+                    request.tools.toString().contains("\"run_command\""),
+                )
+                assistant(content = "完成", finishReason = "stop")
+            },
+        ))
+
+        AgentModelClient.complete(
+            config = modelConfig().copy(terminalTools = true),
+            prompt = "继续看看文件",
+            history = listOf(
+                AgentModelClient.ConversationMessage(
+                    role = "tool",
+                    content = """{"ok":true,"group":"terminal","tools":["run_command"]}""",
+                    toolCallId = "call-old-open",
+                ),
+            ),
+            provider = provider,
+            openedToolGroupsProvider = { emptySet() },
+            toolExecutor = AgentModelClient.ToolExecutor { error("不该执行") },
+        )
+    }
+
+    @Test
     fun anUndeclaredGroupToolTellsTheModelHowToOpenItsGroup() {
         val provider = ScriptedProvider(listOf(
             { _, _ ->
