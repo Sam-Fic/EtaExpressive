@@ -55,6 +55,7 @@ internal fun AppRoute.frameDiagnosticPage(): FrameDiagnosticPage = when (this) {
     AppRoute.McpServers -> FrameDiagnosticPage.McpServers
     is AppRoute.McpServerDetail -> FrameDiagnosticPage.McpServerDetail
     AppRoute.McpServerAdd -> FrameDiagnosticPage.McpServerAdd
+    is AppRoute.McpServerEdit -> FrameDiagnosticPage.McpServerEdit
     is AppRoute.ModelProviderDetail -> FrameDiagnosticPage.ModelProviderDetail
     is AppRoute.ModelProviderAuthMethod -> FrameDiagnosticPage.ModelProviderAuthMethod
     is AppRoute.ModelProviderNew -> FrameDiagnosticPage.ModelProviderNew

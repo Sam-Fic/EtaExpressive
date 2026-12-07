@@ -66,6 +66,7 @@ private val appRouteTypes: List<KClass<out AppRoute>> = listOf(
     AppRoute.McpServers::class,
     AppRoute.McpServerDetail::class,
     AppRoute.McpServerAdd::class,
+    AppRoute.McpServerEdit::class,
     AppRoute.ModelProviderDetail::class,
     AppRoute.ModelProviderAuthMethod::class,
     AppRoute.ModelProviderNew::class,

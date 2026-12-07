@@ -456,6 +456,7 @@ private fun titleForRoute(route: AppRoute?, currentConversationTitle: String? = 
     is AppRoute.ToolRecipeEdit -> stringResource(R.string.recipe_edit_title, route.recipeName)
     is AppRoute.McpServerDetail -> stringResource(R.string.route_mcp_server_detail)
     is AppRoute.McpServerAdd -> stringResource(R.string.mcp_add_server)
+    is AppRoute.McpServerEdit -> stringResource(R.string.mcp_edit_server)
     is AppRoute.ModelProviderDetail -> stringResource(R.string.route_provider_details)
     is AppRoute.ModelProviderAuthMethod -> stringResource(R.string.provider_auth_method_title)
     is AppRoute.ModelProviderNew -> stringResource(R.string.route_new_provider)

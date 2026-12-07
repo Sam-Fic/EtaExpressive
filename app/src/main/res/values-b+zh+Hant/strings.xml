@@ -2111,6 +2111,7 @@
   <string name="data_backup_recipes">配方 · %1$d</string>
   <string name="data_backup_recipes_size">佔用 %1$s，勾選「應用資料」時隨備份一併匯出；也可在「設定 → 模型自建工具」裡查看、編輯或分享</string>
   <string name="mcp_add_server">新增伺服器</string>
+  <string name="mcp_edit_server">編輯伺服器</string>
   <string name="mcp_configured_servers">伺服器 · %1$d</string>
   <string name="mcp_empty_title">尚無 MCP 伺服器</string>
   <string name="mcp_server_row_summary">已啟用 %1$d/%2$d 個工具</string>
@@ -2118,10 +2119,14 @@
   <string name="mcp_server_name">名稱</string>
   <string name="mcp_server_url">伺服器位址</string>
   <string name="mcp_bearer_optional">Bearer Token（選填）</string>
+  <string name="mcp_bearer_optional_keep">Bearer Token（留空則保持不變）</string>
   <string name="mcp_connecting">正在連線……</string>
   <string name="mcp_name_required">請輸入伺服器名稱</string>
   <string name="mcp_server_added">伺服器已新增，發現 %1$d 個工具</string>
   <string name="mcp_server_added_truncated">伺服器已新增，已匯入 %1$d 個工具（目錄已截斷）</string>
+  <string name="mcp_server_saved">伺服器已保存</string>
+  <string name="mcp_server_saved_refreshed">伺服器已保存，發現 %1$d 個工具</string>
+  <string name="mcp_server_saved_refreshed_truncated">伺服器已保存，已匯入 %1$d 個工具（目錄已截斷）</string>
   <string name="mcp_connection_failed">無法連線 MCP 伺服器</string>
   <string name="mcp_json_import_label">貼上 JSON 自動填入</string>
   <string name="mcp_json_parsed">已解析並填入：%1$s</string>

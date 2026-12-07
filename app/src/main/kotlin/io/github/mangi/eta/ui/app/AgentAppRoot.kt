@@ -144,6 +144,7 @@ import io.github.mangi.eta.ui.screens.enhance.SystemEnhanceScreen
 import io.github.mangi.eta.ui.screens.home.AgentHomeScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServerAddScreen
+import io.github.mangi.eta.ui.screens.mcp.McpServerEditScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryOverviewScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
@@ -1938,11 +1939,18 @@ fun AgentAppRoot(
             entry<AppRoute.McpServerDetail>(swipeDismiss = navSwipeDismiss) { route ->
                 McpServerDetailScreen(
                     serverId = route.serverId,
+                    onEdit = { pushRoute(AppRoute.McpServerEdit(route.serverId)) },
                     onBack = ::popRoute,
                 )
             }
             entry<AppRoute.McpServerAdd>(swipeDismiss = navSwipeDismiss) {
                 McpServerAddScreen(
+                    onBack = ::popRoute,
+                )
+            }
+            entry<AppRoute.McpServerEdit>(swipeDismiss = navSwipeDismiss) { route ->
+                McpServerEditScreen(
+                    serverId = route.serverId,
                     onBack = ::popRoute,
                 )
             }

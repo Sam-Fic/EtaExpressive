@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
@@ -349,6 +350,7 @@ private fun McpServerRow(
 @Composable
 internal fun McpServerDetailScreen(
     serverId: String,
+    onEdit: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -396,6 +398,12 @@ internal fun McpServerDetailScreen(
         title = server?.name ?: stringResource(R.string.route_mcp_server_detail),
         onBack = onBack,
         actions = {
+            McpActionIcon(
+                icon = Icons.Rounded.Edit,
+                contentDescription = stringResource(R.string.mcp_edit_server),
+                enabled = server != null,
+                onClick = onEdit,
+            )
             McpActionIcon(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = stringResource(R.string.mcp_refresh_tools),

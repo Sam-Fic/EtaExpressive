@@ -171,6 +171,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object McpServerAdd : AppRoute
 
+    /** MCP 编辑既有服务器整屏子页：与添加共用编辑器，[serverId] 定位要改的记录。 */
+    @Serializable
+    data class McpServerEdit(val serverId: String) : AppRoute
+
     @Serializable
     data class ModelProviderDetail(val providerId: String) : AppRoute
 

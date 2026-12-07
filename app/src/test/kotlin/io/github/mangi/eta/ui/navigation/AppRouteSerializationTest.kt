@@ -43,6 +43,7 @@ class AppRouteSerializationTest {
             AppRoute.SubAgentDetail("agent", false),
             AppRoute.SubAgentDetail("agent", true),
             AppRoute.McpServerAdd,
+            AppRoute.McpServerEdit("mcp-server"),
             AppRoute.ModelProviderModelEdit("provider", "model", true),
             AppRoute.ModelProviderModelEdit("provider", "", false),
             AppRoute.ToolRecipeEdit("recipe"),
