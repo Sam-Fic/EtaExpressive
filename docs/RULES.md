@@ -230,8 +230,17 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 6. **运行态提示优先**：回退 / 失败这类事实只写一句，并且替换而不是拼接档位说明（例：`MediaIndexSettingsScreen` 的「当前生效：CPU（初始化失败已回退）」）。
 7. **开关行**：副标题只讲当前状态（或用 `SwitchPref` 的 `summaryOff`），不写「开启后……；关闭后……」。
 8. **不重复选项标签**：标签已写「只看当前输入」，副标题就不要再解释「0 表示只看当前输入」。
+9. **空串等同没有副标题**：禁止用 `summary = ""` 占位。行组件按 `isNullOrBlank()` 归一（`EtaSwitchRow`、`EtaClickableRow`、`EtaSegmentedDropdownRow`、`EtaSegmentedCheckboxRow`、`EtaSegmentedRadioRow`、`M3PreferenceRow`），因为空 `Text` 仍占一行，会把「无副标题」的行撑成双行文字高度。布局回归见 `EtaSwitchRowSummaryTest`。
 
-本条无测试执法，靠评审自查（同 §2.6）。
+本条无测试执法，靠评审自查（同 §2.6；第 9 条由 `EtaSwitchRowSummaryTest` 兜底）。
+
+### 2.17 组合期状态捕获：槽位现读，`::localFun` 别读捕获值
+
+面板/页面的 `actions`、`bottomBar` 等槽位**只在自身读到状态时才会重组**；Compose 还会把本地函数的引用（`::fun`）连同其捕获的普通值一起记住。
+
+1. **派生值进槽位要现读**：`enabled`、随输入变化的文案等，必须在槽位内部现读 `State`（`State.value` / `derivedStateOf.value`），不得把页面外层算好的 `Boolean` / `String` 捕获进去——否则槽位不订阅输入状态，按钮会停在首次组合的禁用态。
+2. **`::localFun` 会冻结捕获的普通值**：在 `@Composable` 内定义的本地函数被当作 `::fun` 传给 `onClick` 等回调时，函数体里读到的捕获 `Boolean` / `String` 是首次组合的值；如须在函数体内做「能否保存」这类判断，必须现读 `State`（委托读取或 `state.value`）。
+3. 样板：`AssistantEditScreen` 的 `dirtyDraft`（`derivedStateOf`）+ 槽位/`save()` 现读；回归见 `AssistantEditSaveTest`（issue #4）。外层算好的派生值若用**内联 lambda** 捕获则不受影响，问题只出在 `::localFun` 上。
 
 ## 3. 行为红线
 

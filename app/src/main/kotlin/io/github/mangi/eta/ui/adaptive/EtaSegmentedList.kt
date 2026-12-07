@@ -639,9 +639,10 @@ fun EtaSegmentedCheckboxRow(
                 modifier = Modifier.size(24.dp),
             )
         },
+        // 空串等同没有副标题（规范 §2.16）：空 Text 也会占一行，把行高撑成双行。
         supportingContent = when {
             supportingContent != null -> supportingContent
-            summary != null -> { { Text(text = summary) } }
+            !summary.isNullOrBlank() -> { { Text(text = summary) } }
             else -> null
         },
         content = content,
@@ -685,7 +686,8 @@ fun EtaSegmentedRadioRow(
                 enabled = enabled,
             )
         },
-        supportingContent = summary?.let { { Text(text = it) } },
+        // 空串等同没有副标题（规范 §2.16），不占第二行高度。
+        supportingContent = summary?.takeIf { it.isNotBlank() }?.let { { Text(text = it) } },
         content = content,
     )
 }

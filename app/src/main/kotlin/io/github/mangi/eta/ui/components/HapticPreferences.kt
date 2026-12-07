@@ -38,7 +38,8 @@ private fun M3PreferenceRow(
     val shapes = etaSegmentedRowShapes()
     val colors = etaSegmentedRowColors()
     val rowModifier = modifier.alpha(if (enabled) 1f else M3DisabledAlpha)
-    val supporting: (@Composable () -> Unit)? = summary?.let { text ->
+    // 空串等同没有副标题（规范 §2.16）：空 Text 仍占一行，会把行高撑成双行。
+    val supporting: (@Composable () -> Unit)? = summary?.takeIf { it.isNotBlank() }?.let { text ->
         {
             Text(text = text)
         }

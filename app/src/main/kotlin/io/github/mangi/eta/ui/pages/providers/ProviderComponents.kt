@@ -237,7 +237,8 @@ internal fun ProviderClickableRow(
     showChevron: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val supportingText = summary
+    // 空串等同没有副标题（规范 §2.16）：空 Text 仍占一行高度。
+    val supportingText = summary?.takeIf { it.isNotBlank() }
     val supporting: (@Composable () -> Unit)? = if (supportingText != null) {
         {
             M3Text(text = supportingText)
@@ -269,7 +270,8 @@ internal fun ProviderNoticeRow(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val supportingText = summary
+    // 空串等同没有副标题（规范 §2.16）：空 Text 仍占一行高度。
+    val supportingText = summary?.takeIf { it.isNotBlank() }
     val supporting: (@Composable () -> Unit)? = if (supportingText != null) {
         {
             M3Text(text = supportingText)
@@ -296,7 +298,8 @@ internal fun ProviderExpandableRow(
     showChevron: Boolean = true,
     endActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val supportingText = summary
+    // 空串等同没有副标题（规范 §2.16）：空 Text 仍占一行高度。
+    val supportingText = summary?.takeIf { it.isNotBlank() }
     val supporting: (@Composable () -> Unit)? = if (supportingText != null) {
         {
             M3Text(text = supportingText)

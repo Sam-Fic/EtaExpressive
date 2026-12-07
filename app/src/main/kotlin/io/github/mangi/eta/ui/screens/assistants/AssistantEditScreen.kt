@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,13 +93,23 @@ internal fun AssistantEditScreen(
     val avatarBitmap = rememberAssistantAvatarBitmap(assistantId, avatarFileName)
     val memoryBytes = remember(memoryDraft) { memoryDraft.toByteArray(Charsets.UTF_8).size }
     val memoryOverLimit = memoryBytes > AgentMemoryStore.MAX_FILE_BYTES
-    val dirty = name.trim() != original.name ||
-        prompt != original.prompt ||
-        avatarFileName != original.avatarFileName ||
-        memoryEnabled != persistedMemoryEnabled ||
-        enabledSkillIds != persistedSkillIds ||
-        toolSwitches != persistedToolSwitches ||
-        memoryDraft != memorySaved
+    // 草稿是否有改动。必须做成 [derivedStateOf] 而不是普通布尔值：
+    // 顶栏「保存」动作槽只在自身读取到状态变化时才重组。若把外层算好的 dirty/saveEnabled
+    // 当普通值捕获进去，槽位既不读 name/prompt，也不会因它们变化而重组——按钮会永远停在
+    // 首次组合的禁用态，点击时 save() 拿到的还是旧 dirty=false，直接静默返回，
+    // 表现就是「改了名称/人格提示词，点保存完全没反应、退出后全部还原」（issue #4）。
+    // 顶栏与 save() 都通过 [dirtyDraft] 现读 .value，读到即订阅，改动立刻生效。
+    val dirtyDraft = remember(original) {
+        derivedStateOf {
+            name.trim() != original.name ||
+                prompt != original.prompt ||
+                avatarFileName != original.avatarFileName ||
+                memoryEnabled != persistedMemoryEnabled ||
+                enabledSkillIds != persistedSkillIds ||
+                toolSwitches != persistedToolSwitches ||
+                memoryDraft != memorySaved
+        }
+    }
 
     LaunchedEffect(assistantId) {
         val loaded = withContext(Dispatchers.IO) {
@@ -160,7 +171,13 @@ internal fun AssistantEditScreen(
         // 「记忆超限 / 保存中」；而 baseRevision 空串只会来自加载失败——首建的
         // revision 是 sha256("") 非空——所以带锁 replaceAll 在该场景抛 MEMORY_CONFLICT
         // 走失败通道，拒绝盲写覆盖，等用户重载后再存。
-        if (!dirty || saving || memoryOverLimit) return
+        // 门禁全部现读：dirty 走 [dirtyDraft]（订阅状态），超限按当前草案重算。
+        // 不能依赖外层捕获的布尔值——动作槽不重组时它们会一直停在首次组合的旧值。
+        if (!dirtyDraft.value || saving ||
+            memoryDraft.toByteArray(Charsets.UTF_8).size > AgentMemoryStore.MAX_FILE_BYTES
+        ) {
+            return
+        }
         val targetMemory = memoryDraft
         val baseRevision = memoryRevision
         val targetProfile = original.copy(name = name, prompt = prompt, avatarFileName = avatarFileName,
@@ -200,18 +217,22 @@ internal fun AssistantEditScreen(
         }
     }
 
-    val saveEnabled = dirty && !saving && !memoryOverLimit
     EtaScaffoldPage(
         title = stringResource(R.string.assistant_edit_title),
         onBack = onBack,
         actions = {
+            // 这里现读 dirtyDraft/saving/memoryDraft：动作槽只有「自己读到状态」才会在
+            // 文本变化时重组。若把外层算好的布尔值捕获进来，槽位不会重组，保存按钮会
+            // 永远停在首次组合的禁用态（issue #4 的根因）。读到即订阅，改动即时生效。
+            val canSave = dirtyDraft.value && !saving &&
+                memoryDraft.toByteArray(Charsets.UTF_8).size <= AgentMemoryStore.MAX_FILE_BYTES
             // 顶栏动作一律纯图标（TopBarIconButton）：文字按钮挨着大标题会被读成正文，
             // 图标与返回箭头左右对称，也不挤占标题宽度。
             TopBarIconButton(
                 icon = Icons.Rounded.Save,
                 contentDescription = stringResource(R.string.action_save),
                 onClick = ::save,
-                enabled = saveEnabled,
+                enabled = canSave,
                 shapes = IconButtonDefaults.shapes(),
             )
         },
@@ -323,7 +344,8 @@ internal fun AssistantEditScreen(
                                 .globallyEnabled(group)
                             EtaSwitchRow(
                                 title = io.github.mangi.eta.agent.tool.UiToolGroupLabel.label(group),
-                                summary = if (globalEnabled) "" else
+                                // 规范 §2.16：没有副标题就不传（null），空串会多占一行高度。
+                                summary = if (globalEnabled) null else
                                     stringResource(R.string.aes_tool_group_globally_off),
                                 checked = io.github.mangi.eta.agent.tool.AssistantToolSwitches
                                     .allows(original.copy(toolGroupSwitches = toolSwitches), group, globalEnabled),
