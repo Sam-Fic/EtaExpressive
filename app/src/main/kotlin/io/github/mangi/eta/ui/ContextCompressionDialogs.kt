@@ -211,10 +211,17 @@ internal suspend fun buildCompressModelPickerState(
     selectedModelId: String?,
 ): AgentModelPickerUiState {
     val providers = runCatching { ProviderRepository.allProviders() }.getOrNull() ?: emptyList()
-    return AgentModelPickerProjector.project(
+    val projected = AgentModelPickerProjector.project(
         providers = providers,
         selectedProviderId = selectedProviderId,
         selectedModelId = selectedModelId,
+    )
+    // 压缩只会走文本对话，生图 / 生视频 / 语音合成等场景模型不能当压缩模型。
+    return projected.copy(
+        providerGroups = projected.providerGroups.map { group ->
+            group.copy(models = group.models.filter { it.supportsChatTurn })
+        }.filter { it.models.isNotEmpty() },
+        selectedModel = projected.selectedModel?.takeIf { it.supportsChatTurn },
     )
 }
 

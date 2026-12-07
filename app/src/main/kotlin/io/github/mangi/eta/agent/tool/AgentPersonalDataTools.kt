@@ -76,19 +76,49 @@ internal class AgentPersonalDataTools(
     }
 
     private fun searchCalendarEvents(args: JSONObject): AgentModelClient.ToolResult {
-        if (!rootAvailable()) return searchCalendarEventsWithoutRoot(args)
-        return query(
-            tool = "search_calendar_events",
-            uri = "content://com.android.calendar/events",
-            projection = listOf(
-                "_id", "title", "description", "eventLocation", "dtstart", "dtend", "allDay",
-                "calendar_displayName", "rrule", "hasAlarm",
-            ),
-            sort = "dtstart DESC",
-            searchableColumns = listOf("title", "description", "eventLocation"),
-            fixedWhere = "deleted=0",
-            args = args,
-        ) { row -> decorateCalendarRow(row) }
+        val result = if (!rootAvailable()) {
+            searchCalendarEventsWithoutRoot(args)
+        } else {
+            query(
+                tool = "search_calendar_events",
+                uri = "content://com.android.calendar/events",
+                projection = listOf(
+                    "_id", "title", "description", "eventLocation", "dtstart", "dtend", "allDay",
+                    "calendar_displayName", "rrule", "hasAlarm",
+                ),
+                sort = "dtstart DESC",
+                searchableColumns = listOf("title", "description", "eventLocation"),
+                fixedWhere = "deleted=0",
+                args = args,
+            ) { row -> decorateCalendarRow(row) }
+        }
+        return result.withCalendarEventIds()
+    }
+
+    /**
+     * 给日程搜索结果补一份扁平的 `event_ids`。
+     *
+     * `items` 里的对象带标题与描述，敏感工具结果跨 run 脱敏后会整段消失；只保留
+     * `event_ids` 这个标量数组，模型下一轮仍能直接定位要修改/删除的条目，不必
+     * 凭标题重新搜索（真实会话里为找 10 条刚创建的日程搜索了 9 次）。
+     */
+    private fun AgentModelClient.ToolResult.withCalendarEventIds(): AgentModelClient.ToolResult {
+        val payload = runCatching { JSONObject(content) }.getOrNull() ?: return this
+        if (!payload.optBoolean("ok")) return this
+        val items = payload.optJSONArray("items") ?: return this
+        val ids = JSONArray()
+        for (index in 0 until items.length()) {
+            val row = items.optJSONObject(index) ?: continue
+            val id = when (val raw = row.opt("_id")) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull()
+                else -> null
+            } ?: continue
+            if (id > 0L) ids.put(id)
+        }
+        if (ids.length() == 0) return this
+        payload.put("event_ids", ids)
+        return copy(content = payload.toString())
     }
 
     /** 无 Root 时使用应用自身日历权限读取 CalendarContract；未授权时由能力投影隐藏，这里是兜底。 */

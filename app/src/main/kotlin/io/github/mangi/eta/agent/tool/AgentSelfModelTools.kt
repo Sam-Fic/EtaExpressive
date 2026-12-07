@@ -293,7 +293,7 @@ internal class AgentSelfModelTools(private val context: Context) {
         }
         val fetched = RemoteModelFetcher.fetch(provider)
             .getOrElse { throwable -> return error("FETCH_FAILED", throwable.message ?: "拉取模型失败") }
-        val candidates = fetched.filter(RemoteModelFetcher::isChatCapableModel)
+        val candidates = fetched
         val sync = ModelRepository.syncRemoteModels(provider.id, candidates, includeNewModels = false)
         val known = ModelRepository.modelsByProvider(provider.id).map { it.modelId.trim().lowercase() }.toSet()
         val fresh = candidates
