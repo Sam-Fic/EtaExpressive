@@ -468,7 +468,12 @@ internal class AgentRunMessageProjector(
     fun finalizeThinking(runId: String, messages: List<AgentChatMessageUi>): List<AgentChatMessageUi> {
         finishPendingThinking(runId)
         return messages.mapPreservingSnapshot { message ->
-            if (message is ThinkingMessageUi && message.id.startsWith("$runId-thinking-")) {
+            // 只收尾仍在流式的卡片。run 末尾会再次调用本函数，若对已经结束的卡片
+            // 重算，耗时会变成「run 结束时间 - 卡片开始时间」，越早的卡片数字越大，
+            // 导出汇总甚至超过整段会话时长（真实会话里出现过 535 秒的思考卡片）。
+            if (message is ThinkingMessageUi && message.isStreaming &&
+                message.id.startsWith("$runId-thinking-")
+            ) {
                 message.finished()
             } else {
                 message
@@ -502,7 +507,11 @@ internal class AgentRunMessageProjector(
         // discard, deferred blocks: startHostedTool still needs to flush them in event order.
         finishPendingThinking(runId, round)
         return messages.map { message ->
-            if (message is ThinkingMessageUi && isThinkingMessageForRound(message.id, runId, round)) {
+            // 同一轮可能多次调用本函数（工具开始前、轮末收尾）；已结束的卡片保留
+            // 第一次收尾时算出的耗时，避免被后续工具等待时间越推越长。
+            if (message is ThinkingMessageUi && message.isStreaming &&
+                isThinkingMessageForRound(message.id, runId, round)
+            ) {
                 message.finished()
             } else {
                 message
@@ -528,8 +537,10 @@ internal class AgentRunMessageProjector(
             return messages
         }
         return messages.map { message ->
+            // BlockEnd 可能晚于轮末收尾到达：正文仍以 BlockEnd 的完整内容为准，
+            // 但已经结束的卡片保留先前算出的耗时，不能按「到当前时刻」重算。
             if (message is ThinkingMessageUi && message.id == thinkingId) {
-                message.finished(replacementContent)
+                message.finished(replacementContent, recomputeElapsed = message.isStreaming)
             } else {
                 message
             }
@@ -866,13 +877,20 @@ internal class AgentRunMessageProjector(
         return toMutableList().apply { add(anchorIndex + 1, message) }
     }
 
-    private fun ThinkingMessageUi.finished(authoritativeContent: String? = null): ThinkingMessageUi =
+    private fun ThinkingMessageUi.finished(
+        authoritativeContent: String? = null,
+        recomputeElapsed: Boolean = true,
+    ): ThinkingMessageUi =
         copy(
             content = authoritativeContent ?: content,
             isStreaming = false,
-            elapsedSeconds = thinkingStartedAt[id]?.let { startedAt ->
-                ((nowElapsedRealtime() - startedAt) / 1000).toInt().coerceAtLeast(0)
-            } ?: elapsedSeconds,
+            elapsedSeconds = if (recomputeElapsed) {
+                thinkingStartedAt[id]?.let { startedAt ->
+                    ((nowElapsedRealtime() - startedAt) / 1000).toInt().coerceAtLeast(0)
+                } ?: elapsedSeconds
+            } else {
+                elapsedSeconds
+            },
             collapsed = true,
         )
 

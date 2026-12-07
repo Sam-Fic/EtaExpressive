@@ -79,6 +79,31 @@ class AgentRunMessageProjectorTest {
     }
 
     @Test
+    fun finalizingARunDoesNotRecomputeElapsedForAlreadyFinishedThinkingCards() {
+        // run 末尾会再次 finalizeThinking；已经结束的卡片若重算，耗时会变成
+        // 「run 结束时间 - 卡片开始时间」，越早的卡片数字越大（真实导出里出现过
+        // 535 秒的思考卡片，而整段会话只有 19 分钟）。
+        var now = 0L
+        val projector = AgentRunMessageProjector { now }
+        var messages = projector.appendReasoningDelta("r", 1, 0, "第一段", emptyList())
+        now = 3_000L
+        messages = projector.finalizeThinkingRound("r", 1, messages)
+        val first = messages.filterIsInstance<ThinkingMessageUi>().single()
+        assertEquals(3, first.elapsedSeconds)
+
+        now = 10_000L
+        messages = projector.appendReasoningDelta("r", 2, 0, "第二段", messages)
+        now = 11_000L
+        messages = projector.finalizeThinking("r", messages)
+        val cards = messages.filterIsInstance<ThinkingMessageUi>()
+        assertEquals(2, cards.size)
+        assertEquals("第一段", cards[0].content)
+        assertEquals(3, cards[0].elapsedSeconds)
+        assertEquals("第二段", cards[1].content)
+        assertEquals(1, cards[1].elapsedSeconds)
+    }
+
+    @Test
     fun switchingFromTailThinkingToTextUsesFallbackAndClosesThinking() {
         val projector = AgentRunMessageProjector { 1_000L }
         var messages: List<io.github.mangi.eta.ui.model.AgentChatMessageUi> = emptyList()
