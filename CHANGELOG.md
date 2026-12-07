@@ -4,6 +4,44 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 <!-- Ordered newest-first; generated from git tag history. -->
 
+## [v5.7.7] - 2026-12-08
+
+v5.7.6 之后 12 个提交的功能与修复批。功能上 MCP 服务器详情支持编辑既有服务器、工具列表多选批量启停、最终回复页脚展示本轮对话耗时；
+重构模型能力判定下沉到场景选择器、语音设置页按能力重划为合成/识别/对话三分区；
+修复日程搜索 event_ids 摊平、压缩模型按对话能力筛选、批量删除硬底线、思考卡片耗时重算等一批问题。
+
+### Added
+
+- feat(mcp): 服务器详情支持编辑既有服务器（a0ea1f41）
+
+- feat(mcp): 服务器详情工具列表支持多选批量启停（dff6ec65）
+
+- feat(appearance): 最终回复页脚展示本轮对话耗时（41adf627）
+
+### Changed
+
+- refactor(model): 模型能力判定改到场景选择器，供应商目录保留远端全量（6512a92b）
+
+- refactor(voice): 语音设置页按能力重划为合成/识别/对话三个分区（fe61d6cc）
+
+### Fixed
+
+- fix(agent): 补日程搜索 event_ids 摊平与压缩模型按对话能力筛选（485c087a）
+
+- fix(ui): 副标题空串归一为无副标题，并修助手编辑保存按钮不响应（0eee193f）
+
+- fix(agent): 批量删除硬底线、占位参数隔离与延迟组跨 run 恢复（ee9f8534）
+
+- fix(ui): 思考卡片耗时只在流式中收尾时重算，避免被工具等待时间越推越长（37716ee7）
+
+- fix(agents): 远程智能体多选态隐藏行尾导航箭头（d8fbc93d）
+
+- fix(provider): 翻译图片识别模型放行 Index-Translate 系列（ce130252）
+
+### Docs
+
+- docs: 重写 README 的 Fork 变化介绍（d313cf76）
+
 ## [v5.7.6] - 2026-12-03
 
 v5.7.0 之后 49 个提交的功能与安全批。主线是安全加固：凭据静态加密、MCP 端点与工具执行闸门、米家 OAuth 回调校验、通知锁屏脱敏、划词翻译外部输入收紧；
