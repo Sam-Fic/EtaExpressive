@@ -4,6 +4,17 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 <!-- Ordered newest-first; generated from git tag history. -->
 
+## [v5.7.8] - 2026-12-08
+
+Agent 工具调用的两条防重试修复。「按 id 或标题/时间定位」类工具的 schema 约束前移到本地校验；
+真正执行过、同参数同错误码连续失败 3 次后熔断，不再原地重试到用户手动停止。
+
+### Fixed
+
+- fix(agent): 定位类工具 schema 加 anyOf，至少一组定位字段必填（5ec7c85a）
+
+- fix(agent): 同参数同错误码连续失败 3 次后熔断重试（45d010f5）
+
 ## [v5.7.7] - 2026-12-08
 
 v5.7.6 之后 12 个提交的功能与修复批。功能上 MCP 服务器详情支持编辑既有服务器、工具列表多选批量启停、最终回复页脚展示本轮对话耗时；
