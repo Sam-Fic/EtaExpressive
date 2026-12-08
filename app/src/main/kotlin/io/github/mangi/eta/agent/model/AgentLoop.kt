@@ -126,6 +126,9 @@ internal class AgentLoop(
     private var toolCallValidator = AgentToolCallValidator(tools, unavailableToolGroups)
     private val delegationArgumentRepair = AgentDelegationArgumentRepair()
     private val invalidToolArgumentsGuard = AgentInvalidToolArgumentsGuard()
+    private val repeatedToolFailureGuard = AgentRepeatedToolFailureGuard()
+    private var repeatedFailureStopMessage: String? = null
+    private var repeatedFailureBlockedInBatch = 0
     private var shellFailureState = AgentShellFailureGuard.State()
     private var toolDiagnosticAttempt: AgentToolCallDiagnostics.Attempt? = null
     private var shellFailureStopMessage: String? = null
@@ -751,14 +754,27 @@ internal class AgentLoop(
                 }
                 // Rebuild a model request only after the entire tool batch is paired.
                 val invalidStop = invalidToolArgumentsGuard.stopMessage
+                val repeatedStop = repeatedFailureStopMessage
                 val shellStop = shellFailureStopMessage
                 if (invalidStop != null && invalidArgumentsInBatch > 0) {
+                    // 参数守卫已经决定收口；清掉同批的重复失败待办，避免重连后误触发。
+                    repeatedFailureStopMessage = null
+                    repeatedFailureBlockedInBatch = 0
                     retryPostToolFailure(round, AgentInvalidToolArgumentsGuard.STOP_CODE, invalidStop)
+                } else if (repeatedStop != null && repeatedFailureBlockedInBatch > 0) {
+                    // 同一调用已执行失败到上限：本批完整配对后按错误重连策略收口，
+                    // 不再执行第 4 次完全相同的调用。
+                    repeatedFailureStopMessage = null
+                    repeatedFailureBlockedInBatch = 0
+                    retryPostToolFailure(round, AgentRepeatedToolFailureGuard.REPEATED_FAILURE_CODE, repeatedStop)
                 } else if (shellStop != null && shellFailuresInBatch > 0) {
                     retryPostToolFailure(round, AgentShellFailureGuard.STOP_CODE, shellStop)
                 } else if (postToolReconnect != null && invalidArgumentsInBatch == 0 && shellFailuresInBatch == 0) {
                     finishPostToolReconnect("succeeded")
                     invalidToolArgumentsGuard.clearExhaustion()
+                    repeatedToolFailureGuard.reset()
+                    repeatedFailureStopMessage = null
+                    repeatedFailureBlockedInBatch = 0
                     shellFailureStopMessage = null
                 }
                 interruptedTextPrefix.setLength(0)
@@ -1581,6 +1597,31 @@ internal class AgentLoop(
             // Exhaustion was already reported. Complete protocol pairing without another failed card.
             return ToolOutcome(toolCall, delegationArgumentRepair.reject("本轮委派已停用", round))
         }
+        // 占位检测必须早于 schema 校验：delete_calendar_event 这类「按 id 或标题定位」的工具
+        // 所有参数都是可选的，{"redacted":true,...} 能通过校验并直接进执行器，最后只得到
+        // 一条「请提供 event_id」的业务错误。模型会把它误判成参数丢失而原样重试，所以要在
+        // 执行前按真实工具名截住，走既有的占位纠正文案。非敏感工具（如 tool_call 壳）没有
+        // 脱敏历史，仍由下方校验失败后的分支处理。
+        if (toolCallValidator.declares(toolCall.name) &&
+            AgentSensitiveToolPolicy.isSensitive(toolCall.name, toolCall.argumentsJson) &&
+            AgentConversationCodec.isRedactedArgumentsPlaceholder(toolCall.argumentsJson)
+        ) {
+            val hint = invalidToolArgumentsGuard.rejectRedactedPlaceholder(displayToolName(toolCall))
+            return rejectedToolOutcome(round, toolCall, hint.code, hint.message)
+        }
+        // 已经真正执行过、但持续返回同一失败码的调用：第 maxFailures 次之后不再执行。
+        // 与参数守卫分开计数——这些调用通过了 schema，参数守卫看不到它们。
+        if (toolCall.name != AgentDelegationArgumentRepair.TOOL) {
+            val repeated = repeatedToolFailureGuard.rejectIfRepeated(
+                toolName = displayToolName(toolCall),
+                argumentsJson = toolCall.argumentsJson,
+            )
+            if (repeated != null) {
+                repeatedFailureBlockedInBatch += 1
+                repeatedFailureStopMessage = repeatedToolFailureGuard.stopMessage ?: repeated.message
+                return rejectedToolOutcome(round, toolCall, repeated.code, repeated.message)
+            }
+        }
         val validationError = toolCallValidator.validate(toolCall)
         toolDiagnosticAttempt?.validation(toolCall, validationError == null, toolIndex)
         validationError?.let { validationError ->
@@ -1696,6 +1737,10 @@ internal class AgentLoop(
         if (shellFailureStopMessage == null) shellFailureStopMessage = shellDecision.stopMessage
         if (shellDecision.stopMessage != null) shellFailuresInBatch++
         val result = shellDecision.result
+        // 只记录真正执行过的结果：参数校验/占位/熔断拒绝都走 rejectedToolOutcome，不参与计数。
+        if (toolCall.name != AgentDelegationArgumentRepair.TOOL) {
+            repeatedToolFailureGuard.observe(displayToolName(toolCall), toolCall.argumentsJson, result)
+        }
         // Record what the model actually receives, plus the pre-guard code for comparison.
         toolDiagnosticAttempt?.result(toolCall, result, toolIndex, rawResult)
         if (result.sensitive || AgentSensitiveToolPolicy.isSensitive(toolCall.name, toolCall.argumentsJson)) {

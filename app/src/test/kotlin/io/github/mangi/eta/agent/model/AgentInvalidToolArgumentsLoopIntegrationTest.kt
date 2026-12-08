@@ -191,6 +191,56 @@ class AgentInvalidToolArgumentsLoopIntegrationTest {
         }
     }
 
+    @Test fun redactedPlaceholderIsRejectedBeforeAnAllOptionalSensitiveToolExecutes() {
+        // delete_calendar_event 这类工具每个参数都可选；占位参数能通过 schema，
+        // 必须在执行前按真实工具名拦截，否则会变成一条「请提供 event_id」的业务失败。
+        val catalog = JSONArray().put(
+            AgentToolSchema.function(
+                name = "delete_calendar_event",
+                description = "test delete",
+                parameters = JSONObject()
+                    .put("type", "object")
+                    .put(
+                        "properties",
+                        JSONObject()
+                            .put("event_id", JSONObject().put("type", "integer"))
+                            .put("match_title", JSONObject().put("type", "string")),
+                    ),
+            ),
+        )
+        val run = runBatches(
+            listOf(listOf(Call("copy-optional", "delete_calendar_event", "{\"redacted\":true,\"note\":\"历史脱敏占位\"}"))),
+            catalog = catalog,
+        )
+        assertCompleted(run, requests = 2, results = 1)
+        assertTrue(run.executed.isEmpty())
+        assertEquals(PLACEHOLDER, run.results.single().getString("code"))
+        assertTrue(run.results.single().getString("message").contains("历史脱敏占位"))
+    }
+
+    @Test fun identicalRuntimeFailuresStopAfterThreeExecutedAttempts() {
+        val failing = valid("same-runtime-call", arguments = "{\"command\":\"echo same\"}")
+        val run = runBatches(
+            List(4) { listOf(failing) },
+            executorResult = {
+                AgentModelClient.ToolResult("{\"ok\":false,\"code\":\"INVALID_ARGUMENT\"}")
+            },
+        )
+        assertNotNull("repeated runtime failures must terminate the run", run.failure)
+        assertNull(run.completion)
+        val failure = requireNotNull(run.failure)
+        assertEquals(AgentRepeatedToolFailureGuard.REPEATED_FAILURE_CODE, failure.code)
+        assertEquals(3, run.executed.size)
+        assertEquals(4, run.requests)
+        assertEquals(4, run.results.size)
+        assertEquals(
+            listOf("INVALID_ARGUMENT", "INVALID_ARGUMENT", "INVALID_ARGUMENT",
+                AgentRepeatedToolFailureGuard.REPEATED_FAILURE_CODE),
+            run.results.map { it.getString("code") },
+        )
+        assertTrue(failure.message!!.contains("已停止重试"))
+    }
+
     @Test fun placeholderCopiesDoNotConsumeTheThreeStrikeBudget() {
         // 占位不占预算：两次占位之后仍要累计三次真实参数错误才终止。
         val catalog = tools().put(function("tool_call", "name"))
