@@ -626,7 +626,7 @@ internal object AgentDeviceToolCatalog {
                 ),
             )
             .put(
-                function(
+                functionWithAnyOf(
                     "update_calendar_event",
                     "Modify an existing system calendar event, changing only the fields you provide; omitted fields stay unchanged." +
                         "Locate the event one of two ways: prefer event_id (returned by search_calendar_events or on creation);" +
@@ -651,10 +651,13 @@ internal object AgentDeviceToolCatalog {
                             "mon", "tue", "wed", "thu", "fri", "sat", "sun",
                         ),
                     ),
+                    emptyList(),
+                    listOf("event_id"),
+                    listOf("match_title"),
                 ),
             )
             .put(
-                function(
+                functionWithAnyOf(
                     "delete_calendar_event",
                     "Delete a system calendar event. Located the same way as update_calendar_event: prefer event_id," +
                         "otherwise use match_title (optionally with match_date). When several match it returns a candidate list; retry once with an event_id from the candidates." +
@@ -664,11 +667,14 @@ internal object AgentDeviceToolCatalog {
                         "match_title" to string("Keyword used when locating by title", 200),
                         "match_date" to string("Restrict to this day, YYYY-MM-DD", 10),
                     ),
+                    emptyList(),
+                    listOf("event_id"),
+                    listOf("match_title"),
                 ),
             )
         if (includeOtherActions) tools
             .put(
-                function(
+                functionWithAnyOf(
                     "delete_alarm",
                     "Delete an alarm in the system clock (Root writes straight to the clock database without opening the clock UI)." +
                         "Locate it by alarm_id (the _id returned by list_alarms) first; otherwise combine match_time(HH:MM) and match_label." +
@@ -680,10 +686,14 @@ internal object AgentDeviceToolCatalog {
                         "match_time" to string("Locate by time, HH:MM", 5),
                         "match_label" to string("Locate by label keyword", 100),
                     ),
+                    emptyList(),
+                    listOf("alarm_id"),
+                    listOf("match_time"),
+                    listOf("match_label"),
                 ),
             )
             .put(
-                function(
+                functionWithAnyOf(
                     "update_alarm",
                     "Modify an existing alarm in the system clock, changing only the fields you provide (enabled/label/vibrate/hour/minute)." +
                         "Located the same way as delete_alarm: alarm_id first, otherwise match_time(HH:MM) and match_label." +
@@ -700,6 +710,10 @@ internal object AgentDeviceToolCatalog {
                         "label" to string("New label; an empty string clears it", 100),
                         "vibrate" to boolean("Whether to vibrate"),
                     ),
+                    emptyList(),
+                    listOf("alarm_id"),
+                    listOf("match_time"),
+                    listOf("match_label"),
                 ),
             )
         // 日程写入属日历组：跟随「个人数据」开关与日历组的延迟打开，
@@ -763,7 +777,7 @@ internal object AgentDeviceToolCatalog {
                 ),
             )
             .put(
-                function(
+                functionWithAnyOf(
                     "set_alarm_enabled",
                     "Enable or disable a system alarm without changing its time. Requires Root; prefer alarm_id, otherwise match_time/match_label." +
                         "When several match it returns candidates; retry once with an alarm_id; if nothing matches, inspect with list_alarms first.",
@@ -773,11 +787,14 @@ internal object AgentDeviceToolCatalog {
                         "match_label" to string("Locate by label keyword", 100),
                         "enabled" to boolean("true to enable, false to disable"),
                     ),
-                    "enabled",
+                    listOf("enabled"),
+                    listOf("alarm_id"),
+                    listOf("match_time"),
+                    listOf("match_label"),
                 ),
             )
             .put(
-                function(
+                functionWithAnyOf(
                     "update_alarm_time",
                     "Change only the trigger time of a system alarm (hour/minute); other fields stay unchanged. Located the same way as set_alarm_enabled." +
                         "A one-shot alarm recomputes its trigger time; to change the recurrence, delete_alarm first and rebuild with set_alarm.",
@@ -788,7 +805,10 @@ internal object AgentDeviceToolCatalog {
                         "hour" to integer("New hour, 0 to 23", 0, 23),
                         "minute" to integer("New minute, 0 to 59", 0, 59),
                     ),
-                    "hour", "minute",
+                    listOf("hour", "minute"),
+                    listOf("alarm_id"),
+                    listOf("match_time"),
+                    listOf("match_label"),
                 ),
             )
             .put(
@@ -1049,6 +1069,32 @@ internal object AgentDeviceToolCatalog {
                     if (required.isNotEmpty()) schema.put("required", JSONArray(required.toList()))
                 },
         )
+
+    /**
+     * 「按 id 或标题/时间定位」类工具的 schema 构造器。
+     *
+     * 这类工具单独看每个定位字段都是可选的，但如果一个都不给也能通过校验，就只能到运行期
+     * 才报「缺少可定位字段」；历史脱敏占位（`{"redacted":true}`）也会因此被当成合法空参数
+     * 直接执行。这里用 anyOf 要求至少满足一组必填字段，把约束前移到本地参数校验。
+     */
+    private fun functionWithAnyOf(
+        name: String,
+        description: String,
+        properties: JSONObject,
+        required: List<String>,
+        vararg anyOfGroups: List<String>,
+    ): JSONObject =
+        function(name, description, properties, *required.toTypedArray()).also { tool ->
+            if (anyOfGroups.isEmpty()) return@also
+            tool.getJSONObject("function").getJSONObject("parameters").put(
+                "anyOf",
+                JSONArray().also { branches ->
+                    anyOfGroups.forEach { group ->
+                        branches.put(JSONObject().put("required", JSONArray(group)))
+                    }
+                },
+            )
+        }
 
     private fun properties(vararg entries: Pair<String, JSONObject>): JSONObject =
         JSONObject().also { target -> entries.forEach { (name, schema) -> target.put(name, schema) } }
