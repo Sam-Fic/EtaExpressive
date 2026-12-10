@@ -134,9 +134,9 @@ internal class GoogleAppSystemizerInstaller(
         val requested = packageInfo.requestedPermissions ?: return emptySet()
         return requested.filterTo(mutableSetOf()) { name ->
             runCatching {
-                val level = context.packageManager
-                    .getPermissionInfo(name, PackageManager.PermissionInfoFlags.of(0L))
-                    .protectionLevel
+                // 公开 SDK 只有 int flags 的旧签名，PermissionInfoFlags 是 @SystemApi，编译期不存在。
+                @Suppress("DEPRECATION")
+                val level = context.packageManager.getPermissionInfo(name, 0).protectionLevel
                 (level and PermissionInfo.PROTECTION_MASK_BASE) == PermissionInfo.PROTECTION_SIGNATURE &&
                     (level and PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0
             }.getOrDefault(false)

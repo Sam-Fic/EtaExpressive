@@ -94,6 +94,8 @@ internal fun SystemTakeoverSettingsScreen(
     var hasUsedSystemizer by remember { mutableStateOf(enhancementHistory.hasUsedSystemizer) }
     var showSystemizerDialog by remember { mutableStateOf(false) }
     var installingSystemizer by remember { mutableStateOf(false) }
+    // 本次会话内已成功装过模块、只等重启：给行尾一个明确落点，避免装完看不出结果。
+    var systemizerInstalled by remember { mutableStateOf(false) }
 
     // prefs 绑定到 XposedService：service 到达时切换到 RemotePreferences（跨进程提交到
     // LSPosed 数据库）；未就绪时保持 null，UI 禁止修改。
@@ -556,6 +558,7 @@ internal fun SystemTakeoverSettingsScreen(
                         summary = when {
                             installingSystemizer -> stringResource(R.string.status_processing)
                             !capabilities.root.isGranted -> stringResource(R.string.capability_root_required)
+                            systemizerInstalled -> stringResource(R.string.systemizer_installed)
                             else -> null
                         },
                         enabled = !installingSystemizer,
@@ -616,8 +619,6 @@ internal fun SystemTakeoverSettingsScreen(
                 onNavigate(AppRoute.SystemEnhance)
                 return@SystemizerConfirmDialog
             }
-            enhancementHistory.recordSystemizerUse()
-            hasUsedSystemizer = true
             showSystemizerDialog = false
             installingSystemizer = true
             coroutineScope.launch {
@@ -625,6 +626,13 @@ internal fun SystemTakeoverSettingsScreen(
                     GoogleAppSystemizerInstaller(context.applicationContext).install()
                 }
                 installingSystemizer = false
+                // 「用过系统化」只在真正装成功后才记：失败也记会让这一行对没 root 的用户永久可见，
+                // 掩盖「其实没装上」这件事。
+                if (result is SystemizerInstallResult.InstalledRebootRequired) {
+                    enhancementHistory.recordSystemizerUse()
+                    hasUsedSystemizer = true
+                    systemizerInstalled = true
+                }
                 Toast.makeText(
                     context.applicationContext,
                     result.toToastMessage(context),
@@ -693,6 +701,7 @@ private fun SystemizerInstallResult.toToastMessage(context: Context): String =
         SystemizerInstallResult.UnsupportedRootManager -> context.getString(R.string.systemizer_root_manager_missing)
         SystemizerInstallResult.KernelSuMetamoduleMissing -> context.getString(R.string.systemizer_metamodule_missing)
         SystemizerInstallResult.KernelSuMetamoduleUnusable -> context.getString(R.string.systemizer_metamodule_unusable)
+        SystemizerInstallResult.PrivappAllowlistMissing -> context.getString(R.string.systemizer_privapp_allowlist_missing)
         is SystemizerInstallResult.RootPermissionUnavailable -> when (rootManager) {
             RootManager.KERNEL_SU -> context.getString(R.string.systemizer_grant_kernelsu)
             RootManager.MAGISK -> context.getString(R.string.systemizer_grant_magisk)
@@ -700,9 +709,19 @@ private fun SystemizerInstallResult.toToastMessage(context: Context): String =
         }
         is SystemizerInstallResult.InstalledRebootRequired -> context.getString(R.string.systemizer_installed)
         is SystemizerInstallResult.Failed -> commandOutput
-            .lineSequence()
-            .map { it.trim() }
-            .lastOrNull { it.isNotEmpty() }
+            .lastMeaningfulLine()
             ?.let { "$message：$it" }
             ?: message
     }
+
+/**
+ * 取最后一行有实际内容的输出。
+ *
+ * root 管理器失败时会打印带框线的提示（例如 KernelSU 拦截安装时末尾是
+ * `└─────────┘`），直接取「最后一个非空行」会把 Toast 变成一串横线。
+ * 这里要求行内至少有一个字母或数字（含中日韩文字），把纯装饰行滤掉。
+ */
+private fun String.lastMeaningfulLine(): String? =
+    lineSequence()
+        .map { it.trim() }
+        .lastOrNull { line -> line.any { it.isLetterOrDigit() } }
