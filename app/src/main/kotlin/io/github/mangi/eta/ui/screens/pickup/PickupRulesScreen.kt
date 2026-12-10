@@ -179,7 +179,9 @@ internal fun PickupRulesScreen(
                 title = stringResource(R.string.pickup_rules_group_templates),
             ) {
                 if (brands.isEmpty()) {
-                    item(surface = false) {
+                    // 空态本身是该组唯一的「卡片」：必须按 surface 参与首/末圆角计算，
+                    // 否则会拿到分段内圆角（4dp），与上方分组卡片的外圆角对不上。
+                    item {
                         EtaSegmentedItemContainer(modifier = Modifier.fillMaxWidth()) {
                             ListEmptyState(
                                 title = stringResource(R.string.pickup_rules_empty_title),
