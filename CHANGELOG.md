@@ -6,7 +6,7 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 ## [v5.7.9] - 2026-12-11
 
-v5.7.8 之后 22 个提交的功能与修复批。功能上子代理媒体交付链路补齐（自动等待终态、桥接层透传交付物与取消信号）、取码识别规则完整链路、self-improving-agent 运行时底座、主页落点模式；
+v5.7.8 之后 25 个提交的功能与修复批（含发版 verify 暴露的 3 处过期断言同步）。功能上子代理媒体交付链路补齐（自动等待终态、桥接层透传交付物与取消信号）、取码识别规则完整链路、self-improving-agent 运行时底座、主页落点模式；
 设置与工具区收敛一批交互细节：米家账号授权组沉底、语音分区选择器等分铺满、子代理与远程代理列表尾槽精简；
 修复米家授权头 401、停止与失败路径补写模型历史、电源键唤起对账、删除后列表原位刷新等。
 
@@ -57,6 +57,10 @@ v5.7.8 之后 22 个提交的功能与修复批。功能上子代理媒体交付
 - fix(agent): 移除子代理列表禁用徽标（3ea3d1a7e）
 
 - fix(agent): 远程代理普通态去掉行尾删除按钮（5b876a985）
+
+- fix(pickup): 模板语法错误回 TEMPLATE_INVALID，不再被兜底 catch 改写成 INVALID_ARGUMENT（29954dbbc）
+
+- test(agent): 同步 pickup_rule 目录归属、result 反射 cancelled 参数与 token 预算上界（556d59c7e）
 
 ### Docs
 
