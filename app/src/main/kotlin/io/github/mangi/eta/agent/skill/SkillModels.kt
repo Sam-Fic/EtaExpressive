@@ -50,6 +50,11 @@ data class SkillCompatibilityResult(
 @Immutable
 data class SkillContext(
     val installedSkills: List<SkillIndexEntry> = emptyList(),
+    /**
+     * self-improving-agent 的最近错误摘录，由 [SelfImprovementRecorder] 在 run 内生成；
+     * 空串表示没有可注入的历史。估算与子代理等旁路不传，保持既有提示长度。
+     */
+    val selfImprovementLearnings: String = "",
 ) {
     companion object {
         val EMPTY = SkillContext()

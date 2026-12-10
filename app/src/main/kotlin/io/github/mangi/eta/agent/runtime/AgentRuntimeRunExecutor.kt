@@ -38,6 +38,7 @@ import io.github.mangi.eta.agent.mijia.AgentMijiaToolCatalog
 import io.github.mangi.eta.agent.overlay.AgentOverlayVisibilityPolicy
 import io.github.mangi.eta.agent.skill.SkillCompatibilityChecker
 import io.github.mangi.eta.agent.skill.SkillContext
+import io.github.mangi.eta.agent.skill.SelfImprovementRecorder
 import io.github.mangi.eta.agent.skill.SkillRuntime
 import io.github.mangi.eta.agent.skill.PublicGitHubSkillSource
 import io.github.mangi.eta.agent.tool.AgentLocalTools
@@ -180,7 +181,16 @@ internal class AgentRuntimeRunExecutor(
                     .filter { it.installed && it.id in enabledSkillIds }
                     .filter { SkillCompatibilityChecker.evaluate(it).available })
             unownedSkillRoot = runSkillsRoot
-            val skillContext = SkillContext(installedSkills = runSkillEntries)
+            // 自进化记录器：只有本 run 真的启用了 self-improving-agent 才存在，
+            // 负责把失败回执落盘到技能数据目录，并给提示侧提供最近若干条摘录。
+            val selfImprovement = SelfImprovementRecorder.forRun(
+                runSkillsRoot = runSkillsRoot,
+                enabledSkillIds = runSkillEntries.mapTo(mutableSetOf()) { it.id },
+            )
+            val skillContext = SkillContext(
+                installedSkills = runSkillEntries,
+                selfImprovementLearnings = selfImprovement?.learningsExcerpt().orEmpty(),
+            )
             val memoryEnabled = AgentMemoryRepository.isEnabled(assistant.id)
             // 调度工具是调度台身份的专属能力：闸门在身份，不在全局开关。
             val dispatchEnabled = assistant.id == io.github.mangi.eta.data.model.AssistantPrompt.DISPATCHER_ID
@@ -499,6 +509,18 @@ internal class AgentRuntimeRunExecutor(
                 mcpUnavailableServers = {
                     if (mcpProjection != null) mcpSnapshot.unavailableServers() else emptyMap()
                 },
+                // 会话级原生组：目录侧（AgentModelClient.resolveNativeGroups → AgentToolCatalog 的
+                // nativeGroups）按这份快照把组排除出组索引与 tools_use_group 枚举，执行侧必须读同一份，
+                // 否则 tools_search 仍会返回已常驻的工具、tool_call 会对常驻工具报「组未加载」。
+                // 快照是单槽且按会话 id 校验：被别的会话占掉时读回 null，退回既有行为（不会误判）。
+                // 非渐进档（off / 预设运行）目录不发原生组集合，这里同步给空集。
+                nativeGroupsProvider = {
+                    if (toolLoadingSuffixMode) {
+                        Prefs.nativeGroups(request.effectiveModelSessionId)?.groups.orEmpty()
+                    } else {
+                        emptySet()
+                    }
+                },
             )
             localTools = executor
             unownedSkillRoot = null
@@ -760,12 +782,14 @@ internal class AgentRuntimeRunExecutor(
                             )
                         } else {
                             AgentChildTaskGroups.execute(childSessionId, groupGeneration, call,
-                                currentRunId = request.runId, replacementGeneration = replacementGeneration)
+                                currentRunId = request.runId, replacementGeneration = replacementGeneration,
+                                cancelled = { runController.isCancelled || runController.isPaused || runController.hasPendingImmediateSteering || runController.hasPendingCompact })
                         }
                     } else {
                         // Even with no new coordinator, explicit continue adopts into THIS run.
                         AgentChildTaskGroups.execute(childSessionId, groupGeneration, call,
-                            currentRunId = request.runId, replacementGeneration = replacementGeneration)
+                            currentRunId = request.runId, replacementGeneration = replacementGeneration,
+                            cancelled = { runController.isCancelled || runController.isPaused || runController.hasPendingImmediateSteering || runController.hasPendingCompact })
                     }
                 } else if (call.name in AgentDispatchToolCatalog.TOOL_NAMES) {
                     // 调度台派发族：不进 AgentLocalTools，直接走协调器（只调度、不执行）。
@@ -907,6 +931,8 @@ internal class AgentRuntimeRunExecutor(
                     )
                 }
             }
+            // 失败回执统一过一遍自进化记录器；未启用该技能时保持原执行器，行为不变。
+            val observedToolExecutor = selfImprovement?.decorate(delegatedExecutor) ?: delegatedExecutor
             val completedResponse = AgentModelClient.complete(
                 // 助手级收窄必须同时作用于目录与执行：只收窄执行会让模型看到一批
                 // 调用后必然被拒的工具，白付 schema token 还误导规划。
@@ -935,7 +961,7 @@ internal class AgentRuntimeRunExecutor(
                 // 延迟工具域：tools_use_group 成功后由执行器累积，下一轮重建目录时生效。
                 // 屏幕上下文命中时并上屏幕组：非预设 run 的目录首轮即含 observe_screen。
                 openedToolGroupsProvider = { executor.openedToolGroups() + screenLookOpenedGroups },
-                prompt = promptWithChildHandoff, toolExecutor = delegatedExecutor, images = request.images,
+                prompt = promptWithChildHandoff, toolExecutor = observedToolExecutor, images = request.images,
                 history = request.history, skipHistoryTrimming = true,
                 compactionArchive = io.github.mangi.eta.agent.model.AgentCompactionArchive(appContext.filesDir, request.effectiveModelSessionId),
                 turnId = request.effectiveTurnId, runController = runController,
@@ -945,7 +971,11 @@ internal class AgentRuntimeRunExecutor(
                 dispatchTools = dispatchEnabled,
                 skillContextProvider = {
                     check(AssistantRepository.currentProfile(assistant.id) != null) { "任务所属助手已删除" }
-                    SkillContext(installedSkills = executor.currentSkillEntries())
+                    SkillContext(
+                        installedSkills = executor.currentSkillEntries(),
+                        // 每轮重读：本 run 刚记下的失败下一轮就能在提示里看到。
+                        selfImprovementLearnings = selfImprovement?.learningsExcerpt().orEmpty(),
+                    )
                 },
                 memoryContextProvider = {
                     val current = requireNotNull(AssistantRepository.currentProfile(assistant.id)) { "任务所属助手已删除" }
