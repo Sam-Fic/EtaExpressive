@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.runtime
 import android.content.Context
 import io.github.mangi.eta.agent.delegation.SubAgentContextStats
 import io.github.mangi.eta.agent.delegation.SubAgentCoordinator
+import io.github.mangi.eta.agent.delegation.SubAgentMediaDelivery
 import io.github.mangi.eta.agent.delegation.SubAgentResultPage
 import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.core.AndroidAgentLogger
@@ -211,7 +212,7 @@ internal object AgentChildTaskGroups {
             "continuation_count", "parallel_limit", "successor_task_id", "replaces_task_id", "context_usage",
             "pause_supported", "pause_requested", "pause_confirmed", "pause_source", "execution_exited",
             "execution_stopped", "handoff_version", "text_revision", "text_evicted", "partial_result_truncated", "partial_result_unverified", "stopping", "allowed_actions", "next_step", "browser_access", "delivery_state", "artifact_verified", "artifact_evidence", "acceptance_verified").forEach { key -> if (json.has(key)) snapshot.put(key, json.get(key)) }
-        listOf("result", "partial_result", "model_report_unverified").forEach { key ->
+        listOf("result", "partial_result", "model_report_unverified", "delivery_markdown").forEach { key ->
             snapshot.put(key, json.optString(key))
         }
         json.optJSONObject("supervision")?.let { evidence ->
@@ -309,24 +310,28 @@ internal object AgentChildTaskGroups {
     }
     private fun observe(group: Group, response: AgentModelClient.ToolResult): AgentModelClient.ToolResult {
         val json = runCatching { JSONObject(response.content) }.getOrNull() ?: return response
-        return AgentModelClient.ToolResult(group.handoffs.observe(json).toString(), sensitive = true)
+        return AgentModelClient.ToolResult(group.handoffs.observe(json).toString(), sensitive = true,
+            replyMarkdown = response.replyMarkdown)
     }
     private fun archivedResult(raw: String, call: AgentModelClient.ToolCall): AgentModelClient.ToolResult = try {
-        AgentModelClient.ToolResult(SubAgentResultPage.project(JSONObject(raw), JSONObject(call.argumentsJson)).toString(), sensitive = true)
+        val json = SubAgentResultPage.project(JSONObject(raw), JSONObject(call.argumentsJson))
+        AgentModelClient.ToolResult(json.toString(), sensitive = true,
+            replyMarkdown = if (call.name == "get_task_result") SubAgentMediaDelivery.replyMarkdown(json) else "")
     } catch (failure: IllegalArgumentException) {
         error("INVALID_TASK_ARGUMENTS") {
             failure.message?.takeIf { it.isNotBlank() }?.let { put("detail", it.take(300)) }
         }
     } catch (_: org.json.JSONException) { error("TASK_RESULT_UNAVAILABLE") }
 
-    private fun result(group: Group, id: String, call: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
+    private fun result(group: Group, id: String, call: AgentModelClient.ToolCall,
+        cancelled: () -> Boolean = { false }): AgentModelClient.ToolResult {
         val deadline = System.nanoTime() + HANDOFF_WAIT_MS * 1_000_000
         while (true) {
             val snapshot = synchronized(this) { group.snapshots[id] }
             if (snapshot != null) return if (call.name == "get_task_result") archivedResult(snapshot, call) else error("TASK_FINISHED")
             if (call.name != "get_task_result" && synchronized(this) { group.stopping }) return error("RUN_CLOSED")
             val coordinator = begin(group)
-            if (coordinator != null) return try { observe(group, coordinator.execute(call)) } finally { end(group) }
+            if (coordinator != null) return try { observe(group, coordinator.execute(call, cancelled)) } finally { end(group) }
             val waiting = synchronized(this) {
                 if (group.snapshots[id] != null) false
                 else if (groups[group.generation] !== group || group.closed || !group.retiring || group.coordinator == null) false
@@ -382,7 +387,8 @@ internal object AgentChildTaskGroups {
     }
 
     fun execute(ownerId: String, currentGeneration: String?, call: AgentModelClient.ToolCall,
-        currentRunId: String? = null, replacementGeneration: String? = currentGeneration): AgentModelClient.ToolResult {
+        currentRunId: String? = null, replacementGeneration: String? = currentGeneration,
+        cancelled: () -> Boolean = { false }): AgentModelClient.ToolResult {
         val args = runCatching { JSONObject(call.argumentsJson) }.getOrNull() ?: return error("INVALID_TASK_ARGUMENTS")
         // delegate_task never controls an existing task merely because task_id was supplied.
         val id = if (call.name == "delegate_task") "" else args.optString("task_id")
@@ -406,12 +412,12 @@ internal object AgentChildTaskGroups {
             else null
         }
         if (admissionError != null) return error(admissionError)
-        val response = if (call.name == "continue_task") continueOwned(group, currentRunId ?: current?.runId, call) else result(group, id, call)
+        val response = if (call.name == "continue_task") continueOwned(group, currentRunId ?: current?.runId, call) else result(group, id, call, cancelled)
         val json = runCatching { JSONObject(response.content) }.getOrNull() ?: return response
         if (call.name == "get_task_result" && id.isNotBlank()) group.handoffs.recordRead(json)
         val taskId = id.ifBlank { json.optString("task_id") }
         synchronized(this) { replacedBy[taskId]?.predecessorId }?.let { json.put("replaces_task_id", it) }
-        return AgentModelClient.ToolResult(json.toString(), sensitive = true)
+        return AgentModelClient.ToolResult(json.toString(), sensitive = true, replyMarkdown = response.replyMarkdown)
     }
     private fun continueOwned(group: Group, runId: String?, call: AgentModelClient.ToolCall): AgentModelClient.ToolResult =
         synchronized(group.controlLock) control@ {
