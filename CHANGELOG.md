@@ -4,6 +4,64 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 <!-- Ordered newest-first; generated from git tag history. -->
 
+## [v5.7.9] - 2026-12-11
+
+v5.7.8 之后 22 个提交的功能与修复批。功能上子代理媒体交付链路补齐（自动等待终态、桥接层透传交付物与取消信号）、取码识别规则完整链路、self-improving-agent 运行时底座、主页落点模式；
+设置与工具区收敛一批交互细节：米家账号授权组沉底、语音分区选择器等分铺满、子代理与远程代理列表尾槽精简；
+修复米家授权头 401、停止与失败路径补写模型历史、电源键唤起对账、删除后列表原位刷新等。
+
+### Added
+
+- feat(settings): 新增「主页落点模式」，可切回调度台上线前的普通新建会话主页（c73ecafa9）
+
+- feat(agent): 子代理媒体任务自动等待终态并内联交付图片（c25c1c353）
+
+- feat(pickup): 取码识别规则完整链路——规则工具、设置页与串行化写（b2f24ef7b）
+
+- feat(agent): self-improving-agent 运行时底座——失败自动落盘 + 提示摘录（97ed67d28）
+
+- feat(agent): 运行时桥接层透传子代理媒体交付物与取消信号（af63544ee）
+
+- feat(voice): 屏幕预设强词与厂商包名扩充，短无障碍文本提前定序（fae94865f）
+
+- feat(mijia): 账号授权组沉到设置页底部（eda791a2d）
+
+- feat(voice): 分区选择器改三段等分铺满屏宽（e83ae7c12）
+
+### Changed
+
+- refactor(settings): 主页落点模式副标题移入菜单第二行（22438bbca）
+
+### Fixed
+
+- fix(pickup): 取件码识别兼容引号包裹与内置快递词兜底（ab6069dcb）
+
+- fix(systemizer): KernelSU 元模块禁用或缺 metainstall.sh 时拒绝安装（0c048019e）
+
+- fix(agent): 停止与失败路径补写用户轮与 steer 进模型历史（bc3c60f05）
+
+- fix(hook): 电源键助理唤起改走透明桥 Activity 并修正显式选择对账（64e023567）
+
+- fix(ui): 多选态隐藏导航箭头 + 轮次跳转按钮点击后重置自隐藏倒计时（f183f7406）
+
+- fix(ui): 删除后列表原位刷新，不再跳回顶部（a78f709e8）
+
+- fix(systemizer): 只在安装成功后记「用过」并修正权限检查签名（611220dd2）
+
+- fix(pickup): 规则页品牌组空态按 surface 参与圆角计算（e99a6badc）
+
+- fix(agent): 原生组回执按档位与权限复查成员可用性（fb94a885b）
+
+- fix(mijia): Authorization 头 Bearer 后去掉空格避免 401（7a35532fa）
+
+- fix(agent): 移除子代理列表禁用徽标（3ea3d1a7e）
+
+- fix(agent): 远程代理普通态去掉行尾删除按钮（5b876a985）
+
+### Docs
+
+- docs: AGENTS.md 编译措辞收紧为「不要编译」（79243b9d9）
+
 ## [v5.7.8] - 2026-12-08
 
 Agent 工具调用的两条防重试修复。「按 id 或标题/时间定位」类工具的 schema 约束前移到本地校验；
