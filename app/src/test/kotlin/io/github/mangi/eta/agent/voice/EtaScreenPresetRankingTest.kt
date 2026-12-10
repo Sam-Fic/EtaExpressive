@@ -78,6 +78,25 @@ class EtaScreenPresetRankingTest {
     }
 
     @Test
+    fun `itinerary and reading keywords promote their presets`() {
+        val itinerary = EtaScreenPresetRanking.rank(
+            learned = fixedOrder,
+            screenText = "本次行程：10:00 出发，14:00 抵达",
+            usage = emptyMap(),
+            enabled = true,
+        )
+        assertEquals(ScreenContextPreset.ADD_CALENDAR, itinerary.first())
+
+        val article = EtaScreenPresetRanking.rank(
+            learned = fixedOrder,
+            screenText = "点击阅读全文，查看完整内容",
+            usage = emptyMap(),
+            enabled = true,
+        )
+        assertEquals(ScreenContextPreset.ORGANIZE, article.first())
+    }
+
+    @Test
     fun `question keywords promote the solve preset`() {
         val ordered = EtaScreenPresetRanking.rank(
             learned = fixedOrder,
@@ -221,6 +240,16 @@ class EtaScreenPresetRankingTest {
         assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.eg.android.AlipayGphone", false))
         assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.cmbchina.ccd.pluto.cmbActivity", false))
         assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.android.settings", false))
+    }
+
+    @Test
+    fun `wallet packages are sensitive`() {
+        // 钱包类应用整屏都是交易 / 账户信息，和支付页同等对待。
+        assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.miui.wallet", false))
+        assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.google.android.apps.walletnfcrel", false))
+        assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.samsung.android.spay", false))
+        assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.paypal.android.p2pmobile", false))
+        assertTrue(EtaScreenPresetAffinity.isSensitiveScreen("com.huawei.wallet", false))
     }
 
     @Test
@@ -420,6 +449,15 @@ class EtaScreenPresetRankingTest {
     }
 
     // ── 无障碍信号（B） ─────────────────────────────────────────
+
+    @Test
+    fun `short accessibility text can be conclusive without OCR`() {
+        // 取码页常只有几行字：命中强词就不必再等 OCR 超时。
+        assertTrue(EtaScreenWakeOcr.accessibilityTextIsConclusive("取餐码 A123"))
+        assertTrue(EtaScreenWakeOcr.accessibilityTextIsConclusive("题目与选项"))
+        assertFalse(EtaScreenWakeOcr.accessibilityTextIsConclusive("设置"))
+        assertFalse(EtaScreenWakeOcr.accessibilityTextIsConclusive("   "))
+    }
 
     @Test
     fun `signal text deduplicates and joins nodes`() {

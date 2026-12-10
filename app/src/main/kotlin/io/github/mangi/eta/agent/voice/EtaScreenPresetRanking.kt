@@ -74,16 +74,19 @@ internal object EtaScreenPresetHints {
     private val strongKeywords: Map<ScreenContextPreset, List<String>> = mapOf(
         ScreenContextPreset.PICKUP_CODE to listOf(
             "取餐码", "取件码", "取货码", "待取件", "出餐口", "菜鸟驿站", "快递柜", "丰巢", "取码",
+            "待取餐", "取件通知", "已到驿站",
         ),
         ScreenContextPreset.ADD_CALENDAR to listOf(
             "日程", "日程安排", "预约成功", "报名成功", "活动时间", "会议邀请", "会议通知",
+            "日历", "行程", "会议时间", "会议主题",
         ),
         ScreenContextPreset.ORGANIZE to listOf(
-            "摘要", "要点", "正文", "纪要", "笔记要点",
+            "摘要", "要点", "正文", "纪要", "笔记要点", "阅读全文",
         ),
         // 做题页面主题词：试卷结构本身就是「这是一屏题目」的直接证据。
         ScreenContextPreset.SOLVE to listOf(
             "解题", "答题", "试卷", "选择题", "填空题", "判断题", "应用题", "正确答案", "答案解析",
+            "题干", "解题思路", "答题卡",
         ),
     )
 
@@ -193,8 +196,12 @@ internal object EtaScreenPresetAffinity {
         "com.android.calendar" to ScreenContextPreset.ADD_CALENDAR,
         "com.google.android.calendar" to ScreenContextPreset.ADD_CALENDAR,
         "com.coloros.calendar" to ScreenContextPreset.ADD_CALENDAR,
+        "com.oplus.calendar" to ScreenContextPreset.ADD_CALENDAR,
         "com.miui.calendar" to ScreenContextPreset.ADD_CALENDAR,
         "com.meizu.calendar" to ScreenContextPreset.ADD_CALENDAR,
+        "com.samsung.android.calendar" to ScreenContextPreset.ADD_CALENDAR,
+        "com.huawei.calendar" to ScreenContextPreset.ADD_CALENDAR,
+        "com.vivo.calendar" to ScreenContextPreset.ADD_CALENDAR,
         "com.alibaba.android.rimet" to ScreenContextPreset.ADD_CALENDAR,
         "com.ss.android.lark" to ScreenContextPreset.ADD_CALENDAR,
         "com.tencent.wework" to ScreenContextPreset.ADD_CALENDAR,
@@ -208,18 +215,33 @@ internal object EtaScreenPresetAffinity {
         "com.zhihu.android" to ScreenContextPreset.ORGANIZE,
         "com.coloros.note" to ScreenContextPreset.ORGANIZE,
         "com.miui.notes" to ScreenContextPreset.ORGANIZE,
+        "com.samsung.android.app.notes" to ScreenContextPreset.ORGANIZE,
+        "notion.id" to ScreenContextPreset.ORGANIZE,
+        "com.microsoft.office.onenote" to ScreenContextPreset.ORGANIZE,
+        "com.evernote" to ScreenContextPreset.ORGANIZE,
         "com.tencent.qqmail" to ScreenContextPreset.ORGANIZE,
+        "com.google.android.gm" to ScreenContextPreset.ORGANIZE,
+        "com.dragon.read" to ScreenContextPreset.ORGANIZE,
+        "com.qidian.QDReader" to ScreenContextPreset.ORGANIZE,
+        "com.amazon.kindle" to ScreenContextPreset.ORGANIZE,
         // 浏览器 / 翻译
         "com.android.chrome" to ScreenContextPreset.TRANSLATE,
         "com.microsoft.emmx" to ScreenContextPreset.TRANSLATE,
         "com.tencent.mtt" to ScreenContextPreset.TRANSLATE,
         "com.UCMobile" to ScreenContextPreset.TRANSLATE,
+        "org.mozilla.firefox" to ScreenContextPreset.TRANSLATE,
+        "com.sec.android.app.sbrowser" to ScreenContextPreset.TRANSLATE,
+        "com.quark.browser" to ScreenContextPreset.TRANSLATE,
+        "com.qihoo.browser" to ScreenContextPreset.TRANSLATE,
         "com.google.android.apps.translate" to ScreenContextPreset.TRANSLATE,
+        "com.deepl.mobiletranslator" to ScreenContextPreset.TRANSLATE,
+        "com.youdao.dict" to ScreenContextPreset.TRANSLATE,
+        "com.microsoft.translator" to ScreenContextPreset.TRANSLATE,
     )
 
     /**
-     * 敏感场景：支付、银行、系统设置。这些页面上屏幕文本等于「用户正在做什么」，
-     * 一律不参与排序，回退固定顺序，且不学习、不记频次。
+     * 敏感场景：支付、银行、钱包、系统设置。这些页面上屏幕文本等于「用户正在做什么」，
+     * 一律不参与排序：顺序退回已学习顺序（不含本屏信息），且不学习、不记频次。
      */
     private val sensitivePrefixes: List<String> = listOf(
         "com.eg.android.AlipayGphone",
@@ -232,6 +254,12 @@ internal object EtaScreenPresetAffinity {
         "com.chinamworld.main",
         "com.antfortune.wealth",
         "com.hexin.plat.android",
+        // 钱包 / 支付工具：页面整体就是交易信息，不参与排序。
+        "com.google.android.apps.walletnfcrel",
+        "com.samsung.android.spay",
+        "com.paypal.android.p2pmobile",
+        "com.miui.wallet",
+        "com.huawei.wallet",
         "com.android.settings",
         "com.android.vending", // Play 商店含支付与账号
     )
