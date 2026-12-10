@@ -305,7 +305,6 @@ internal fun SettingsScreen(
                 row(key = SettingsKeys.TRADITIONAL_OCR) {
                     EtaClickableRow(
                         title = stringResource(R.string.traditional_ocr_title),
-                        summary = stringResource(R.string.traditional_ocr_home_summary),
                         leading = {
                             PreferenceIcon(
                                 icon = SettingsIcons.of(SettingsKeys.TRADITIONAL_OCR),
@@ -1343,10 +1342,6 @@ private fun DispatchHomeModeRow() {
         stringResource(R.string.settings_dispatch_home_console),
         stringResource(R.string.settings_dispatch_home_chat),
     )
-    val effects = listOf(
-        stringResource(R.string.settings_dispatch_home_console_effect),
-        stringResource(R.string.settings_dispatch_home_chat_effect),
-    )
     val hints = listOf(
         stringResource(R.string.settings_dispatch_home_console_hint),
         stringResource(R.string.settings_dispatch_home_chat_hint),
@@ -1366,7 +1361,7 @@ private fun DispatchHomeModeRow() {
                 }
             }
         },
-        summary = effects[selectedIndex],
+        // 行内不放副标题：各档差异走 itemSummaries（菜单第二行），标题 + 行尾档名已说清（§2.16）。
         itemSummaries = hints,
     )
 }

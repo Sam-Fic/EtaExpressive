@@ -345,8 +345,6 @@
   <string name="settings_dispatch_home_title">主页落点模式</string>
   <string name="settings_dispatch_home_console">调度台模式</string>
   <string name="settings_dispatch_home_chat">普通对话模式</string>
-  <string name="settings_dispatch_home_console_effect">主页自动落到调度台</string>
-  <string name="settings_dispatch_home_chat_effect">主页保留上次对话</string>
   <string name="settings_dispatch_home_console_hint">冷启动与返回主页都落到调度台</string>
   <string name="settings_dispatch_home_chat_hint">不自动复位；调度台仍在对话列表，打开后照常派发</string>
   <string name="history_page_delete_all_title">删除全部对话？</string>
