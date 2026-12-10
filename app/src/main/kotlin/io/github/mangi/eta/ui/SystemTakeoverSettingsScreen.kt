@@ -692,6 +692,7 @@ private fun SystemizerInstallResult.toToastMessage(context: Context): String =
         SystemizerInstallResult.GoogleAppMissing -> context.getString(R.string.systemizer_google_missing)
         SystemizerInstallResult.UnsupportedRootManager -> context.getString(R.string.systemizer_root_manager_missing)
         SystemizerInstallResult.KernelSuMetamoduleMissing -> context.getString(R.string.systemizer_metamodule_missing)
+        SystemizerInstallResult.KernelSuMetamoduleUnusable -> context.getString(R.string.systemizer_metamodule_unusable)
         is SystemizerInstallResult.RootPermissionUnavailable -> when (rootManager) {
             RootManager.KERNEL_SU -> context.getString(R.string.systemizer_grant_kernelsu)
             RootManager.MAGISK -> context.getString(R.string.systemizer_grant_magisk)

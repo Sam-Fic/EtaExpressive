@@ -619,6 +619,7 @@
   <string name="assistant_wake_channel_name">助手唤醒</string>
   <string name="assistant_wake_overlay_missing_title">无法显示 Eta 助手</string>
   <string name="assistant_wake_overlay_missing_summary">Eta 作为系统助手唤起时需要悬浮窗权限才能显示界面，点按前往授权。</string>
+  <string name="assistant_wake_start_failed">Eta 助手启动失败，请检查悬浮窗权限与 LSPosed 作用域。</string>
   <string name="ui_memory_b55ff5">记忆</string>
   <string name="ui_set_up_7debf9">设置</string>
   <string name="ui_access_7f5641">访问</string>
@@ -1468,8 +1469,9 @@
   <string name="power_assistant_system_default">系统默认助手</string>
   <string name="systemizer_already_system">Google App 已是系统 priv-app</string>
   <string name="systemizer_google_missing">未安装 Google App</string>
-  <string name="systemizer_root_manager_missing">未检测到 Magisk 或 KernelSU</string>
+  <string name="systemizer_root_manager_missing">未检测到 Magisk 或 KernelSU（暂不支持 APatch）</string>
   <string name="systemizer_metamodule_missing">KernelSU 需先启用 metamodule 支持</string>
+  <string name="systemizer_metamodule_unusable">KernelSU 元模块已禁用或缺少 metainstall.sh，无法按替换语义写入系统目录</string>
   <string name="systemizer_grant_kernelsu">请在 KernelSU 中授予 Eta root 权限</string>
   <string name="systemizer_grant_magisk">请在 Magisk 中授予 Eta root 权限</string>
   <string name="systemizer_root_denied">未获得 root 权限</string>

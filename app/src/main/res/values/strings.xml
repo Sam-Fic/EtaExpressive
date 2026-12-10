@@ -672,6 +672,7 @@
   <string name="assistant_wake_channel_name">Assistant wake-up</string>
   <string name="assistant_wake_overlay_missing_title">Can\'t show the Eta assistant</string>
   <string name="assistant_wake_overlay_missing_summary">Eta needs the overlay permission to appear when launched as the system assistant. Tap to grant it.</string>
+  <string name="assistant_wake_start_failed">The Eta assistant failed to start. Check the overlay permission and the LSPosed scope.</string>
   <string name="ui_memory_b55ff5">Memory</string>
   <string name="ui_set_up_7debf9">Set up</string>
   <string name="ui_access_7f5641">Access</string>
@@ -1447,8 +1448,9 @@
   <string name="power_assistant_system_default">System default assistant</string>
   <string name="systemizer_already_system">Google App is already a system priv-app</string>
   <string name="systemizer_google_missing">Google App is not installed</string>
-  <string name="systemizer_root_manager_missing">Magisk or KernelSU was not detected</string>
+  <string name="systemizer_root_manager_missing">Magisk or KernelSU was not detected (APatch is not supported yet)</string>
   <string name="systemizer_metamodule_missing">Enable metamodule support in KernelSU first</string>
+  <string name="systemizer_metamodule_unusable">KernelSU metamodule is disabled or lacks metainstall.sh, so system directories cannot be replaced</string>
   <string name="systemizer_grant_kernelsu">Grant Eta root access in KernelSU</string>
   <string name="systemizer_grant_magisk">Grant Eta root access in Magisk</string>
   <string name="systemizer_root_denied">Root access was not granted</string>

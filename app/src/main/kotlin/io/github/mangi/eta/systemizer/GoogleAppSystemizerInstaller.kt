@@ -3,6 +3,7 @@ package io.github.mangi.eta.systemizer
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.device.RootSu
 import io.github.mangi.eta.agent.runtime.localizedText
@@ -29,9 +30,27 @@ internal enum class RootManager {
     UNSUPPORTED,
 }
 
+/**
+ * KernelSU 元模块状态。
+ *
+ * KernelSU 3.x 把 `system/` 的挂载整体委托给元模块，模块自带 installer.sh 里调用的
+ * `mark_replace` 并没有定义，只有元模块的 `metainstall.sh` 才会补上（官方 meta-overlayfs
+ * 就是这样）。所以「元模块存在」远不等于「能按 REPLACE 语义替换系统目录」。
+ */
+internal enum class KernelSuMetamoduleState {
+    /** `/data/adb/metamodule` 不存在：`system/` 目录根本不会被挂载。 */
+    MISSING,
+
+    /** 元模块在，但被禁用或没带 `metainstall.sh`：REPLACE 会静默退化成目录合并。 */
+    UNUSABLE,
+
+    READY,
+}
+
 internal enum class InstallPreflight {
     READY,
     KERNEL_SU_METAMODULE_MISSING,
+    KERNEL_SU_METAMODULE_UNUSABLE,
     UNSUPPORTED_ROOT_MANAGER,
 }
 
@@ -40,6 +59,14 @@ internal sealed interface SystemizerInstallResult {
     data object GoogleAppMissing : SystemizerInstallResult
     data object UnsupportedRootManager : SystemizerInstallResult
     data object KernelSuMetamoduleMissing : SystemizerInstallResult
+    data object KernelSuMetamoduleUnusable : SystemizerInstallResult
+
+    /**
+     * Google App 不是系统应用、却声明了 signature|privileged 权限：放进 `/system/priv-app`
+     * 后 PMS 会在开机时强制校验这些权限必须在系统 privapp-permissions 白名单里，缺了就抛
+     * "requires unavailable permission"，可能把 SystemServer 拖垮成开机循环。
+     */
+    data object PrivappAllowlistMissing : SystemizerInstallResult
     data class RootPermissionUnavailable(val rootManager: RootManager) : SystemizerInstallResult
     data class InstalledRebootRequired(val rootManager: RootManager) : SystemizerInstallResult
     data class Failed(val message: String, val commandOutput: String = "") : SystemizerInstallResult
@@ -50,11 +77,14 @@ internal class GoogleAppSystemizerInstaller(
 ) {
 
     fun install(): SystemizerInstallResult {
-        if (findGoogleAppInfo() == null) {
-            return SystemizerInstallResult.GoogleAppMissing
-        }
-        if (isGoogleAppSystemPrivApp()) {
+        val appInfo = findGoogleAppInfo() ?: return SystemizerInstallResult.GoogleAppMissing
+        if (isSystemApp(appInfo) && appInfo.hasPrivilegedPrivateFlag()) {
             return SystemizerInstallResult.AlreadySystemized
+        }
+        // 已经是系统应用时，厂商必然已经给过 privapp 白名单；只有「自装 + 声明特权权限」
+        // 这个组合会踩开机循环，且用户自己补不了白名单，所以直接拒绝而不是装完等重启。
+        if (!isSystemApp(appInfo) && declaredPrivilegedPermissions().isNotEmpty()) {
+            return SystemizerInstallResult.PrivappAllowlistMissing
         }
 
         val rootManager = detectRootManager()
@@ -65,19 +95,52 @@ internal class GoogleAppSystemizerInstaller(
             return SystemizerInstallResult.RootPermissionUnavailable(rootManager)
         }
 
-        val kernelSuMetamoduleReady = rootManager != RootManager.KERNEL_SU || hasKernelSuMetamoduleSupportOnDevice()
-        return when (preflight(rootManager, kernelSuMetamoduleReady)) {
+        val metamoduleState = if (rootManager == RootManager.KERNEL_SU) {
+            kernelSuMetamoduleStateOnDevice()
+        } else {
+            KernelSuMetamoduleState.READY
+        }
+        return when (preflight(rootManager, metamoduleState)) {
             InstallPreflight.UNSUPPORTED_ROOT_MANAGER -> SystemizerInstallResult.UnsupportedRootManager
             InstallPreflight.KERNEL_SU_METAMODULE_MISSING -> SystemizerInstallResult.KernelSuMetamoduleMissing
+            InstallPreflight.KERNEL_SU_METAMODULE_UNUSABLE -> SystemizerInstallResult.KernelSuMetamoduleUnusable
             InstallPreflight.READY -> installModule(rootManager)
         }
     }
 
     fun isGoogleAppSystemPrivApp(): Boolean {
         val appInfo = findGoogleAppInfo() ?: return false
-        val systemApp = appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 ||
+        return isSystemApp(appInfo) && appInfo.hasPrivilegedPrivateFlag()
+    }
+
+    private fun isSystemApp(appInfo: ApplicationInfo): Boolean =
+        appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 ||
             appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
-        return systemApp && appInfo.hasPrivilegedPrivateFlag()
+
+    /**
+     * Google App 声明的 `signature|privileged` 权限集合。
+     *
+     * 返回空集说明它不声明任何特权权限，放进 priv-app 不会触发白名单强制校验。
+     * 单个权限查不到定义时按「非特权」处理；整包读不到时返回空集（放行），调用方因此
+     * 只在「不是系统应用」这一种确实缺白名单的情形下才用这个判定。
+     */
+    private fun declaredPrivilegedPermissions(): Set<String> {
+        val packageInfo = runCatching {
+            context.packageManager.getPackageInfo(
+                GOOGLE_PACKAGE,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+            )
+        }.getOrNull() ?: return emptySet()
+        val requested = packageInfo.requestedPermissions ?: return emptySet()
+        return requested.filterTo(mutableSetOf()) { name ->
+            runCatching {
+                val level = context.packageManager
+                    .getPermissionInfo(name, PackageManager.PermissionInfoFlags.of(0L))
+                    .protectionLevel
+                (level and PermissionInfo.PROTECTION_MASK_BASE) == PermissionInfo.PROTECTION_SIGNATURE &&
+                    (level and PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0
+            }.getOrDefault(false)
+        }
     }
 
     private fun installModule(rootManager: RootManager): SystemizerInstallResult {
@@ -120,10 +183,29 @@ internal class GoogleAppSystemizerInstaller(
         return result.exitCode == 0 && result.output.lineSequence().any { it.trim() == "0" }
     }
 
-    private fun hasKernelSuMetamoduleSupportOnDevice(): Boolean {
-        val condition = "[ -e '${KERNEL_SU_METAMODULE_PATH.escapeForSingleQuotedShell()}' ]"
-        val result = runSu("if $condition; then echo yes; fi", timeoutSeconds = 8)
-        return result.exitCode == 0 && result.output.lineSequence().any { it.trim() == "yes" }
+    /**
+     * 一次性探测元模块的三个关键路径，交给 [kernelSuMetamoduleState] 判定。
+     *
+     * 末尾补 `true`：否则最后一条路径不存在时整条命令以非零退出，会把已探测到的结果一起丢掉。
+     * 探测失败（无输出）一律按 MISSING 处理，宁可拒绝安装也不能放行一个不会生效的模块。
+     */
+    private fun kernelSuMetamoduleStateOnDevice(): KernelSuMetamoduleState {
+        val paths = listOf(
+            KERNEL_SU_METAMODULE_PATH,
+            KERNEL_SU_METAMODULE_DISABLE_PATH,
+            KERNEL_SU_METAMODULE_INSTALL_SCRIPT_PATH,
+        )
+        val script = paths.joinToString(separator = "; ") { path ->
+            val escaped = path.escapeForSingleQuotedShell()
+            "if [ -e '$escaped' ]; then echo '$escaped'; fi"
+        } + "; true"
+        val result = runSu(script, timeoutSeconds = 8)
+        return kernelSuMetamoduleState(
+            result.output.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        )
     }
 
     private fun copyModuleAssetToCache(): File {
@@ -183,6 +265,15 @@ internal class GoogleAppSystemizerInstaller(
         private const val MODULE_ASSET_NAME = "googlequicksearchbox-systemizer.zip"
         private const val KERNEL_SU_METAMODULE_PATH = "/data/adb/metamodule"
 
+        /** 元模块被禁用时的标记文件；存在时 `system/` 不会挂载。 */
+        private const val KERNEL_SU_METAMODULE_DISABLE_PATH = "$KERNEL_SU_METAMODULE_PATH/disable"
+
+        /**
+         * 元模块的安装钩子。KernelSU 自带 installer.sh 调用 `mark_replace` 却没有定义它，
+         * REPLACE 语义只能靠这个脚本补上；缺了它模块目录会被「合并」而不是「替换」。
+         */
+        private const val KERNEL_SU_METAMODULE_INSTALL_SCRIPT_PATH = "$KERNEL_SU_METAMODULE_PATH/metainstall.sh"
+
         fun detectRootManager(
             suVersionProbe: RootProbeResult = RootProbeResult(exitCode = -1, output = ""),
         ): RootManager = when {
@@ -201,17 +292,29 @@ internal class GoogleAppSystemizerInstaller(
         private fun buildKernelSuInstallCommand(zipPath: String): String =
             "ksud module install '${zipPath.escapeForSingleQuotedShell()}'"
 
-        fun hasKernelSuMetamoduleSupport(existingPaths: Set<String>): Boolean =
-            KERNEL_SU_METAMODULE_PATH in existingPaths
+        /**
+         * 由探测到的路径集合判定元模块是否真的能让 REPLACE 生效。
+         *
+         * @param existingPaths 设备上实际存在的路径集合。
+         */
+        fun kernelSuMetamoduleState(existingPaths: Set<String>): KernelSuMetamoduleState = when {
+            KERNEL_SU_METAMODULE_PATH !in existingPaths -> KernelSuMetamoduleState.MISSING
+            KERNEL_SU_METAMODULE_DISABLE_PATH in existingPaths -> KernelSuMetamoduleState.UNUSABLE
+            KERNEL_SU_METAMODULE_INSTALL_SCRIPT_PATH !in existingPaths -> KernelSuMetamoduleState.UNUSABLE
+            else -> KernelSuMetamoduleState.READY
+        }
 
         fun preflight(
             rootManager: RootManager,
-            hasKernelSuMetamoduleSupport: Boolean,
+            metamoduleState: KernelSuMetamoduleState,
         ): InstallPreflight =
             when {
                 rootManager == RootManager.UNSUPPORTED -> InstallPreflight.UNSUPPORTED_ROOT_MANAGER
-                rootManager == RootManager.KERNEL_SU && !hasKernelSuMetamoduleSupport ->
+                rootManager != RootManager.KERNEL_SU -> InstallPreflight.READY
+                metamoduleState == KernelSuMetamoduleState.MISSING ->
                     InstallPreflight.KERNEL_SU_METAMODULE_MISSING
+                metamoduleState == KernelSuMetamoduleState.UNUSABLE ->
+                    InstallPreflight.KERNEL_SU_METAMODULE_UNUSABLE
                 else -> InstallPreflight.READY
             }
 
