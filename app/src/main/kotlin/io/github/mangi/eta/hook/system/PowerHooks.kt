@@ -194,7 +194,9 @@ internal object PowerHooks {
                 action = Intent.ACTION_VOICE_COMMAND,
             )
             PowerAssistantTarget.ETA -> {
-                if (!AssistantManager.isAssistantConfigured(context, target)) {
+                // 以 voice_interaction_service 为准：部分 ROM 不会同步写 assistant 键，
+                // 双键口径会把已是默认助理的 Eta 误判成未托管，连 Activity 兜底都不走。
+                if (!AssistantManager.isAssistantVoiceInteractionActive(context, target)) {
                     false
                 } else {
                     startAssistantActivity(

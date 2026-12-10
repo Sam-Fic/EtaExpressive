@@ -60,19 +60,40 @@ class AssistantBindingTest {
     fun `preference changes configure managed targets and restore OEM`() {
         assertEquals(
             AssistantSelectionAction.CONFIGURE_MANAGED,
-            assistantSelectionAction(true, PowerAssistantTarget.GEMINI),
+            assistantSelectionAction(true, PowerAssistantTarget.GEMINI, explicitSelection = true),
         )
         assertEquals(
             AssistantSelectionAction.CONFIGURE_MANAGED,
-            assistantSelectionAction(true, PowerAssistantTarget.ETA),
+            assistantSelectionAction(true, PowerAssistantTarget.ETA, explicitSelection = true),
         )
         assertEquals(
             AssistantSelectionAction.NONE,
-            assistantSelectionAction(false, PowerAssistantTarget.GEMINI),
+            assistantSelectionAction(false, PowerAssistantTarget.GEMINI, explicitSelection = true),
         )
         assertEquals(
             AssistantSelectionAction.RESTORE_OEM,
-            assistantSelectionAction(false, PowerAssistantTarget.OEM),
+            assistantSelectionAction(false, PowerAssistantTarget.OEM, explicitSelection = true),
+        )
+    }
+
+    @Test
+    fun `implicit OEM default never restores or clears managed assistant`() {
+        // 缺省值 OEM 只表示未配置：开机对账必须放行，用户手动设的系统默认助理不能被清掉。
+        assertEquals(
+            AssistantSelectionAction.NONE,
+            assistantSelectionAction(
+                autoConfigEnabled = false,
+                target = PowerAssistantTarget.OEM,
+                explicitSelection = false,
+            ),
+        )
+        assertEquals(
+            AssistantSelectionAction.NONE,
+            assistantSelectionAction(
+                autoConfigEnabled = true,
+                target = PowerAssistantTarget.OEM,
+                explicitSelection = false,
+            ),
         )
     }
 }

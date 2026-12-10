@@ -18,6 +18,12 @@ internal object ModuleConfig {
         "$GOOGLE_PACKAGE/com.google.android.voiceinteraction.GsaVoiceInteractionService"
     const val ETA_VOICE_INTERACTION_COMPONENT =
         "$ETA_PACKAGE/io.github.mangi.eta.agent.voice.EtaVoiceInteractionService"
+    /** 电源键兜底入口：透明桥 Activity，先取得前台身份再拉起入口浮窗。 */
+    const val ETA_VOICE_ASSIST_ACTIVITY =
+        "$ETA_PACKAGE/io.github.mangi.eta.agent.voice.EtaVoiceAssistActivity"
+    /** 桥 Activity 跳过会话请求、直接从自身上下文启动浮窗服务。 */
+    const val ETA_ASSIST_SKIP_SESSION_EXTRA =
+        "io.github.mangi.eta.agent.voice.EXTRA_SKIP_SESSION"
     const val ASSISTANT_ROLE = "android.app.role.ASSISTANT"
     const val SECURE_ASSISTANT = "assistant"
     const val SECURE_VOICE_INTERACTION_SERVICE = "voice_interaction_service"

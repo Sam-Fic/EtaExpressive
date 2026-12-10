@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.view.View
+import io.github.mangi.eta.core.AndroidAgentLogger
 
 /**
  * 系统数字助理的入口桥接。
@@ -37,7 +38,29 @@ internal class EtaVoiceInteractionSession(context: Context) : VoiceInteractionSe
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        EtaAssistantOverlayService.show(context)
+        if (!EtaAssistantOverlayService.show(context)) {
+            // 会话进程没有前台身份时 startService 会被后台启动限制拒绝（Android 12+）。
+            // 透明桥 Activity 能先取得前台身份，再由它启动同一个浮窗服务。
+            val launched = runCatching {
+                context.startActivity(
+                    Intent(context, EtaVoiceAssistActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(EtaVoiceAssistActivity.EXTRA_SKIP_SESSION, true),
+                )
+                true
+            }.getOrElse { throwable ->
+                AndroidAgentLogger.warnThrottled("eta_assistant_overlay_fallback_failed") {
+                    "Eta assistant overlay fallback activity failed, " +
+                        "type=${throwable.javaClass.simpleName}"
+                }
+                false
+            }
+            if (!launched) {
+                AndroidAgentLogger.warnThrottled("eta_assistant_overlay_wake_failed") {
+                    "Eta assistant overlay could not be started from the voice session"
+                }
+            }
+        }
     }
 
     override fun onBackPressed() {

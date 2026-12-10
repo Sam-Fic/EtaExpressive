@@ -40,10 +40,17 @@ internal enum class AssistantSelectionAction {
 internal fun assistantSelectionAction(
     autoConfigEnabled: Boolean,
     target: PowerAssistantTarget,
+    explicitSelection: Boolean,
 ): AssistantSelectionAction = when {
-    target == PowerAssistantTarget.OEM -> AssistantSelectionAction.RESTORE_OEM
-    shouldConfigureAssistant(autoConfigEnabled, target) ->
-        AssistantSelectionAction.CONFIGURE_MANAGED
+    target != PowerAssistantTarget.OEM ->
+        if (shouldConfigureAssistant(autoConfigEnabled, target)) {
+            AssistantSelectionAction.CONFIGURE_MANAGED
+        } else {
+            AssistantSelectionAction.NONE
+        }
+    // 缺省 OEM 只是「没配置」：此时必须尊重系统当前默认助理（可能是用户手动设的
+    // Eta/Gemini），不能把托管绑定当作残留清掉。只有用户在设置页明确选过 OEM 才恢复。
+    explicitSelection -> AssistantSelectionAction.RESTORE_OEM
     else -> AssistantSelectionAction.NONE
 }
 

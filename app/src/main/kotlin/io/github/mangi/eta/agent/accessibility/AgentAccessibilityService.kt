@@ -191,6 +191,84 @@ open class AgentAccessibilityService : AccessibilityService() {
             runOnMainSync { activeRootOnDisplay(displayId)?.packageName?.toString() }
         }
 
+    /**
+     * 屏幕快捷预设专用：前台应用窗口的包名。
+     *
+     * 不能复用 [currentPackageName]：入口浮窗是 `TYPE_APPLICATION_OVERLAY` 且可获焦，
+     * 挂出后 `rootInActiveWindow` 会变成 Eta 自己的面板，包名先验与支付页判定会同时失效
+     * （详见 [captureForegroundApplicationScreen]）。这里按窗口枚举取应用窗口，不受焦点归属影响。
+     */
+    fun foregroundApplicationPackageName(): String? =
+        runOnMainSync {
+            foregroundApplicationRoot()?.packageName?.toString()?.takeIf { it.isNotBlank() }
+        }
+
+    /**
+     * 屏幕快捷预设专用：前台应用窗口的包名与节点快照，一次主线程遍历完成。
+     *
+     * 为什么不能直接读 `rootInActiveWindow`：入口浮窗挂出后会拿到输入焦点，`rootInActiveWindow`
+     * 随即变成 Eta 自己的 ComposeView。此时读到的「屏幕文本」其实是浮窗文案（其中的预设名
+     * 本身就含「日程」「题目」等关键词），包名也变成 Eta，导致包名先验、关键词排序与
+     * 「支付 / 密码页不参与排序」的承诺同时失效。
+     *
+     * 窗口枚举不看焦点归属：优先取获得焦点的应用窗口，没有焦点窗口（例如被 Eta 浮窗抢走）
+     * 时取层级最高的应用窗口。输入法、系统窗口与无障碍浮层都不参与。
+     */
+    fun captureForegroundApplicationScreen(maxNodes: Int): ForegroundApplicationScreen =
+        runOnMainSync {
+            val root = foregroundApplicationRoot()
+                ?: return@runOnMainSync ForegroundApplicationScreen(
+                    packageName = null,
+                    nodes = emptyList(),
+                )
+            val nodeLimit = maxNodes.coerceIn(1, 120)
+            val indexedNodes = mutableListOf<IndexedNode>()
+            val traversal = NodeTraversalState(
+                maxVisitedNodes = (nodeLimit * UI_TREE_VISIT_MULTIPLIER)
+                    .coerceIn(MIN_UI_TREE_VISITED_NODES, MAX_UI_TREE_VISITED_NODES),
+            )
+            collectNodes(
+                node = root,
+                out = indexedNodes,
+                maxNodes = nodeLimit,
+                depth = 0,
+                traversal = traversal,
+            )
+            ForegroundApplicationScreen(
+                packageName = root.packageName?.toString()?.takeIf { it.isNotBlank() },
+                nodes = indexedNodes.map(IndexedNode::toUiNode),
+            )
+        } ?: ForegroundApplicationScreen(packageName = null, nodes = emptyList())
+
+    /**
+     * 前台应用窗口根节点：焦点应用窗口优先，其次活动窗口、再其次层级最高者。
+     *
+     * 结果必须属于别的应用：个别 OEM 会把 `TYPE_APPLICATION_OVERLAY` 报成
+     * `TYPE_APPLICATION`，若不排除自有包名，仍可能把 Eta 浮窗当成「前台应用」。
+     */
+    private fun foregroundApplicationRoot(): AccessibilityNodeInfo? {
+        val ownPackage = packageName
+        val candidates = runCatching {
+            windowsOnAllDisplays.get(android.view.Display.DEFAULT_DISPLAY)
+        }.getOrNull().orEmpty()
+            .filter { window -> window.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .sortedWith(
+                compareByDescending<AccessibilityWindowInfo> { window -> window.isFocused }
+                    .thenByDescending { window -> window.isActive }
+                    .thenByDescending { window -> window.layer },
+            )
+        candidates.forEach { window ->
+            val root = runCatching { window.root }.getOrNull() ?: return@forEach
+            val rootPackage = root.packageName?.toString()?.takeIf { it.isNotBlank() }
+                ?: return@forEach
+            if (rootPackage != ownPackage) return root
+        }
+        // 少数 ROM 不提供可用的窗口枚举：退回活动窗口，但仍然排除 Eta 自己。
+        val activeRoot = rootInActiveWindow ?: return null
+        val activePackage = activeRoot.packageName?.toString()?.takeIf { it.isNotBlank() }
+        return activeRoot.takeIf { activePackage != null && activePackage != ownPackage }
+    }
+
     /** Default-display focus only; a visible Eta window or global focus on a virtual display
      * is not authority to operate another application on the main screen. Unknown fails closed.
      */
@@ -2240,6 +2318,17 @@ open class AgentAccessibilityService : AccessibilityService() {
             )
         }
     }
+
+    /**
+     * 前台应用窗口的一次快照：包名 + 节点，供屏幕快捷预设排序使用。
+     *
+     * 只包含 `TYPE_APPLICATION` 窗口的节点：Eta 自己的入口浮窗（`TYPE_APPLICATION_OVERLAY`）
+     * 与无障碍浮层都不在这里，避免把浮窗文案当成屏幕内容。
+     */
+    class ForegroundApplicationScreen internal constructor(
+        val packageName: String?,
+        val nodes: List<UiNode>,
+    )
 
     class NodeSnapshot internal constructor(
         val id: String,

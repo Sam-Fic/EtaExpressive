@@ -608,6 +608,23 @@ internal object Prefs {
     }
 
     /**
+     * 用户是否显式选过电源键助理目标。
+     *
+     * 缺省值 OEM 只表示「没有配置」，不等于用户主动选择了「系统默认」。
+     * [powerAssistantTarget] 把两者都解析成 [PowerAssistantTarget.OEM]，但系统助理恢复
+     * 只能由后者触发：否则每次开机对账都会把用户手动设为默认助理的 Eta/Gemini 清掉。
+     * 旧版布尔开关存在时同样视为显式选择（旧 UI 只会在用户操作后写入）。
+     */
+    fun hasExplicitPowerAssistantTarget(): Boolean = hasExplicitPowerAssistantTarget(remote)
+
+    fun hasExplicitPowerAssistantTarget(preferences: SharedPreferences?): Boolean =
+        runCatching {
+            preferences != null &&
+                (preferences.contains(Keys.POWER_KEY_ASSISTANT_TARGET) ||
+                    preferences.contains(Keys.POWER_KEY_TAKEOVER))
+        }.getOrDefault(false)
+
+    /**
      * UI 进程获取可写的 RemotePreferences。
      *
      * [XposedService.getRemotePreferences] 的 commit 会同步等待 binder 提交到 LSPosed

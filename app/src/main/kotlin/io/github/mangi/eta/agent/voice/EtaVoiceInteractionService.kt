@@ -6,7 +6,10 @@ import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
+import android.widget.Toast
+import io.github.mangi.eta.R
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.ModuleConfig
 
 class EtaVoiceInteractionService : VoiceInteractionService() {
     override fun onReady() {
@@ -62,11 +65,26 @@ class EtaVoiceInteractionService : VoiceInteractionService() {
 class EtaVoiceAssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 系统会话拿不到时不能静默 finish：浮窗本身不依赖系统会话，直接走同一入口的
-        // 第二条路径（:voice 冷启动、会话服务未就绪、系统拒绝 showSession 都会到这里）。
-        if (!EtaVoiceInteractionService.requestSession()) {
-            EtaAssistantOverlayService.show(this)
+        if (intent?.getBooleanExtra(EXTRA_SKIP_SESSION, false) == true) {
+            // 来自系统会话的二次兜底：会话进程 startService 被后台限制拦下时，
+            // 由 Activity 取得前台身份后再拉起浮窗，避免直接再请求一次会话造成递归。
+            showOverlayOrReport()
+        } else if (!EtaVoiceInteractionService.requestSession()) {
+            // 系统会话拿不到时不能静默 finish：浮窗本身不依赖系统会话，直接走同一入口的
+            // 第二条路径（:voice 冷启动、会话服务未就绪、系统拒绝 showSession 都会到这里）。
+            showOverlayOrReport()
         }
         finish()
+    }
+
+    private fun showOverlayOrReport() {
+        if (EtaAssistantOverlayService.show(this)) return
+        // Activity 已经是前台仍启动失败：给用户一个可见的失败原因，而不是静默 finish。
+        Toast.makeText(this, R.string.assistant_wake_start_failed, Toast.LENGTH_LONG).show()
+    }
+
+    internal companion object {
+        /** 跳过会话请求、直接从 Activity 拉起浮窗（供系统会话的后台启动限制兜底使用）。 */
+        const val EXTRA_SKIP_SESSION = ModuleConfig.ETA_ASSIST_SKIP_SESSION_EXTRA
     }
 }

@@ -1,5 +1,6 @@
 package io.github.mangi.eta.hook.hyperos
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -70,10 +71,9 @@ internal object HyperOsPowerHooks {
                     val binding = assistantBindingFor(target) ?: return@intercept chain.proceed()
                     if (!HookSupport.isPackageInstalled(context, binding.packageName)) {
                         hooks.logger.warnThrottled("hyperos_shortcut_${target.persistedValue}_missing") {
-                            "HyperOS 电源键目标 ${binding.displayName} 未安装，阻止回退超级小爱"
+                            "HyperOS 电源键目标 ${binding.displayName} 未安装，回退系统助理"
                         }
-                        // 失败不回退：ROM 的默认路径会把电源键交给超级小爱。
-                        return@intercept false
+                        return@intercept chain.proceed()
                     }
 
                     val now = SystemClock.uptimeMillis()
@@ -82,23 +82,20 @@ internal object HyperOsPowerHooks {
                         return@intercept true
                     }
 
-                    val launched = AssistantManager.showAssistantSession(
-                        context = context,
-                        target = target,
-                        logger = hooks.logger,
-                        source = "HyperOSShortcut",
-                        logFailures = false,
-                    ) || tryStartHyperOsAssistantActivity(
+                    val launched = launchManagedAssistant(
                         context = context,
                         target = target,
                         binding = binding,
                         logger = hooks.logger,
+                        source = "HyperOSShortcut",
                     )
                     if (!launched) {
                         hooks.logger.warnThrottled("hyperos_shortcut_${target.persistedValue}_launch_failed") {
-                            "HyperOS 电源键无法启动 ${binding.displayName}，阻止回退超级小爱"
+                            "HyperOS 电源键无法启动 ${binding.displayName}，回退系统助理"
                         }
-                        return@intercept false
+                        // 不能再把事件吞掉：会话请求成功但浮窗没出现时，用户会看到长按
+                        // 完全没反应，连厂商助手也不弹。启动失败一律交还原系统逻辑。
+                        return@intercept chain.proceed()
                     }
 
                     markLaunchSuccess(now)
@@ -147,9 +144,9 @@ internal object HyperOsPowerHooks {
                 val binding = assistantBindingFor(target) ?: return@intercept chain.proceed()
                 if (!HookSupport.isPackageInstalled(context, binding.packageName)) {
                     hooks.logger.warnThrottled("hyperos_voice_launch_${target.persistedValue}_missing") {
-                        "HyperOS 助理目标 ${binding.displayName} 未安装，阻止回退超级小爱"
+                        "HyperOS 助理目标 ${binding.displayName} 未安装，回退系统助理"
                     }
-                    return@intercept false
+                    return@intercept chain.proceed()
                 }
 
                 val now = SystemClock.uptimeMillis()
@@ -157,23 +154,18 @@ internal object HyperOsPowerHooks {
                     hooks.logger.debug { "HyperOSVoiceLaunch: 命中去重窗口，吞掉重复触发" }
                     return@intercept true
                 }
-                val launched = AssistantManager.showAssistantSession(
-                    context = context,
-                    target = target,
-                    logger = hooks.logger,
-                    source = "HyperOSVoiceLaunch",
-                    logFailures = false,
-                ) || tryStartHyperOsAssistantActivity(
+                val launched = launchManagedAssistant(
                     context = context,
                     target = target,
                     binding = binding,
                     logger = hooks.logger,
+                    source = "HyperOSVoiceLaunch",
                 )
                 if (!launched) {
                     hooks.logger.warnThrottled("hyperos_voice_launch_${target.persistedValue}_failed") {
-                        "HyperOS 助理出口无法启动 ${binding.displayName}，阻止回退超级小爱"
+                        "HyperOS 助理出口无法启动 ${binding.displayName}，回退系统助理"
                     }
-                    return@intercept false
+                    return@intercept chain.proceed()
                 }
 
                 markLaunchSuccess(now)
@@ -186,15 +178,67 @@ internal object HyperOsPowerHooks {
         }
     }
 
+    private fun launchManagedAssistant(
+        context: Context,
+        target: PowerAssistantTarget,
+        binding: AssistantBinding,
+        logger: ModuleLogger,
+        source: String,
+    ): Boolean {
+        // Eta 优先走透明桥 Activity。系统会话请求返回 true 只代表请求被接收，
+        // 服务未绑定 / 浮窗进程被后台限制时界面仍不会出现；Activity 能拿到前台身份，
+        // 再由它启动入口浮窗，是这条链路上唯一有确定反馈的一步。
+        if (target == PowerAssistantTarget.ETA && startEtaOverlayActivity(context, logger, source)) {
+            return true
+        }
+        return AssistantManager.showAssistantSession(
+            context = context,
+            target = target,
+            logger = logger,
+            source = source,
+            logFailures = false,
+        ) || tryStartHyperOsAssistantActivity(
+            context = context,
+            target = target,
+            binding = binding,
+            logger = logger,
+        )
+    }
+
+    private fun startEtaOverlayActivity(
+        context: Context,
+        logger: ModuleLogger,
+        source: String,
+    ): Boolean {
+        val component = ComponentName.unflattenFromString(ModuleConfig.ETA_VOICE_ASSIST_ACTIVITY)
+            ?: return false
+        val intent = Intent().apply {
+            this.component = component
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(ModuleConfig.ETA_ASSIST_SKIP_SESSION_EXTRA, true)
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrElse { throwable ->
+            logger.warnThrottled("hyperos_${source}_eta_activity_failed") {
+                "$source: 启动 Eta 助手桥 Activity 失败，type=${throwable.safeLogType()}"
+            }
+            false
+        }
+    }
+
     private fun resolveHyperOsAssistantTarget(
         context: Context,
         configuredTarget: PowerAssistantTarget,
     ): PowerAssistantTarget {
         if (configuredTarget != PowerAssistantTarget.OEM) return configuredTarget
+        // OEM 表示「跟随系统默认」：以 voice_interaction_service 为准，
+        // 避免 ROM 未同步 assistant 键时把 Eta 误判成 OEM、把长按放行给厂商助手。
         return when {
-            AssistantManager.isAssistantConfigured(context, PowerAssistantTarget.ETA) ->
+            AssistantManager.isAssistantVoiceInteractionActive(context, PowerAssistantTarget.ETA) ->
                 PowerAssistantTarget.ETA
-            AssistantManager.isAssistantConfigured(context, PowerAssistantTarget.GEMINI) ->
+            AssistantManager.isAssistantVoiceInteractionActive(context, PowerAssistantTarget.GEMINI) ->
                 PowerAssistantTarget.GEMINI
             else -> PowerAssistantTarget.OEM
         }

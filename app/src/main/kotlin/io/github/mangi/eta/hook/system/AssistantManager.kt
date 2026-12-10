@@ -276,6 +276,19 @@ internal object AssistantManager {
         return hasAssistantSettings(context, resolveCurrentUserId(), binding)
     }
 
+    /**
+     * 当前用户实际生效的 voice interaction 实现是否为目标组件。
+     *
+     * 与 [isAssistantConfigured] 的区别：这里只看会话真正依赖的
+     * `voice_interaction_service`，不看 `assistant` 分发键。部分 ROM 把 VIMS 设为默认
+     * 助理时不会同步改写 `assistant`，双键口径会把「系统默认就是 Eta」误判成 OEM，
+     * 于是电源键被放行给厂商助手。
+     */
+    fun isAssistantVoiceInteractionActive(context: Context, target: PowerAssistantTarget): Boolean {
+        val binding = assistantBindingFor(target) ?: return false
+        return hasAssistantVoiceInteraction(context, resolveCurrentUserId(), binding)
+    }
+
     fun rebuildVoiceInteractionImplementation(
         logger: ModuleLogger,
         userId: Int = resolveCurrentUserId(),
@@ -417,7 +430,10 @@ internal object AssistantManager {
     ) {
         val target = Prefs.powerAssistantTarget()
         val autoConfigEnabled = Prefs.isEnabled(Prefs.Keys.ASSISTANT_AUTO_CONFIG)
-        when (assistantSelectionAction(autoConfigEnabled, target)) {
+        // 只在用户显式选过目标时才做 OEM 恢复；缺省值 OEM 表示「未配置」，
+        // 开机对账不能因此清掉用户手动设为默认助理的 Eta/Gemini（长按会直接失效）。
+        val explicitSelection = Prefs.hasExplicitPowerAssistantTarget()
+        when (assistantSelectionAction(autoConfigEnabled, target, explicitSelection)) {
             AssistantSelectionAction.RESTORE_OEM -> scheduleOemAssistantRestoration(
                 context = context,
                 userId = userId,
