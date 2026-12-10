@@ -450,6 +450,13 @@
   <string name="settings_trash_retention_title">回收桶保留</string>
   <string name="settings_trash_retention_days_value">%1$d 天</string>
   <string name="settings_trash_retention_never">不自動清理</string>
+  <string name="settings_dispatch_home_title">首頁落點模式</string>
+  <string name="settings_dispatch_home_console">調度台模式</string>
+  <string name="settings_dispatch_home_chat">一般對話模式</string>
+  <string name="settings_dispatch_home_console_effect">首頁自動落到調度台</string>
+  <string name="settings_dispatch_home_chat_effect">首頁保留上次對話</string>
+  <string name="settings_dispatch_home_console_hint">冷啟動與返回首頁都落到調度台</string>
+  <string name="settings_dispatch_home_chat_hint">不自動復位；調度台仍在對話清單，開啟後照常派發</string>
   <string name="history_page_delete_all_title">刪除全部對話？</string>
   <string name="history_page_delete_all_message">所有對話將移入回收桶，可在其中還原；清空回收桶後才會永久刪除</string>
   <string name="history_page_empty">尚無對話</string>

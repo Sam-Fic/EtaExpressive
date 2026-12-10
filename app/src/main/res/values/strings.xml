@@ -312,6 +312,13 @@
   <string name="settings_trash_retention_title">Keep trash for</string>
   <string name="settings_trash_retention_days_value">%1$d days</string>
   <string name="settings_trash_retention_never">Never empty</string>
+  <string name="settings_dispatch_home_title">Home landing mode</string>
+  <string name="settings_dispatch_home_console">Dispatch console</string>
+  <string name="settings_dispatch_home_chat">Plain chats</string>
+  <string name="settings_dispatch_home_console_effect">Home lands on the dispatch console</string>
+  <string name="settings_dispatch_home_chat_effect">Home keeps the last conversation</string>
+  <string name="settings_dispatch_home_console_hint">Cold start and returning home both land on the console</string>
+  <string name="settings_dispatch_home_chat_hint">No auto-landing; the console stays listed and dispatch still works inside it</string>
   <string name="history_page_delete_all_title">Delete all conversations?</string>
   <string name="history_page_delete_all_message">All conversations will be moved to the trash. Restore them there, or empty the trash to delete them permanently</string>
   <string name="history_page_empty">No conversations yet</string>

@@ -488,6 +488,11 @@ internal fun SettingsScreen(
                 highlightedKey = highlightedKey,
                 selectedKey = selectedKey,
             ) {
+                // 主页落点模式：调度台 / 普通新建会话。放组首——它决定打开 App 落在哪。
+                row(key = SettingsKeys.DISPATCH_HOME) {
+                    DispatchHomeModeRow()
+                }
+
                 row(key = SettingsKeys.VOICE) {
                     EtaClickableRow(
                         title = stringResource(R.string.voice_title),
@@ -1312,6 +1317,52 @@ private fun ToolLoadingModeRow(
                 if (mode != value) {
                     mode = value
                     Prefs.setToolLoadingMode(value)
+                }
+            }
+        },
+        summary = effects[selectedIndex],
+        itemSummaries = hints,
+    )
+}
+
+// ── 主页落点模式 ───────────────────────────────────────────────────────────
+
+/**
+ * 主页落点模式两档：调度台模式（默认，主页即调度台）与普通模式（调度台功能上线前的
+ * 「新建对话」主页）。两档都不改变调度台本身——照常补种、置顶、受不可删除保护，
+ * 普通模式下手动打开它，派发工具仍照常下发。
+ */
+@Composable
+private fun DispatchHomeModeRow() {
+    var mode by remember { mutableStateOf(Prefs.homeDispatchMode()) }
+    val options = listOf(
+        Prefs.Keys.HOME_DISPATCH_MODE_CONSOLE,
+        Prefs.Keys.HOME_DISPATCH_MODE_CHAT,
+    )
+    val labels = listOf(
+        stringResource(R.string.settings_dispatch_home_console),
+        stringResource(R.string.settings_dispatch_home_chat),
+    )
+    val effects = listOf(
+        stringResource(R.string.settings_dispatch_home_console_effect),
+        stringResource(R.string.settings_dispatch_home_chat_effect),
+    )
+    val hints = listOf(
+        stringResource(R.string.settings_dispatch_home_console_hint),
+        stringResource(R.string.settings_dispatch_home_chat_hint),
+    )
+    val selectedIndex = options.indexOf(mode).coerceAtLeast(0)
+    EtaSegmentedDropdownRow(
+        title = stringResource(R.string.settings_dispatch_home_title),
+        // 行首图标单源：通用组每行都带行首图标，本行也必须带（R7 同组全有或全无）。
+        icon = SettingsIcons.of(SettingsKeys.DISPATCH_HOME),
+        items = labels,
+        selectedIndex = selectedIndex,
+        onItemSelected = { index ->
+            options.getOrNull(index)?.let { value ->
+                if (mode != value) {
+                    mode = value
+                    Prefs.setHomeDispatchMode(value)
                 }
             }
         },

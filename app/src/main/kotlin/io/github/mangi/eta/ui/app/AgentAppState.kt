@@ -520,6 +520,7 @@ internal class AgentAppState(
                 conversationPaneState = conversationPaneState.copy(selectedConversationId = selectedConversationId)
                 refreshConversationSummaries()
                 // 先把调度台从回收站恢复/补建，再清过期回收站，避免老版本删掉的调度台被误清理。
+                // 落点在函数内部按主页模式分流：普通模式只补齐、不选中，上面刚恢复的会话不会被顶掉。
                 ensureDispatchConsoleSelected()
                 // 启动水合后先清一次过期回收站：App 长期不开回收站页也能按留存期落盘清理。
                 purgeExpiredTrash()
@@ -563,14 +564,57 @@ internal class AgentAppState(
     private var conversationDispatchMarks by mutableStateOf(setOf<String>())
 
     /**
-     * 冷启动 / 回到主页 / 备份恢复后：确保调度台存在，软删除自动恢复，置顶强制成立。
+     * 主页落点模式的组合期镜像（真相在 Prefs，SP 监听器同步）：顶栏右槽与 Home 条目的复位
+     * effect 读它，切档不必重启即可重组。落点判定本身仍现读 Prefs，见 [ensureDispatchConsoleSelected]。
+     */
+    var homeDispatchMode by mutableStateOf(Prefs.homeDispatchMode())
+        private set
+
+    /** 主页是否处于调度台模式（默认档，即现状）；顶栏右槽分流以此为据。 */
+    val dispatchConsoleHomeEnabled: Boolean
+        get() = homeDispatchMode == Prefs.Keys.HOME_DISPATCH_MODE_CONSOLE
+
+    /**
+     * 冷启动 / 回到主页 / 备份恢复后的主页落点入口，按 [Prefs.homeDispatchMode] 分流：
+     * - 调度台模式：确保存在后把主页落到调度台（现状行为）；
+     * - 普通模式：只确保存在与保护成立，**不动当前选中**——上一次停留在哪个会话就还在哪。
      *
-     * 已存在的条目只修复状态，不刷新时间戳，避免每次冷启动把它顶到最前；
-     * 只有真正缺失时才用固定 id 重建（幂等，不会产生重复行）。
+     * 判据现读 Prefs 而非 [homeDispatchMode] 镜像：监听器的回写可能晚一帧，落点不能读到旧档。
      */
     fun ensureDispatchConsoleSelected() {
-        if (!conversationsHydrated) return
-        val consoleId = dispatchConsoleId() ?: createDispatchConsole()
+        val mode = Prefs.homeDispatchMode()
+        // 顺手校准镜像：监听器注册时 localAgent 可能还没就绪，这里每次评估落点都补一次，
+        // 顶栏右槽与落点判据因此不会长期分叉。同值写 mutableStateOf 不触发重组。
+        homeDispatchMode = mode
+        if (mode == Prefs.Keys.HOME_DISPATCH_MODE_CHAT) {
+            ensureDispatchConsole()
+        } else {
+            selectDispatchConsole()
+        }
+    }
+
+    /**
+     * 用户显式「回到调度台」：确保存在后无条件选中，不受主页落点模式影响。
+     */
+    fun selectDispatchConsole() {
+        val (consoleId, repaired) = ensureDispatchConsole() ?: return
+        if (repaired || selectedConversationId != consoleId) selectConversation(consoleId)
+    }
+
+    /**
+     * 确保调度台存在、系统条目保护成立（回收站捞回、强制置顶、清历史文件夹归属）。
+     * 已存在时绝不改选中会话，只修保护状态。
+     *
+     * 已存在的条目只修复状态，不刷新时间戳，避免每次冷启动把它顶到最前；
+     * 只有真正缺失时才用固定 id 重建（幂等，不会产生重复行）。返回 (调度台 id, 是否做了保护修复)；
+     * 未水合返回 null。普通模式的水合路径靠这条通道保住快照恢复的落点。
+     */
+    private fun ensureDispatchConsole(): Pair<String, Boolean>? {
+        if (!conversationsHydrated) return null
+        // 只有缺失才补建；补建时是否顺手接成当前会话取决于模式——普通模式不能顶掉快照恢复的选中项。
+        val consoleId = dispatchConsoleId() ?: createDispatchConsole(
+            adopt = Prefs.homeDispatchMode() != Prefs.Keys.HOME_DISPATCH_MODE_CHAT,
+        )
         var repaired = false
         if (consoleId in conversationDeletedAt) {
             // 老版本允许把调度台删进回收站：这里自动恢复，内容和配置原样保留。
@@ -592,7 +636,7 @@ internal class AgentAppState(
             refreshConversationSummaries()
             persistConversations()
         }
-        if (repaired || selectedConversationId != consoleId) selectConversation(consoleId)
+        return consoleId to repaired
     }
 
     /**
@@ -628,18 +672,27 @@ internal class AgentAppState(
     val currentIsDispatchConsole: Boolean
         get() = selectedConversationId != null && selectedConversationId == dispatchConsoleId()
 
-    private fun createDispatchConsole(): String {
+    /**
+     * 用固定 id 补建调度台会话（幂等，绝不生成第二行）。
+     *
+     * [adopt] 决定是否顺手把它接成当前会话：调度台模式需要（这就是主页语义），
+     * 普通模式必须传 false——否则老档案首启时这里会把水合刚恢复的选中会话与 homeState 顶掉。
+     * 不 adopt 时只写列表数据：[updateConversation] 仅在 id 等于当前选中时才回写 homeState。
+     */
+    private fun createDispatchConsole(adopt: Boolean): String {
         val conversationId = DISPATCH_CONSOLE_CONVERSATION_ID
         // 幂等兜底：并发或重入时绝不生成第二行。
         if (conversationId in conversationsById) return conversationId
         val draft = newDraftChatState().copy(
             assistantId = io.github.mangi.eta.data.model.AssistantPrompt.DISPATCHER_ID,
         )
-        conversationSelectionVersion += 1
-        conversationSelectionJob?.cancel()
-        fileAttachmentOwnerVersion += 1
-        selectedConversationId = conversationId
-        homeState = draft
+        if (adopt) {
+            conversationSelectionVersion += 1
+            conversationSelectionJob?.cancel()
+            fileAttachmentOwnerVersion += 1
+            selectedConversationId = conversationId
+            homeState = draft
+        }
         updateConversation(conversationId, draft)
         conversationTitles = conversationTitles + (conversationId to dispatchConsoleTitle())
         conversationPinned = conversationPinned + conversationId
@@ -1846,6 +1899,7 @@ internal class AgentAppState(
         observeLiveRunHandoffs()
         observeAutoCompressEnabled()
         observeDefaultReasoningPreferences()
+        observeHomeDispatchMode()
         scope.launch(Dispatchers.Main.immediate) {
             conversationSubAgentPreferences.revision.collectLatest { refreshRequestOverhead() }
         }
@@ -2009,6 +2063,28 @@ internal class AgentAppState(
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key == null || key in keys) {
                     scope.launch(Dispatchers.Main.immediate) { applyDefaultReasoningToPureDraft() }
+                }
+            }
+            prefs?.registerOnSharedPreferenceChangeListener(listener)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                prefs?.unregisterOnSharedPreferenceChangeListener(listener)
+            }
+        }
+    }
+
+    /**
+     * 监听主页落点模式：设置页改档后把新值同步进 [homeDispatchMode] 镜像，顶栏右槽与 Home
+     * 条目的落点 effect 随即重组，不需要重启。备份恢复走 clear + 逐键重写，清空事件（key 为
+     * null）与写回事件都会命中这里，最终值以现读 Prefs 为准。
+     */
+    private fun observeHomeDispatchMode() {
+        scope.launch(Dispatchers.Main.immediate) {
+            val prefs = Prefs.localAgentPreferences()
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == null || key == Prefs.Keys.HOME_DISPATCH_MODE) {
+                    homeDispatchMode = Prefs.homeDispatchMode()
                 }
             }
             prefs?.registerOnSharedPreferenceChangeListener(listener)
@@ -2694,7 +2770,8 @@ internal class AgentAppState(
                 }
             }
         }
-        // 归档锁释放后再补齐：备份可能不含调度台，或把它留在回收站里。
+        // 归档锁释放后再补齐：备份可能不含调度台，或把它留在回收站里。普通模式只补齐不选中，
+        // 落点仍按恢复进来的模式判定。
         withContext(Dispatchers.Main.immediate) { ensureDispatchConsoleSelected() }
         return summary
     }
@@ -3860,7 +3937,8 @@ internal class AgentAppState(
                 }
                 // Retired counters are written only after deletion has durably succeeded.
                 persistConversations()
-                // 清空后仍落到调度台（缺失时补建），保持主页语义。
+                // 调度台模式：清空后仍落到调度台（缺失时补建），保持主页语义；
+                // 普通模式：只保证调度台存在，主页停在上面刚置空的未命名草稿态。
                 ensureDispatchConsoleSelected()
             } catch (cancelled: CancellationException) {
                 throw cancelled

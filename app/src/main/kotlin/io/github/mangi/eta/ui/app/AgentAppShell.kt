@@ -74,6 +74,8 @@ internal fun AgentAppShell(
      * 远程目标显示「新建会话」，而不是落进本机 pane 派生出的调度台分支。
      */
     isRemoteTarget: Boolean = false,
+    /** 主页落点模式是否为调度台模式：false = 普通模式，本机普通会话的右槽回到「新建对话」。 */
+    dispatchConsoleHome: Boolean = true,
     /** 非调度台会话时首页顶栏显示「回到调度台」按钮；调度台本身与远程目标不显示。 */
     showBackToConsole: Boolean = false,
     onBackToConsole: () -> Unit = {},
@@ -191,6 +193,7 @@ internal fun AgentAppShell(
                             isConversationPaneOpen = isConversationPaneOpen,
                             onNewConversation = onNewConversation,
                             isRemoteTarget = isRemoteTarget,
+                            dispatchConsoleHome = dispatchConsoleHome,
                             showBackToConsole = showBackToConsole,
                             onBackToConsole = onBackToConsole,
                             onRenameCurrentConversation = {
@@ -299,6 +302,8 @@ private fun AgentTopBar(
     /** 当前聊天目标是否为远程智能体会话：首页右槽走「新建会话」分支。 */
     isRemoteTarget: Boolean = false,
     onRenameCurrentConversation: () -> Unit = {},
+    /** 主页落点模式是否为调度台模式：false = 普通模式，本机普通会话的右槽回到「新建对话」。 */
+    dispatchConsoleHome: Boolean = true,
     /** 非调度台会话时首页顶栏显示「回到调度台」按钮（原「新建对话」位）。 */
     showBackToConsole: Boolean = false,
     onBackToConsole: () -> Unit = {},
@@ -357,6 +362,7 @@ private fun AgentTopBar(
             onRenameCurrentConversation = onRenameCurrentConversation,
             isRemoteTarget = isRemoteTarget,
             onNewConversation = onNewConversation,
+            dispatchConsoleHome = dispatchConsoleHome,
             showBackToConsole = showBackToConsole,
             onBackToConsole = onBackToConsole,
             onOpenTerminal = onOpenTerminal,

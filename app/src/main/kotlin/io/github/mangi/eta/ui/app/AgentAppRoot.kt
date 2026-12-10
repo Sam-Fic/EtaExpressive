@@ -962,13 +962,16 @@ fun AgentAppRoot(
             },
             // 远程目标与首页右槽的分流判据：只认 ChatTarget，不认「本机 pane 选中了谁」。
             isRemoteTarget = remoteTarget != null,
-            // 非调度台会话（且非远程目标）时，顶栏右侧显示「回到调度台」。
+            // 主页落点模式：普通模式下右槽回到「新建对话」，见 Material3HomeTopBar 右槽分流。
+            dispatchConsoleHome = agentState.dispatchConsoleHomeEnabled,
+            // 非调度台会话（且非远程目标）时，顶栏右侧显示「回到调度台」；普通模式由右槽分流压过它。
             showBackToConsole = agentState.selectedTarget is io.github.mangi.eta.ui.remote.ChatTarget.Local &&
                 !agentState.currentIsDispatchConsole,
             onBackToConsole = {
                 focusManager.clearFocus(force = true)
                 keyboard?.hide()
-                agentState.ensureDispatchConsoleSelected()
+                // 用户显式导航：直接落到调度台，不走按模式分流的自动落点。
+                agentState.selectDispatchConsole()
             },
             canClearDispatchConsole = agentState.currentIsDispatchConsole &&
                 shellHomeState.hasMessages &&
@@ -1138,9 +1141,11 @@ fun AgentAppRoot(
             entry<AppRoute.Home>(swipeDismiss = NavSwipeDirection.None) {
                 val coordinator = appViewModel.remoteCoordinator
                 val remote = agentState.selectedTarget as? io.github.mangi.eta.ui.remote.ChatTarget.Remote
-                // 主页是调度台：每次回到主页都落到调度台会话（远程目标除外）。
-                // 外部入口刚指名的会话仍在选中时不复位，见 [homeEntryPinnedConversationId]。
-                androidx.compose.runtime.LaunchedEffect(remote) {
+                // 主页落点按「主页落点模式」分流（远程目标除外）：调度台模式每次回到主页都落到
+                // 调度台会话，普通模式只保证调度台存在、不动当前会话。外部入口刚指名的会话仍在
+                // 选中时不复位，见 [homeEntryPinnedConversationId]。
+                // 模式一并进 key：Home 条目在宽屏等场景下可能未销毁，切档要立刻重估一次落点。
+                androidx.compose.runtime.LaunchedEffect(remote, agentState.homeDispatchMode) {
                     if (remote != null) return@LaunchedEffect
                     val pinned = homeEntryPinnedConversationId
                     homeEntryPinnedConversationId = null

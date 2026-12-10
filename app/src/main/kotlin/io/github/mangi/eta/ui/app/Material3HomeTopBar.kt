@@ -74,6 +74,12 @@ internal fun Material3HomeTopBar(
      */
     isRemoteTarget: Boolean = false,
     onNewConversation: () -> Unit = {},
+    /**
+     * 主页是否走调度台模式（设置项「主页落点模式」，默认 true = 现状）。
+     * 为 false 时本机普通会话的右槽回到「新建对话」，「回到调度台」不出现；
+     * 调度台会话本身仍显示「清空主会话」——那是会话身份的操作，与模式无关。
+     */
+    dispatchConsoleHome: Boolean = true,
     /** 非调度台会话时显示右侧「回到调度台」按钮（原「新建对话」位，写法相同、功能换了）。 */
     showBackToConsole: Boolean = false,
     onBackToConsole: () -> Unit = {},
@@ -318,16 +324,17 @@ internal fun Material3HomeTopBar(
                 },
             )
         }
-        // 主页纯化为调度台：「新建对话」入口收进会话侧栏 FAB；这里只在打开其他会话时
-        // 显示「回到调度台」——按钮写法沿用原新建按钮（TooltipBox + EtaIconButton + morph）。
+        // 主页右槽：「新建对话」入口在调度台模式下收进会话侧栏 FAB，普通模式回到这里。
         // 固定贴 End；缺席时中间组仍按对称槽位居中，外观不受影响。
-        // 右槽按「当前聊天目标」精确分流（顺序即优先级，三者互斥）：
-        // 远程智能体 → 新建会话；本机非调度台会话 → 回到调度台；调度台 → 清空主会话。
-        // 判据只取 ChatTarget / 路由，不取「是否连上远程」「本机 pane 选中了谁」这类间接条件：
-        // 远程视图下本机 pane 通常仍停在调度台，用后者会把远程目标误判进调度台分支。
-        if (isRemoteTarget) {
-            // 远程智能体：恢复原「新建会话」位。点击由上层按远程服务器分流（requestNewSession），
-            // 不是只换图标——远程目标下行为同样是新建该服务器上的会话。
+        // 右槽按「当前聊天目标 + 主页落点模式」精确分流（顺序即优先级，四者互斥）：
+        // 远程智能体 → 新建会话；普通模式的本机普通会话 → 新建对话；调度台模式的本机普通会话 →
+        // 回到调度台；调度台会话 → 清空主会话。
+        // 判据只取 ChatTarget / 路由 / 模式档位，不取「是否连上远程」「本机 pane 选中了谁」这类
+        // 间接条件：远程视图下本机 pane 通常仍停在调度台，用后者会把远程目标误判进调度台分支。
+        if (isRemoteTarget || (!dispatchConsoleHome && !isDispatchConsole)) {
+            // 远程目标：新建的是那台服务器上的会话；普通模式：新建本机会话。
+            // 点击由上层按目标分流，不是只换图标。
+            // 按钮写法沿用调度台上线前的原「新建对话」钮（TooltipBox + EtaIconButton + morph）。
             Box(modifier = Modifier.align(Alignment.CenterEnd)) {
                 val newConversationDescription = stringResource(R.string.action_new_conversation)
                 FooterTooltipBox(text = newConversationDescription, enabled = true) {

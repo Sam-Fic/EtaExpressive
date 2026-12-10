@@ -45,6 +45,7 @@ internal object SettingsKeys {
     const val PICKUP_CODES = "pickup_codes"
 
     // 通用
+    const val DISPATCH_HOME = "dispatch_home"
     const val VOICE = "voice"
     const val APPEARANCE = "appearance"
     const val LANGUAGE = "language"
@@ -385,6 +386,17 @@ internal fun settingsCatalog(): List<SettingsEntry> {
         )
 
         // ── 通用 ────────────────────────────────────────────────
+        add(
+            SettingsEntry(
+                key = SettingsKeys.DISPATCH_HOME,
+                title = stringResource(R.string.settings_dispatch_home_title),
+                summary = null,
+                keywords = "调度台 dispatch console 主页 首页 home 新建对话 新建会话 普通模式 冷启动 复位 落地 启动 会话池",
+                icon = SettingsIcons.of(SettingsKeys.DISPATCH_HOME),
+                group = groupGeneral,
+                destination = SettingsDestination.Inline,
+            ),
+        )
         add(
             SettingsEntry(
                 key = SettingsKeys.VOICE,

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Info
@@ -86,6 +87,7 @@ internal object SettingsIcons {
         SettingsKeys.CONTEXT_COMPRESSION -> Icons.Rounded.Compress
         SettingsKeys.DATA_BACKUP -> Icons.Rounded.Backup
         SettingsKeys.DECISION_MODEL -> Icons.Rounded.Psychology
+        SettingsKeys.DISPATCH_HOME -> Icons.Rounded.Home
         SettingsKeys.ENFORCE_ACCESSIBILITY -> Icons.Rounded.Accessibility
         SettingsKeys.ERROR_RECONNECT -> Icons.Rounded.Refresh
         SettingsKeys.EXPORT_LOGS -> Icons.Rounded.Share

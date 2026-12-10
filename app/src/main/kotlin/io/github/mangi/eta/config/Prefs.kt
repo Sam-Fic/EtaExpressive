@@ -371,6 +371,19 @@ internal object Prefs {
         // 回收站留存天数：字符串存储（"7"/"30"/"90"/"never"），与 eta_set_settings 的
         // CHOICE 写入路径共用一个格式；解析统一走 [trashRetentionDays]。
         const val TRASH_RETENTION_DAYS = "trash_retention_days"
+        /**
+         * 主页落点模式（两档，见 [homeDispatchMode]）：
+         * - [HOME_DISPATCH_MODE_CONSOLE]：主页即调度台（现默认）——冷启动与回到主页自动落到
+         *   调度台会话，顶栏右槽走「新建 / 回调度台 / 清空主会话」三分流；
+         * - [HOME_DISPATCH_MODE_CHAT]：普通会话主页——取消自动复位，顶栏右槽回到「新建对话」。
+         * 调度台本身在两档下都照常补种、置顶并受不可删除保护，派发能力不受影响。
+         *
+         * 只由 App 进程 UI 消费，不加入 [LOCAL_AGENT_KEYS]：那张表决定的是「哪些键要回写
+         * LSPosed 远端给 Hook 进程」，本键与 Hook 无关。
+         */
+        const val HOME_DISPATCH_MODE = "home_dispatch_mode"
+        const val HOME_DISPATCH_MODE_CONSOLE = "dispatch_console"
+        const val HOME_DISPATCH_MODE_CHAT = "new_conversation"
 
         /**
          * 全部布尔开关及其默认值。
@@ -883,6 +896,24 @@ internal object Prefs {
     fun trashRetentionDays(stored: String): Int = when (stored.trim().lowercase()) {
         "never", "0" -> 0
         else -> stored.trim().toIntOrNull()?.coerceIn(1, 3650) ?: DEFAULT_TRASH_RETENTION_DAYS
+    }
+
+    /**
+     * 主页落点模式（见 [Keys.HOME_DISPATCH_MODE]）；缺失与非法值一律回落到调度台档（现状默认）。
+     *
+     * 直读 localAgent 而不用 [getString]：后者的语义是「本地没写过就回落到 LSPosed 远端」，
+     * 而本键是 App 独占的 UI 开关，远端里的同名旧值不该影响主页落点。调用点含非 suspend 的
+     * 启动水合路径（它决定冷启动落谁），所以必须保持同步读。
+     */
+    fun homeDispatchMode(): String =
+        if (localAgent?.getString(Keys.HOME_DISPATCH_MODE, null) == Keys.HOME_DISPATCH_MODE_CHAT) {
+            Keys.HOME_DISPATCH_MODE_CHAT
+        } else {
+            Keys.HOME_DISPATCH_MODE_CONSOLE
+        }
+
+    fun setHomeDispatchMode(mode: String) {
+        putString(Keys.HOME_DISPATCH_MODE, mode)
     }
 
     /**
