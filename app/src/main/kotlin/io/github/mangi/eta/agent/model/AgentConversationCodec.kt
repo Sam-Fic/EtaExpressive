@@ -381,6 +381,21 @@ internal object AgentConversationCodec {
         }
 
     /**
+     * 取消息的可见文本：纯文本消息用 content，多模态消息取 contentJson 的 text 段。
+     * 历史比对（例如判断追加指令是否已随 transcript 落地）必须与气泡同一口径，
+     * 只看 content 会把带图消息误判成不存在。
+     */
+    fun textContent(message: AgentModelClient.ConversationMessage): String =
+        message.content.ifBlank {
+            runCatching {
+                val parts = JSONArray(message.contentJson)
+                (0 until parts.length()).mapNotNull { index ->
+                    parts.optJSONObject(index)?.takeIf { it.optString("type") == "text" }?.optString("text")
+                }.filter { it.isNotBlank() }.joinToString("\n")
+            }.getOrDefault("")
+        }
+
+    /**
      * 单条消息在持久化/快照 transcript 里的序列化长度（即 `toJsonObject(...).toString().length`）。
      * 与 [transcript] 走完全相同的脱敏、DTO 转换与 [sanitizeMessage] 链路，因此按消息缓存后
      * 求和的结果与「全量构造 transcript 再求和」逐字符一致，可替代每轮的 O(n) 重算。

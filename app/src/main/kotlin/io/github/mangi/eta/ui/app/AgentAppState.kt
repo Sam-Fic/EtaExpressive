@@ -2426,7 +2426,21 @@ internal class AgentAppState(
             ?: configuredDefaultReasoningEffort()
         val existingState = conversationState(conversationId)
             ?: emptyChatState(effort.enablesReasoning).copy(reasoningEffort = effort)
-        if (AgentRuntimeHistoryReducer.wasApplied(existingState, runId)) return
+        val seededState = seedExternalUserHistory(
+            state = existingState,
+            runId = runId,
+            text = payload.userText,
+            imagePreviews = notice.userImagePreviews,
+        )
+        if (AgentRuntimeHistoryReducer.wasApplied(existingState, runId)) {
+            // 终态已落库也要补首轮输入：历史缺这一轮时，用户下一句会失去上下文。
+            if (seededState != existingState) {
+                updateConversation(conversationId, seededState)
+                refreshConversationSummaries()
+                persistConversations()
+            }
+            return
+        }
         if (conversationTitles[conversationId].isNullOrBlank()) {
             conversationTitles = conversationTitles + (conversationId to payload.title)
         }
@@ -2435,7 +2449,7 @@ internal class AgentAppState(
         }
         updateConversation(
             conversationId,
-            existingState.copy(
+            seededState.copy(
                 input = "",
                 thinkingEnabled = effort.enablesReasoning,
                 reasoningEffort = effort,
@@ -2879,6 +2893,9 @@ internal class AgentAppState(
                         Toast.makeText(appContext, appContext.getString(R.string.appst_task_completed), Toast.LENGTH_SHORT).show()
                     }
                 }
+                // outbox 终态可能没有含追加指令的 transcript（失败 / 兜底终态）：
+                // 已落成气泡的追加指令要补进历史，并在本轮回写时一起持久化。
+                if (commitMissingSteerSupplements(runId, conversationId)) stateChanged = true
                 acknowledgeAfterSave += runId
             }
 
@@ -3033,6 +3050,8 @@ internal class AgentAppState(
         branchRequestBoundaries.remove(runId); runConversationIds.remove(runId); runUsageOwners.remove(runId); runUsageRoutes.remove(runId); runRequestRounds.remove(runId); runUsageResumeRounds.remove(runId); invalidatedUsageRuns.remove(runId)
         runOverheadTokens.remove(runId); runContextWindows.remove(runId)
         contextEstimateDiagnostics.clear(runId)
+        // 冷启动中断没有终态 transcript：已送达的追加指令只在消息里，补进模型历史。
+        if (interrupted) commitMissingSteerSupplements(runId)
         conversationUpdatedAt = conversationUpdatedAt +
             (conversationId to checkpoint.updatedAt)
         return true
@@ -3100,6 +3119,54 @@ internal class AgentAppState(
             state.messages + UserMessageUi(id = "user-$runId", content = text)
         }
         return state.copy(messages = messages, history = history)
+    }
+
+    /**
+     * 外部入口（系统助理语音浮窗）发起的 run 不经过 [sendCurrentMessage] 的写前历史：
+     * 首轮用户消息只以气泡形式进入会话，模型历史里一直缺这一轮。挂接实时 run 或导入
+     * 归档时必须补上，否则用户停止 / 失败后接着发言，下一轮请求读不到这条输入与附件，
+     * 模型会当成用户没提过上一件事。
+     *
+     * 幂等：同一 run 已写过 user 轮就不再重复；若终态 transcript 已先落地（outbox 先折叠），
+     * 插到该 run 的第一条消息之前，避免用户轮排到回复后面。
+     */
+    private fun seedExternalUserHistory(
+        state: AgentChatHomeUiState,
+        runId: String,
+        text: String,
+        imagePreviews: List<String>,
+    ): AgentChatHomeUiState {
+        if (text.isBlank()) return state
+        val alreadySeeded = state.history.any { message ->
+            message.turnId == runId && message.role.equals("user", ignoreCase = true)
+        }
+        if (alreadySeeded) return state
+        val message = AgentModelClient.buildUserHistoryMessage(
+            text = text,
+            images = imagePreviews.mapNotNull(::historyPreviewImage),
+        ).copy(turnId = runId)
+        val firstOwned = state.history.indexOfFirst { it.turnId == runId }
+        val history = if (firstOwned >= 0) {
+            state.history.take(firstOwned) + message + state.history.drop(firstOwned)
+        } else {
+            state.history + message
+        }
+        return state.copy(history = history)
+    }
+
+    /** 外部入口只带展示用预览（data URL）：可直接作为历史媒体引用，避免再读原图。 */
+    private fun historyPreviewImage(reference: String): AgentModelClient.ModelImage? {
+        val media = reference.startsWith("data:image/", ignoreCase = true) ||
+            reference.startsWith("data:video/", ignoreCase = true) ||
+            reference.startsWith("http://", ignoreCase = true) ||
+            reference.startsWith("https://", ignoreCase = true)
+        if (!media) return null
+        return AgentModelClient.ModelImage(
+            reference = reference,
+            mimeType = if (reference.startsWith("data:video/", ignoreCase = true)) "video/mp4"
+            else "image/jpeg",
+            bytes = reference.length,
+        )
     }
 
     private fun startAttachedRun(runId: String, conversationId: String) {
@@ -3193,6 +3260,14 @@ internal class AgentAppState(
         val existingState = conversationState(conversationId) ?: emptyChatState(
             archivedEffort.enablesReasoning
         ).copy(reasoningEffort = archivedEffort)
+        // 外部入口的 run 不会走 App 发送链路，首轮用户消息若只补气泡不补历史，
+        // 停止 / 失败后的下一轮就会丢失这条输入（含附件引用）。
+        val seededState = seedExternalUserHistory(
+            state = existingState,
+            runId = runId,
+            text = payload.userText,
+            imagePreviews = archivedRun.userImagePreviews,
+        )
         // 归档带完整事件流（思考 / 工具卡），outbox 只带最终 result。恢复路径先折叠过 result 时，
         // 会话里会留下一条 assistant-$runId-1 的纯文本，若只凭「已有完成的助手消息」判定已导入，
         // 中间过程就再也补不回来。因此再加一条：归档里有可见工作轨迹、而会话里该 run 一条都没有，
@@ -3207,7 +3282,12 @@ internal class AgentAppState(
                     (it.id == "assistant-$runId" || it.id.startsWith("assistant-$runId-")) &&
                     !it.isStreaming
             }) && !(archivedHasWorkTrace && !stateHasWorkTrace)
-        if (alreadyImported) return runId
+        if (alreadyImported) {
+            // 终态已先由别的路径折叠时，消息齐全但历史可能仍缺首轮用户轮；只补历史，
+            // 不重放事件、不再加流式占位。
+            if (seededState != existingState) updateConversation(conversationId, seededState)
+            return runId
+        }
 
         if (conversationTitles[conversationId].isNullOrBlank()) {
             conversationTitles = conversationTitles + (conversationId to payload.title)
@@ -3215,7 +3295,7 @@ internal class AgentAppState(
         bindUsageRun(runId, conversationId)
         updateConversation(
             conversationId,
-            existingState.copy(
+            seededState.copy(
                 input = "",
                 isStreaming = true,
                 thinkingEnabled = archivedEffort.enablesReasoning,
@@ -8333,6 +8413,9 @@ internal class AgentAppState(
         imageGenerationRunIds.remove(runId)
         updateRunTrace(runId) { messages -> runMessageProjector.finalizeRun(runId, messages) }
         applyConversationHistoryResult(runId, result.transcript)
+        // 失败 / 停止兜底拿不到完整 transcript 时，已送达的追加指令只剩气泡；
+        // 补进历史，否则下一轮请求读不到这句用户输入。已消费的按同文幂等跳过。
+        commitMissingSteerSupplements(runId)
         when {
             stoppedDuringRetry != null -> replaceLatestAssistantWithNotice(
                 runId,
@@ -8686,6 +8769,39 @@ internal class AgentAppState(
         val state = conversationState(conversationId) ?: return
         val outcome = AgentRuntimeHistoryReducer.apply(state, runId, additions)
         if (!outcome.alreadyApplied) updateConversation(conversationId, outcome.state)
+    }
+
+    /**
+     * 已送达的追加指令（steer）平时靠终态 transcript 进入历史。失败、停止兜底
+     * （看门狗合成终态）与冷启动中断这几条路径可能拿不到含追加指令的 transcript，
+     * 于是气泡还在、模型历史里却没有这句话。按轮次把缺失的追加补进历史；
+     * 已随 transcript 落地的用同文比对跳过，避免重复。
+     */
+    private fun commitMissingSteerSupplements(
+        runId: String,
+        conversationId: String? = null,
+    ): Boolean {
+        if (runId.isBlank()) return false
+        val id = conversationId ?: conversationIdForRun(runId) ?: return false
+        val state = conversationState(id) ?: return false
+        val supplements = state.messages.filterIsInstance<UserMessageUi>()
+            .filter { it.id.startsWith("user-$runId-supplement-") }
+        if (supplements.isEmpty()) return false
+        val known = state.history
+            .filter { it.role.equals("user", ignoreCase = true) && it.turnId == runId }
+            .mapTo(mutableSetOf()) { AgentConversationCodec.textContent(it).trim() }
+        val missing = supplements.mapNotNull { user ->
+            val wrapped = AgentContextCompactor.steeringUserContent(user.content).trim()
+            if (wrapped in known) return@mapNotNull null
+            known += wrapped
+            AgentModelClient.buildUserHistoryMessage(
+                text = wrapped,
+                images = user.images.mapNotNull(::historyPreviewImage),
+            ).copy(turnId = runId)
+        }
+        if (missing.isEmpty()) return false
+        updateConversation(id, state.copy(history = state.history + missing))
+        return true
     }
 
     private fun updateCurrentConversation(state: AgentChatHomeUiState) {

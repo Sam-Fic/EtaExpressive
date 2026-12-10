@@ -93,6 +93,39 @@ class VoiceLiveHandoffContract(unittest.TestCase):
         self.assertNotIn('navigator.replace', body)
         self.assertNotIn('navigator.push', body)
 
+    def test_stopped_turn_keeps_first_user_message_in_history(self):
+        # 第一轮模型响应前停止时 transcript 为空：浮窗不把已发出的用户轮并入历史，
+        # 下一轮请求就完全看不到这条消息（截图里的「明天…」与附件就是这么丢的）。
+        stop = self.overlay.split('private fun stopCurrentRun(', 1)[1].split(
+            'private fun requestRuntimeCancellation(', 1)[0]
+        self.assertIn('commitPendingUserTurn(runId)', stop)
+
+        # 正常终态与失败终态同样要并入（失败也带可见工作轨迹），不再只对 result.ok 生效。
+        terminal = self.overlay.split('val shouldStopAfterResult', 1)[1].split('runJob = job', 1)[0]
+        self.assertIn('commitPendingUserTurn(runId, result.transcript)', terminal)
+
+        adopt = self.state.split('private fun bindLiveExternalRun(', 1)[1].split(
+            'fun consumeLiveExternalConversationRequest(', 1)[0]
+        self.assertIn('seedExternalUserHistory(', adopt)
+
+        imported = self.state.split('private fun importExternalRun(', 1)[1].split(
+            'private fun AgentEvent.isVisibleWorkTrace(', 1)[0]
+        self.assertIn('seedExternalUserHistory(', imported)
+
+    def test_accepted_steer_supplements_are_reconciled_into_history(self):
+        # 追加指令（steer）平时靠终态 transcript 进历史；失败 / 看门狗兜底 / 冷启动中断
+        # 拿不到 transcript 时，已落成气泡的追加必须补进历史，否则下一轮请求看不到这句输入。
+        apply = self.state.split('private fun applyRunResult(', 1)[1].split(
+            'private fun commitMissingSteerSupplements(', 1)[0]
+        self.assertIn('commitMissingSteerSupplements(runId)', apply)
+        recovery = self.state.split('private suspend fun recoverRuntimeRuns()', 1)[1].split(
+            'private suspend fun reconcileRecoveredQuestions(', 1)[0]
+        self.assertIn('commitMissingSteerSupplements(runId, conversationId)', recovery)
+        # 浮窗在停止时会丢弃终态 transcript，用户轮与已送达的追加一起补进它自己的历史。
+        commit = self.overlay.split('private fun commitPendingUserTurn(', 1)[1].split(
+            'private fun stopCurrentRun(', 1)[0]
+        self.assertIn('missingSteerSupplementTurns(runId, base)', commit)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.app
 
 import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.agent.model.AgentContextCompactor
+import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentChatUiState
@@ -443,14 +444,7 @@ internal object AgentConversationRevisionReducer {
             !message.content.trimStart().startsWith(AgentContextCompactor.STEERING_USER_PREFIX)
 
     private fun historyText(message: AgentModelClient.ConversationMessage): String =
-        message.content.ifBlank {
-            runCatching {
-                val parts = org.json.JSONArray(message.contentJson)
-                (0 until parts.length()).mapNotNull { index ->
-                    parts.optJSONObject(index)?.takeIf { it.optString("type") == "text" }?.optString("text")
-                }.filter { it.isNotBlank() }.joinToString("\n")
-            }.getOrDefault("")
-        }.trim()
+        AgentConversationCodec.textContent(message).trim()
 
     fun outboundHistory(state: AgentChatUiState): List<AgentModelClient.ConversationMessage> {
         val edit = state.messageEdit ?: return state.history
