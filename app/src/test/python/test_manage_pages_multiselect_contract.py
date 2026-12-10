@@ -8,7 +8,7 @@
 - 动作组：工具配方 = 全选 + 批量启停 + 删除；MCP 服务器列表 = 全选 + 删除
   （详情页工具列表另有批量启停，单独断言）；
   豆包音色 = 全选 + 移除本地记录（多选态播放按钮让位）；
-  远程设备 = 全选 + 删除（多选态状态点与删除按钮让位）；
+  远程设备 = 全选 + 删除（多选态状态点、删除按钮与导航箭头让位）；
   技能 = 全选 + 批量启停 + 删除（勾选集混入内置技能时删除禁用——内置只能移除重装）；
 - 删除执行前另有确认弹窗；批量执行走既有单条 API 循环，不新建批量 API；
 - FAB 在多选态隐藏（配方导入 / MCP 新增 / 远程设备新增 / 技能导入）；
@@ -58,6 +58,18 @@ class MultiSelectPagesContractTest(unittest.TestCase):
         # 多选态行尾换官方 Checkbox（技能在行组件 SkillSwitchRow 内）。
         for name in ('recipes', 'mcp', 'doubao', 'remote', 'skill_row'):
             self.assertIn('Checkbox(', rows[name])
+
+    def test_remote_navigation_chevron_hidden_in_selection_mode(self):
+        # EtaClickableRow 的 showChevron 默认 true；只把 endActions 换成 Checkbox
+        # 仍会在勾选框右侧追加详情箭头。取服务器行 endActions 之前的参数区，
+        # 允许常量关闭或随 selectionMode 关闭两种等价写法。
+        row_args = self.sources['remote'].split('title = config.name', 1)[1]
+        row_args = row_args.split('endActions = {', 1)[0]
+        compact = ''.join(row_args.split())
+        self.assertTrue(
+            'showChevron=!selectionMode' in compact or 'showChevron=false' in compact,
+            '远程服务器行多选态必须隐藏默认导航箭头',
+        )
 
     def test_bar_is_shared_kit_pill(self):
         bars = ('recipes', 'mcp', 'doubao', 'remote', 'skills')

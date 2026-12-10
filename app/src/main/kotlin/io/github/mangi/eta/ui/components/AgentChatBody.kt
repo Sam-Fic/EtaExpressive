@@ -2169,7 +2169,11 @@ internal fun AgentConversationMessages(
         // 手指滑动（含松手后的惯性）期间亮出按钮对；滚动停稳后再倒数几秒淡出。
         // 跳转动画进行中也保持可见，避免按钮在动画途中先从眼前消失。
         var turnNavigationShown by remember { mutableStateOf(false) }
-        LaunchedEffect(isUserScrolling) {
+        // 自隐藏倒计时的重启键：滚动停稳（isUserScrolling）与用户点击跳转按钮
+        // 都会让它加一，从而重新开始完整的一段停留时间——点完按钮后不该继续沿用
+        // 「从上次滑动停稳算起」的剩余时间，否则动画刚结束按钮就接着淡出了。
+        var turnNavigationIdleResetToken by remember { mutableIntStateOf(0) }
+        LaunchedEffect(isUserScrolling, turnNavigationIdleResetToken) {
             if (isUserScrolling) {
                 turnNavigationShown = true
             } else {
@@ -2183,8 +2187,17 @@ internal fun AgentConversationMessages(
             upEnabled = canGoUp,
             downEnabled = canGoDown,
             visible = showMessageNavigation,
-            onStep = { direction -> navigateUserMessage(direction, toEdge = false) },
-            onEdge = { direction -> navigateUserMessage(direction, toEdge = true) },
+            // 点击 / 长按都算一次主动操作：先重置自隐藏倒计时，再发起跳转。
+            // 落在回调里而不是 navigateUserMessage 内部，连「动画中重复点击被忽略」
+            // 的那几次也算数——人还在操作，按钮就不该在手下消失。
+            onStep = { direction ->
+                turnNavigationIdleResetToken++
+                navigateUserMessage(direction, toEdge = false)
+            },
+            onEdge = { direction ->
+                turnNavigationIdleResetToken++
+                navigateUserMessage(direction, toEdge = true)
+            },
             modifier = Modifier
                 // 右下角默认落位：只用 Box 的 BottomEnd 对齐，不再为「与通话圆钮同心」手算水平偏移。
                 // 底栏渐变板向上越过胶囊顶盖圆心（40dp 渐变条）且整体压在内容层之上，

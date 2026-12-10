@@ -242,6 +242,17 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 2. **`::localFun` 会冻结捕获的普通值**：在 `@Composable` 内定义的本地函数被当作 `::fun` 传给 `onClick` 等回调时，函数体里读到的捕获 `Boolean` / `String` 是首次组合的值；如须在函数体内做「能否保存」这类判断，必须现读 `State`（委托读取或 `state.value`）。
 3. 样板：`AssistantEditScreen` 的 `dirtyDraft`（`derivedStateOf`）+ 槽位/`save()` 现读；回归见 `AssistantEditSaveTest`（issue #4）。外层算好的派生值若用**内联 lambda** 捕获则不受影响，问题只出在 `::localFun` 上。
 
+### 2.18 多选态行尾与行内动作
+
+同一选择组进入多选态后，行只承担勾选与必要的信息展示：
+
+1. **导航箭头必须消失**：不得保留暗示「进入详情 / 编辑」的 chevron。`EtaClickableRow` 的 `showChevron` 默认是 `true`，即使 `endActions` 已换成 `Checkbox` 也仍会追加箭头；多选态必须显式传 `showChevron = false` 或 `showChevron = !selectionMode`。
+2. **单条日常操作必须让位**：编辑、删除、播放、菜单、开关、置顶 / 恢复等操作由批量操作栏或勾选动作承接，不得与选择控件同时出现；连接状态点等非必要行尾标记同样隐藏，避免挤占标题与摘要。
+3. **有效例外可保留**：多选态仍服务于当前列表操作的控件不属残留，例如用于展开 / 收起成员的分组箭头；不属于本次选择范围的其他设置组、页面级入口也不必禁用或隐藏。
+4. 选择控件的位置遵循各列表既有形态：放在行尾时，行尾只保留勾选控件；放在行首时，行尾不再补导航或单条动作。
+
+通用语义靠评审；远程智能体页的 `showChevron` 漏传由 `test_manage_pages_multiselect_contract.py` 结构测试兜底。
+
 ## 3. 行为红线
 
 ### 3.1 内置助手
