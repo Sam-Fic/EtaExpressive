@@ -541,10 +541,14 @@ internal class AgentTraceFormatter(
             "queued" -> localizedText(R.string.trace_subagent_queued, "子代理已提交 · 排队中")
             "running" -> localizedText(R.string.trace_subagent_running, "子代理执行中")
             "completed" ->
-                localizedText(R.string.trace_subagent_completed, "子代理已返回 · 等待主代理审核")
+                if (json.optString("role") in setOf("image_generation", "video_generation"))
+                    localizedText(R.string.trace_subagent_media_ready, "子代理已生成媒体 · 待主代理呈现")
+                else localizedText(R.string.trace_subagent_completed, "子代理已返回 · 等待主代理审核")
             "cancelled" -> localizedText(R.string.trace_subagent_cancelled, "子代理已取消")
             "timed_out" -> localizedText(R.string.trace_subagent_timed_out, "子代理超时 · 主代理接手")
-            "failed" -> localizedText(R.string.trace_subagent_failed, "子代理失败 · 主代理接手")
+            "failed" -> if (json.optString("error_code") == "IMAGE_GENERATION_INVALID_OPTIONS")
+                localizedText(R.string.trace_subagent_image_options_invalid, "生图参数无效 · 未发起请求")
+            else localizedText(R.string.trace_subagent_failed, "子代理失败 · 主代理接手")
             else -> localizedText(R.string.trace_subagent_unknown, "未取得子代理状态")
         }
     }

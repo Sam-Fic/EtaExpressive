@@ -22,6 +22,20 @@ class SubAgentTraceTest {
         assertFalse(result.contains("private evidence"))
     }
 
+    @Test fun mediaCompletionIsSummarizedAsPresentationNotReview() {
+        val result = AgentTraceFormatter().summarizeResult("get_task_result",
+            AgentModelClient.ToolResult(
+                "{\"ok\":true,\"status\":\"completed\",\"role\":\"image_generation\"," +
+                    "\"delivery_markdown\":\"![generated](/cache/eta-chat-images/a.png)\"}",
+                sensitive = true,
+            ))
+        assertTrue(result.contains("待主代理呈现"))
+        assertFalse(result.contains("等待主代理审核"))
+        val invalid = AgentTraceFormatter().summarizeResult("get_task_result",
+            AgentModelClient.ToolResult("{\"ok\":true,\"status\":\"failed\",\"error_code\":\"IMAGE_GENERATION_INVALID_OPTIONS\"}"))
+        assertTrue(invalid.contains("未发起请求"))
+    }
+
     @Test fun delegationIsSensitiveBeforeExecutionAndArgumentsStayOutOfTrace() {
         val formatter = AgentTraceFormatter()
         for (name in SubAgentTools.names) {

@@ -1103,6 +1103,11 @@ internal object AgentModelClient {
          * 最终 assistant 自己组织的答复不受此标记影响。
          */
         val sensitive: Boolean = false,
+        /**
+         * 必须出现在最终答复里的交付物 Markdown（如子代理生成的图片）。
+         * 只用于收束答复时补齐渲染，不进入模型输入，也不改变工具结果正文。
+         */
+        val replyMarkdown: String = "",
     )
 
     /** 图片引用：入口侧可为本地 URI/路径，进入模型协议前必须解析为远程 URL 或 data URL。 */

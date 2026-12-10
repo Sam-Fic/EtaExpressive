@@ -136,6 +136,8 @@ internal class AgentLoop(
     private val accumulatedReasoning = StringBuilder()
     private val sensitiveToolCallIds = linkedSetOf<String>()
     private var pendingToolImageMessage: JSONObject? = null
+    /** 子代理媒体交付物：模型只在正文里写了路径时，最终答复补回可直接渲染的 Markdown。 */
+    private val replyMediaMarkdown = linkedSetOf<String>()
     private val incompleteText = sortedMapOf<Int, String>()
     private var responseStored = false
 
@@ -835,9 +837,10 @@ internal class AgentLoop(
             }
 
             finishPostToolReconnect("succeeded")
-            onEvent(AgentEvent.RunFinished(round = round, contentChars = content.length, generatedAtMillis = System.currentTimeMillis()))
+            val finalContent = deliverReplyMedia((interruptedTextPrefix.toString() + assistantMessage.optString("content")).trim())
+            onEvent(AgentEvent.RunFinished(round = round, contentChars = finalContent.length, generatedAtMillis = System.currentTimeMillis()))
             return Result(
-                content = (interruptedTextPrefix.toString() + assistantMessage.optString("content")).trim(),
+                content = finalContent,
                 reasoningContent = reasoningSnapshot(),
                 sensitiveToolCallIds = sensitiveToolCallIds.toSet(),
             )
@@ -1737,6 +1740,7 @@ internal class AgentLoop(
         if (shellFailureStopMessage == null) shellFailureStopMessage = shellDecision.stopMessage
         if (shellDecision.stopMessage != null) shellFailuresInBatch++
         val result = shellDecision.result
+        result.replyMarkdown.split("\n\n").filter { it.isNotBlank() }.forEach { replyMediaMarkdown.add(it) }
         // 只记录真正执行过的结果：参数校验/占位/熔断拒绝都走 rejectedToolOutcome，不参与计数。
         if (toolCall.name != AgentDelegationArgumentRepair.TOOL) {
             repeatedToolFailureGuard.observe(displayToolName(toolCall), toolCall.argumentsJson, result)
@@ -1857,6 +1861,23 @@ internal class AgentLoop(
                 )
             )
         }
+    }
+
+    /**
+     * 子代理已经交付的图片/视频必须让用户看见。
+     *
+     * 工具结果里的 `delivery_markdown` 只在当前 run 内存里保留；模型偶尔会把它概括成
+     * 文件路径，因此收束时把尚未以图片语法出现的交付物补回正文末尾。已经渲染过的
+     * 路径不重复追加，避免同一张图出现两次。
+     */
+    private fun deliverReplyMedia(content: String): String {
+        if (replyMediaMarkdown.isEmpty()) return content
+        val missing = replyMediaMarkdown.filterNot { markdown ->
+            val path = markdown.substringAfter("](", "").substringBeforeLast(')')
+            path.isNotBlank() && Regex("!\\[[^\\]]*\\]\\(" + Regex.escape(path) + "\\)").containsMatchIn(content)
+        }
+        return if (missing.isEmpty()) content
+        else listOf(content, missing.joinToString("\n\n")).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
     /**

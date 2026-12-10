@@ -25,6 +25,7 @@ internal object SubAgentErrorHints {
         "WORKER_ROLE_MISMATCH" to "所选 worker 的配置角色不支持这个 role（拒绝结果里的 allowed_roles 是它能承担的全部 role，不会静默改派）。改用 allowed_roles 里的 role，或去掉 agent_id/worker 让系统按 role 选择。",
         "ROLE_NOT_CONFIGURED" to "没有配置这个 role 的 worker（拒绝结果里的 allowed_roles 是当前可用的 role）。改用其中的 role，或由主代理自己完成；不会静默换 worker/provider/model。",
         "IMAGE_GENERATION_UNAVAILABLE" to "当前没有可用的生图 worker，不要重试。",
+        "IMAGE_GENERATION_INVALID_OPTIONS" to "本地生图参数校验失败，请求未发出，不会产生媒体或计费。按 message 修正 image_options（例如补 aspect_ratio 或明确的 size）后作为新的媒体任务派发；不要用相同参数重试，也不要替换旧任务。",
         "VIDEO_GENERATION_UNAVAILABLE" to "当前没有可用的生视频 worker，不要重试。",
         "REPLACEMENT_NOT_ALLOWED" to "只能替换 can_replace=true 的任务：status=failed，或 awaiting_decision 且 error_code=SUB_AGENT_NO_PROGRESS。其它暂停的任务用 continue_task，健康或已完成的任务不能替换。",
         "REPLACE_PENDING_STOP" to "旧任务还没停止（卡住的任务已被自动请求停止）。用 get_task_result 确认 execution_stopped=true 后再发起同一个替换。",

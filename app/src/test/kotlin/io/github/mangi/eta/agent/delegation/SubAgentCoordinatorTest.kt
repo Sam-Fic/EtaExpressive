@@ -180,6 +180,55 @@ class SubAgentCoordinatorTest {
         }
     }
 
+    @Test fun mediaPollWaitsForTerminalAndExposesDeliveryMarkdown() {
+        val release = CountDownLatch(1)
+        val imagePath = "/data/user/0/io.github.mangi.eta/cache/eta-chat-images/conv/x.png"
+        SubAgentCoordinator(listOf(model), roles = listOf("image_generation"),
+            executeImageChild = { _, _, _, _ -> release.await(); "![generated]($imagePath)" }) { _, _, _ -> error("text runner must not be used") }.use { c ->
+            val id = JSONObject(c.execute(call("delegate_task", JSONObject().put("task", "draw").put("role", "image_generation"))).content).getString("task_id")
+            Thread { Thread.sleep(150); release.countDown() }.start()
+            val startedAt = System.nanoTime()
+            // 沿用旧习惯传 10 秒 wait_ms 且不声明 wait_for：媒体任务仍一次等到终态。
+            val done = JSONObject(c.execute(call("get_task_result", JSONObject().put("task_id", id).put("wait_ms", 10_000))).content)
+            assertEquals("completed", done.getString("status"))
+            assertEquals("completion", done.getString("wait_mode"))
+            assertTrue(done.getString("delivery_markdown").contains(imagePath))
+            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) >= 100)
+        }
+    }
+
+    @Test fun explicitChangeWaitKeepsBoundedStatusCheck() {
+        val release = CountDownLatch(1)
+        SubAgentCoordinator(listOf(model), roles = listOf("image_generation"),
+            executeImageChild = { _, _, _, _ -> release.await(); "![generated](/cache/eta-chat-images/conv/x.png)" }) { _, _, _ -> error("text runner must not be used") }.use { c ->
+            val id = JSONObject(c.execute(call("delegate_task", JSONObject().put("task", "draw").put("role", "image_generation"))).content).getString("task_id")
+            val startedAt = System.nanoTime()
+            try {
+                val running = JSONObject(c.execute(call("get_task_result", JSONObject()
+                    .put("task_id", id).put("wait_for", "change").put("wait_ms", 100))).content)
+                assertTrue(running.getString("status") in setOf("queued", "running"))
+                assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 5_000)
+            } finally { release.countDown() }
+        }
+    }
+
+    @Test fun completionWaitHonorsCallerCancellation() {
+        val release = CountDownLatch(1)
+        SubAgentCoordinator(listOf(model), roles = listOf("image_generation"),
+            executeImageChild = { _, _, _, _ -> release.await(); "![generated](/cache/eta-chat-images/conv/x.png)" }) { _, _, _ -> error("text runner must not be used") }.use { c ->
+            val id = JSONObject(c.execute(call("delegate_task", JSONObject().put("task", "draw").put("role", "image_generation"))).content).getString("task_id")
+            val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+            Thread { Thread.sleep(100); cancelled.set(true) }.start()
+            val startedAt = System.nanoTime()
+            try {
+                val running = c.execute(call("get_task_result", JSONObject().put("task_id", id).put("wait_for", "completion")),
+                    cancelled = { cancelled.get() })
+                assertTrue(JSONObject(running.content).getString("status") in setOf("queued", "running"))
+                assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < 5_000)
+            } finally { release.countDown() }
+        }
+    }
+
     @Test fun unconfiguredMediaRunnerDoesNotFallBackToTextOrResearch() {
         SubAgentCoordinator(listOf(model), roles = listOf("video_generation")) { _, _, _ -> error("must not run") }.use { c ->
             val response = JSONObject(c.execute(call("delegate_task", JSONObject().put("task", "video").put("role", "video_generation"))).content)

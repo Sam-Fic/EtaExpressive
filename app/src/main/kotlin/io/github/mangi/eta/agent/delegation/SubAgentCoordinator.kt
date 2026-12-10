@@ -196,12 +196,12 @@ internal class SubAgentCoordinator(
             }
         }
     }
-    fun execute(call: AgentModelClient.ToolCall): AgentModelClient.ToolResult {
+    fun execute(call: AgentModelClient.ToolCall, cancelled: () -> Boolean = { false }): AgentModelClient.ToolResult {
         val json = try {
             val args = JSONObject(call.argumentsJson)
             when (call.name) {
                 "delegate_task" -> start(args)
-                "get_task_result" -> get(args)
+                "get_task_result" -> get(args, cancelled)
                 "continue_task" -> continueTask(args)
                 "supervise_task" -> supervise(args)
                 "manage_agent_workspace" -> manage(args)
@@ -209,13 +209,18 @@ internal class SubAgentCoordinator(
                 else -> error("Unknown delegation tool")
             }
         } catch (error: ImageGenerationParameterException) {
-            JSONObject().put("ok", false).put("code", "IMAGE_GENERATION_INVALID_OPTIONS").put("message", error.message)
+            JSONObject().put("ok", false).put("code", "IMAGE_GENERATION_INVALID_OPTIONS")
+                .put("message", listOfNotNull(
+                    error.message,
+                    SubAgentErrorHints.message("IMAGE_GENERATION_INVALID_OPTIONS"),
+                ).joinToString(" "))
         } catch (_: UnknownTaskException) { errorResult("TASK_NOT_FOUND").put("known_task_ids", JSONArray(recentTaskIds())) }
         catch (error: IllegalArgumentException) { invalidArguments(error.message) }
         catch (error: org.json.JSONException) { invalidArguments(error.message) }
         SubAgentErrorHints.annotate(json)
         if (!json.optBoolean("ok", true)) callbacks.post("dispatch_rejected") { diagnostics?.mark("dispatch_rejected", errorCode = json.optString("code")) }
-        return AgentModelClient.ToolResult(json.toString(), sensitive = true)
+        return AgentModelClient.ToolResult(json.toString(), sensitive = true,
+            replyMarkdown = if (call.name == "get_task_result") SubAgentMediaDelivery.replyMarkdown(json) else "")
     }
 
     private fun start(args: JSONObject): JSONObject {
@@ -434,7 +439,10 @@ internal class SubAgentCoordinator(
                                             "未交付代码改动：相对任务基线的净 diff 为空。模型原回复仅保存在 model_report_unverified 字段；工作树保留，请 inspect 核对，不自动重试"
                                         role == "implementation" && error is WorkspaceOperationException ->
                                             "实现产物未通过运行时核验（${t.errorCode}）；不能认定实现完成。工作树保留，先 inspect 核对，模型原回复不是交付证据"
-                                        error is ImageGenerationParameterException -> error.message.orEmpty()
+                                        error is ImageGenerationParameterException -> listOfNotNull(
+                                            error.message,
+                                            SubAgentErrorHints.message("IMAGE_GENERATION_INVALID_OPTIONS"),
+                                        ).joinToString(" ")
                                         error is SubAgentContextLimitException -> "子代理上下文不足，自动压缩不可用或未能释放足够空间。请拆分任务；已有工作树改动保留"
                                         // Built from runtime-owned fields only; no provider or tool text.
                                         error is io.github.mangi.eta.agent.model.AgentOutputLimitException -> "子代理模型连续在输出上限处截断，未产出正文或工具调用（${workers[worker].providerName} / ${workers[worker].model}）。已有工作树改动保留；请拆小任务或调整该模型的推理档位"
@@ -491,7 +499,11 @@ internal class SubAgentCoordinator(
         }
         synchronized(task) { publishContext(task.context.value); diagnostic(task, "queued") }
         task.dispatchGate.countDown()
-        return snapshot(task)
+        return snapshot(task).also { json ->
+            if (task.role in MEDIA) {
+                json.put("wait_hint", "媒体任务：下一步用 get_task_result(wait_for=completion)（或带正的 wait_ms）一次等到终态；不要短轮询。")
+            }
+        }
     }
 
     private fun failureOrigin(error: Throwable): String? = error.stackTrace
@@ -568,8 +580,13 @@ internal class SubAgentCoordinator(
         changed()
     }
     @Synchronized private fun find(id: String): Task = tasks[id] ?: throw UnknownTaskException()
-    private fun get(args: JSONObject): JSONObject {
+    private fun get(args: JSONObject, cancelled: () -> Boolean = { false }): JSONObject {
         SubAgentResultPage.validate(args)
+        if (args.has("wait_for")) {
+            require(args.has("task_id")) { "wait_for 需要 task_id" }
+            val raw = args.opt("wait_for") as? String
+            require(raw == "change" || raw == "completion") { "wait_for 只能是 change 或 completion" }
+        }
         if (!args.has("task_id")) {
             val all = synchronized(this) { tasks.values.toList().asReversed() }
             val offset = args.optInt("offset", 0).coerceAtLeast(0)
@@ -577,17 +594,72 @@ internal class SubAgentCoordinator(
             return JSONObject().put("ok", true).put("tasks", JSONArray(page)).put("total", all.size).put("next_offset", if (offset + page.size < all.size) offset + page.size else JSONObject.NULL)
         }
         val task = find(args.getString("task_id"))
-        val wait = args.optLong("wait_ms", 0).coerceIn(0, 10000)
-        if (wait > 0 && task.state in setOf("queued", "running")) {
-            if (args.has("after_seq")) task.journal.awaitPage(args.optLong("after_seq"), args.optInt("event_limit", 16), wait) { task.state in setOf("queued", "running") }
-            else try { task.future?.get(wait, TimeUnit.MILLISECONDS) }
+        val wasActive = task.state in setOf("queued", "running")
+        val explicitWaitFor = (args.opt("wait_for") as? String)
+        val requested = args.optLong("wait_ms", 0)
+        // 媒体任务带正 wait_ms 时默认等到终态，避免用 10 秒一轮的短轮询反复重建请求；
+        // 完全不带 wait_ms 仍是快照，保持既有 API 语义。
+        val waitFor = explicitWaitFor ?: if (task.role in MEDIA && args.has("wait_ms") && requested > 0) "completion" else "change"
+        val budget = completionBudget(task.role)
+        val appliedWait = when {
+            waitFor == "change" -> requested.coerceIn(0, MAX_WAIT_MS)
+            // 显式 0 是“只要快照”，不替调用方改成长等待。
+            args.has("wait_ms") && requested == 0L -> 0L
+            explicitWaitFor == "completion" && args.has("wait_ms") -> requested.coerceIn(0, budget)
+            // 媒体任务带着旧的短 wait_ms（或显式 completion 未给 cap）：一次等到终态。
+            else -> budget
+        }
+        if (waitFor == "completion") {
+            if (appliedWait > 0) awaitTerminal(task, appliedWait, cancelled)
+        } else if (appliedWait > 0 && task.state in setOf("queued", "running")) {
+            if (args.has("after_seq")) task.journal.awaitPage(args.optLong("after_seq"), args.optInt("event_limit", 16), appliedWait) { task.state in setOf("queued", "running") }
+            else try { task.future?.get(appliedWait, TimeUnit.MILLISECONDS) }
             catch (_: java.util.concurrent.TimeoutException) { } catch (_: java.util.concurrent.CancellationException) { }
             catch (_: java.util.concurrent.ExecutionException) { } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         }
         val limit = args.optInt("event_limit", 16)
         return snapshot(task, args.optLong("after_seq", 0), limit, args).also { json ->
             if (limit > MAX_EVENT_LIMIT) json.put("event_limit_used", MAX_EVENT_LIMIT)
-            if (args.optLong("wait_ms", 0) > MAX_WAIT_MS) json.put("wait_ms_used", MAX_WAIT_MS)
+            json.put("wait_mode", waitFor)
+            if (wasActive && requested != appliedWait) json.put("wait_ms_used", appliedWait)
+            if (json.optString("status") in setOf("queued", "running")) {
+                json.put("wait_hint", "任务仍在排队或运行。若本轮必须拿到结果，再用一次 wait_for=completion 等到终态；不要用短 wait_ms 连续查询。")
+            }
+        }
+    }
+
+    /** 每次最多等 180 秒，避免单次工具调用长时间占住主回复；到点仍未终态就返回状态。 */
+    private fun completionBudget(role: String): Long = when (role) {
+        "image_generation" -> minOf(timeoutMs, IMAGE_TIMEOUT_MS, MEDIA_COMPLETION_WAIT_MS)
+        "video_generation" -> minOf(videoTimeoutMs, MEDIA_COMPLETION_WAIT_MS)
+        else -> minOf(timeoutMs, TEXT_COMPLETION_WAIT_MS)
+    }.coerceAtLeast(1_000L)
+
+    /**
+     * 等到任务离开 queued/running，或等待预算/调用方取消先到。
+     *
+     * 用 250ms 切片等待 Future，是为了让主回复暂停、停止或用户插话能及时打断，
+     * 而不是被一次长达数分钟的阻塞钉死。
+     */
+    private fun awaitTerminal(task: Task, waitMs: Long, cancelled: () -> Boolean) {
+        val deadline = System.nanoTime() + waitMs * 1_000_000
+        while (!cancelled()) {
+            if (task.state !in setOf("queued", "running")) return
+            val future = task.future ?: return
+            val remaining = (deadline - System.nanoTime()) / 1_000_000
+            if (remaining <= 0) return
+            try {
+                future.get(minOf(remaining, WAIT_SLICE_MS), TimeUnit.MILLISECONDS)
+                return
+            } catch (_: java.util.concurrent.TimeoutException) {
+            } catch (_: java.util.concurrent.CancellationException) {
+                return
+            } catch (_: java.util.concurrent.ExecutionException) {
+                return
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
         }
     }
     private fun supervise(args: JSONObject): JSONObject {
@@ -661,7 +733,8 @@ internal class SubAgentCoordinator(
         val pendingPause = task.role !in MEDIA && task.state in setOf("queued", "running") && pendingGroupPauses.get() > 0
         val record = JSONObject().put("ok", true).put("task_id", task.id).put("worker", task.worker + 1).put("agent_id", workerIds[task.worker]).put("agent_name", workerNames[task.worker])
             .put("model", model.model).put("model_display_name", model.modelDisplayName.ifBlank { model.model }).put("provider_id", model.providerId).put("provider_name", model.providerName)
-            .put("status", task.state).put("result", task.result).put("partial_result", task.confirmedText.value()).put("partial_result_unverified", true).put("partial_result_truncated", task.confirmedText.truncated)
+            .put("status", task.state).put("result", task.result)
+            .put("delivery_markdown", if (task.role in MEDIA && task.state == "completed") SubAgentMediaDelivery.markdown(task.result) else "").put("partial_result", task.confirmedText.value()).put("partial_result_unverified", true).put("partial_result_truncated", task.confirmedText.truncated)
             .put("delivery_state", when {
                 task.role != "implementation" -> "not_applicable"
                 task.state == "completed" && task.artifactEvidence != null -> "artifact_ready_pending_review"
@@ -724,6 +797,10 @@ internal class SubAgentCoordinator(
         closed || stopping -> "本任务组正在收尾或已关闭：只能用 get_task_result 读取，不再继续或委派。"
         task.state !in ACTIVE && active(task) ->
             "任务已进入终态，但执行或工作区租约仍在收尾：只用 get_task_result 等待 execution_exited/execution_stopped=true；现在不要恢复、替换或操作工作区。"
+        task.errorCode == "IMAGE_GENERATION_INVALID_OPTIONS" ->
+            "生图参数在本地校验失败，未发起计费请求；按 message 修正 image_options 后可作为新任务重新派发，不要用相同参数重试。"
+        task.role in MEDIA && task.state == "completed" ->
+            "媒体任务已完成：delivery_markdown 或 result 里的图片/视频 Markdown 就是交付物，必须原样放进最终答复让用户直接看到；不要只写文件路径，也不要自动重放付费请求。"
         task.role in MEDIA && task.state !in ACTIVE ->
             "付费媒体任务已结束，交付是否成功以实际结果为准；不要替换或自动重放请求。"
         SubAgentExecutionFailure.nextStep(task.errorCode) != null ->
@@ -772,6 +849,9 @@ internal class SubAgentCoordinator(
         val ACTIVE = setOf("queued", "running", "awaiting_decision")
         const val MAX_EVENT_LIMIT = 32
         const val MAX_WAIT_MS = 10_000L
+        const val TEXT_COMPLETION_WAIT_MS = 60_000L
+        const val MEDIA_COMPLETION_WAIT_MS = 180_000L
+        const val WAIT_SLICE_MS = 250L
         val ROLES = setOf("research", "implementation", "review", "summary", "image_generation", "video_generation")
         const val IMAGE_TIMEOUT_MS = 180_000L
         const val STALL_WARNING_MS = 120_000L

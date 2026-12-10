@@ -881,6 +881,15 @@ internal object AgentPromptBuilder {
                 )
             }
             appendLine()
+            // 自进化闭环的读侧：运行时把最近的失败记录摘录进来（只在本 run 启用该技能且日志非空时非空）。
+            // 摘录只给现象，纠正规则仍要模型自己补；完整记录走 skills_read_resource。
+            val learnings = skillContext.selfImprovementLearnings.trim()
+            if (learnings.isNotEmpty()) {
+                appendLine("self-improving-agent 历史失败摘录（运行时自动记录，最近若干条）：")
+                appendLine(learnings)
+                appendLine("完整记录用 skills_read_resource(skillId=self-improving-agent, relativePath=data/ERRORS.md)。")
+                appendLine()
+            }
             val readClause = if (named("skills_read")) {
                 "只把上面的索引当作目录；需要某个 skill 的具体步骤、脚本或引用时，先调用 skills_read 读取对应 SKILL.md，" +
                     "正文引用其他文本资源时再调用 skills_read_resource。"
@@ -925,6 +934,8 @@ internal object AgentPromptBuilder {
         "已经派出的子代理适用以下结果规则。" +
             "主代理正常输出最终答复并结束本轮后，已经派出的子任务默认继续在后台执行；正常完成本轮不会因此暂停、停止或取消子任务。" +
             "此规则不改变显式暂停、停止、取消及失败的既有处理，也不会自动恢复此前已经暂停的任务。无需仅为保持子任务运行而等待所有结果或持续轮询。" +
+            "需要在本轮拿到子任务结果时，调用一次 get_task_result 等终态：显式传 wait_for=completion（媒体任务带正的 wait_ms 也按 completion 处理），媒体单次最长 180 秒；不要用 wait_ms=10000 连续短轮询，每次轮询都会重建请求并消耗额度。" +
+            "媒体子任务（image_generation/video_generation）完成时，delivery_markdown（或 result 里的 ![generated](路径)）就是交付物：必须原样放进最终答复正文，让用户直接看到图片/视频；不要改写成文件路径文字，也不要声称用户能在文件管理器里打开 App 私有缓存。" +
             "尚未完成的子任务应如实说明仍在后台执行，不得宣称已完成或已验收；凡依赖子任务结果的结论，仍必须取回结果并核对证据。" +
             "派发成功不等于完成，必须取回结果、核对证据后再下结论。" +
             "get_task_result 运行中默认只返回状态进度；正文按 text_field/text_offset/text_limit 分段取回，正文游标独立于 after_seq。完成报告查看 text_page.has_more，读取必要后续页；model_report_unverified 需显式选字段，仍不是验收证据。" +
