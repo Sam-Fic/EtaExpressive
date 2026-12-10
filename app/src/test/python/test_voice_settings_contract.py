@@ -43,13 +43,13 @@ class VoiceSettingsContractTest(unittest.TestCase):
 
     def test_selector_switches_in_place_with_connected_segmented_buttons(self):
         source = read('ui/VoiceSettingsScreen.kt')
-        # 与外观设置页主题模式同款：官方 ButtonGroupDefaults 连体形状的 ToggleButton 组，
-        # 按钮按文字自然宽度排布，超出屏宽整组横向滚动；选中即原地替换内容，
+        # 与外观设置页主题模式 / 用量统计页 Tab 同款：官方 ButtonGroupDefaults 连体形状的 ToggleButton 组，
+        # 按钮等分整行、铺满屏宽（weight(1f)），不做横向滚动；选中即原地替换内容，
         # 不经下拉弹层中转，也不再手写 clip + background + clickable 拼装。
         self.assertIn('EtaExpressiveToggleButton(', source)
         self.assertIn('ButtonGroupDefaults.connectedLeadingButtonShapes()', source)
         self.assertIn('ButtonGroupDefaults.connectedTrailingButtonShapes()', source)
-        self.assertIn('horizontalScroll(', source)
+        self.assertIn('weight(1f)', source)
         self.assertIn('TouchHaptics.click(view)', source)
         self.assertIn('rememberSaveable', source)
         self.assertIn('key(selected)', source)

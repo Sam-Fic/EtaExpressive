@@ -1,10 +1,8 @@
 package io.github.mangi.eta.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +25,6 @@ import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedScope
-import io.github.mangi.eta.ui.components.horizontalScrollEdgeFade
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 
 /**
@@ -110,20 +107,16 @@ internal fun VoiceSettingsScreen(
     EtaScaffold(title = stringResource(R.string.voice_title), onBack = onBack) { padding, scrollConnection, sidePadding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .padding(horizontal = sidePadding).nestedScroll(scrollConnection)) {
-            // 分区选择器：外观设置页主题模式同款的官方连体按钮组（ButtonGroupDefaults 连体形状），
-            // 每个按钮取文字自然宽度，总宽超出屏幕时整组横向滚动，不做等分屏宽；点击即切、
-            // 原地替换内容（key(selected) 重建分区内容），不经下拉弹层中转。
+            // 分区选择器：外观设置页主题模式 / 用量统计页 Tab 同款的官方连体按钮组（ButtonGroupDefaults
+            // 连体形状），三段等分整行、铺满屏宽（weight(1f)），不做横向滚动；点击即切、原地替换内容
+            // （key(selected) 重建分区内容），不经下拉弹层中转。
             val view = LocalView.current
             val sections = VoiceSettingsSection.entries
-            val sectionScrollState = rememberScrollState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = EtaSegmentedGroupSpacing)
-                    // 两端截断淡出带：整组横向滚动时，被视口切一半的按钮用 DstIn 蒙版擦掉。
-                    .horizontalScrollEdgeFade(sectionScrollState)
-                    .horizontalScroll(sectionScrollState)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = EtaGroupHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
             ) {
                 sections.forEachIndexed { index, section ->
@@ -135,7 +128,7 @@ internal fun VoiceSettingsScreen(
                                 selected = section
                             }
                         },
-                        modifier = Modifier.semantics { role = Role.RadioButton },
+                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
                         shapes = when (index) {
                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                             sections.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
