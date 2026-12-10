@@ -226,10 +226,12 @@ internal class AgentPickupRuleTools(private val context: Context) {
                 brand.templates[index]
             }
             val templateText = if (args.has("template")) {
-                PickupRuleValidation.requireTemplate(
-                    args.stringOrNull("template"),
-                    args.optBoolean("code_digits_only", current?.codeDigitsOnly ?: false),
-                )
+                // 只取值，语法校验交给下面统一的 TEMPLATE_INVALID 分支。
+                // 这里不能用 PickupRuleValidation.requireTemplate：它把校验失败包成
+                // IllegalArgumentException，会被 execute() 的 IllegalArgumentException 兜底
+                // catch 改写成 INVALID_ARGUMENT，让专门的 TEMPLATE_INVALID 分支永远走不到，
+                // 模型就拿不到「模板本身有问题、直接改模板重试」的确定性信号。
+                args.stringOrNull("template") ?: fail("INVALID_ARGUMENT", "template 不能为空")
             } else {
                 current?.template ?: fail("INVALID_ARGUMENT", "新建模板需要 template")
             }
