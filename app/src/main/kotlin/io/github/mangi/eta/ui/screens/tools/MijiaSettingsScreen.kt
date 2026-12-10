@@ -393,60 +393,6 @@ private fun MijiaSettingsScreenContent(
             }
         }
 
-        item(key = "auth_card") {
-            EtaSegmentedColumn(
-                modifier = mijiaGroupModifier(),
-                title = stringResource(R.string.mijia_auth_group_title),
-            ) {
-                item {
-                    EtaClickableRow(
-                        title = if (authState?.isAuthorized == true) {
-                            stringResource(
-                                R.string.mijia_auth_authorized_title,
-                                authState.nickname.ifBlank { stringResource(R.string.mijia_account_default_name) },
-                            )
-                        } else {
-                            stringResource(R.string.mijia_auth_login_title)
-                        },
-                        summary = if (authState?.isAuthorized == true) {
-                            stringResource(
-                                R.string.mijia_auth_summary_uid_server,
-                                authState.uid.ifBlank { "-" },
-                                authState.cloudServer,
-                            )
-                        } else {
-                            stringResource(R.string.mijia_auth_login_summary)
-                        },
-                        leading = {
-                            PreferenceIcon(icon = Icons.Rounded.Login, enabled = !exchangingToken)
-                        },
-                        onClick = onLogin,
-                        enabled = !exchangingToken,
-                    )
-                }
-                if (authState?.isAuthorized == true) {
-                    item {
-                        EtaClickableRow(
-                            title = stringResource(R.string.mijia_auth_logout),
-                            leading = {
-                                // 破坏性行：图标与标题同取官方 error 角色色；同步/换票期间
-                                // 行禁用，图标再落回官方禁用档（onSurface × 0.38）。
-                                PreferenceIcon(
-                                    icon = Icons.Rounded.Logout,
-                                    enabled = !syncing && !exchangingToken,
-                                    destructive = true,
-                                )
-                            },
-                            // 破坏性动作行：点击只开确认弹窗，真正退出由弹窗确认触发。
-                            onClick = { showLogoutDialog = true },
-                            enabled = !syncing && !exchangingToken,
-                            destructive = true,
-                        )
-                    }
-                }
-            }
-        }
-
         item(key = "status_lines") {
             Column(
                 modifier = Modifier.padding(bottom = EtaSegmentedGroupSpacing),
@@ -530,6 +476,61 @@ private fun MijiaSettingsScreenContent(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // 账号授权属低频操作，整组沉到页面最底部：让高频的设备浏览/控制内容更靠上。
+        item(key = "auth_card") {
+            EtaSegmentedColumn(
+                modifier = mijiaGroupModifier(),
+                title = stringResource(R.string.mijia_auth_group_title),
+            ) {
+                item {
+                    EtaClickableRow(
+                        title = if (authState?.isAuthorized == true) {
+                            stringResource(
+                                R.string.mijia_auth_authorized_title,
+                                authState.nickname.ifBlank { stringResource(R.string.mijia_account_default_name) },
+                            )
+                        } else {
+                            stringResource(R.string.mijia_auth_login_title)
+                        },
+                        summary = if (authState?.isAuthorized == true) {
+                            stringResource(
+                                R.string.mijia_auth_summary_uid_server,
+                                authState.uid.ifBlank { "-" },
+                                authState.cloudServer,
+                            )
+                        } else {
+                            stringResource(R.string.mijia_auth_login_summary)
+                        },
+                        leading = {
+                            PreferenceIcon(icon = Icons.Rounded.Login, enabled = !exchangingToken)
+                        },
+                        onClick = onLogin,
+                        enabled = !exchangingToken,
+                    )
+                }
+                if (authState?.isAuthorized == true) {
+                    item {
+                        EtaClickableRow(
+                            title = stringResource(R.string.mijia_auth_logout),
+                            leading = {
+                                // 破坏性行：图标与标题同取官方 error 角色色；同步/换票期间
+                                // 行禁用，图标再落回官方禁用档（onSurface × 0.38）。
+                                PreferenceIcon(
+                                    icon = Icons.Rounded.Logout,
+                                    enabled = !syncing && !exchangingToken,
+                                    destructive = true,
+                                )
+                            },
+                            // 破坏性动作行：点击只开确认弹窗，真正退出由弹窗确认触发。
+                            onClick = { showLogoutDialog = true },
+                            enabled = !syncing && !exchangingToken,
+                            destructive = true,
+                        )
                     }
                 }
             }
