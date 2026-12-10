@@ -17,6 +17,7 @@ import io.github.mangi.eta.agent.device.DeviceControlUnavailableException
 import io.github.mangi.eta.agent.device.RootAccess
 import io.github.mangi.eta.agent.device.RootShellDeviceController
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
+import io.github.mangi.eta.agent.model.AgentFileSystemTier
 import io.github.mangi.eta.agent.model.AgentMediaSearchToolCatalog
 import io.github.mangi.eta.agent.model.AgentPickupCodeToolCatalog
 import io.github.mangi.eta.agent.model.AgentPickupRuleToolCatalog
@@ -556,11 +557,18 @@ internal class AgentLocalTools(
         // 原生组的 schema 已经在 `tools` 里：目录的组索引与枚举都不宣传它，这里也不能把它
         // 当延迟组打开——否则回执会让模型经 `tool_call` 转发一批本就能直接调用的工具。
         if (group.id in nativeGroupIds) {
+            val toolName = args.optString("tool").trim()
+            val usable = usableToolsOf(group)
+            if (toolName.isNotEmpty() && toolName !in usable) {
+                // 组是原生的，但这个成员没进目录（档位/权限/禁用）：给它组内真实可用的名单，
+                // 比说「直接调用」更省一轮。
+                return AgentToolGroupCatalog.unknownTool(group, toolName, usable)
+            }
             return errorResult(
                 code = "TOOL_ALREADY_AVAILABLE",
-                message = "工具组 ${group.id} 的工具已常驻在工具列表中（原生 schema 已下发），" +
-                    "直接调用即可，无需加载；参数见工具列表里各工具的 schema。" +
-                    "不要改用 ${AgentToolGroupCatalog.CALL} 转发本组工具。",
+                message = "工具组 ${group.id} 已随本轮目录原生下发，直接调用组内工具即可，无需加载；" +
+                    "也不要改用 ${AgentToolGroupCatalog.CALL} 转发本组工具。" +
+                    "工具列表里没有某个成员，说明它此刻被权限、档位或单工具禁用挡住。",
             )
         }
         val failure = unlockGroup(group)
@@ -711,12 +719,27 @@ internal class AgentLocalTools(
         // 会话级原生组的 schema 已在 `tools` 里：与 MCP 常驻工具同一条理由——经 tool_call 转发
         // 只会绕过主校验器的 schema 检查。旧行为会落到下面的 TOOL_GROUP_NOT_LOADED，模型被指示
         // 去开一个目录根本没宣传的组，白付一轮。
+        // 成员仍要按 usableToolsOf 复查：组是原生的，组内某个工具却可能因档位、权限或禁用集
+        // 没进目录，那时说「直接调用」只会把模型送进主校验器的「未声明」拒绝。
         if (groupId in nativeGroupIds) {
+            val nativeGroup = groupById(groupId)
+            val usable = nativeGroup?.let { usableToolsOf(it) }.orEmpty()
+            if (nativeGroup != null && requested !in usable) {
+                return textResult(
+                    errorResult(
+                        "TOOL_UNAVAILABLE",
+                        "工具「$requested」此刻不在工具列表里（被命令执行/写入档位、权限或单工具禁用挡住）。" +
+                            "组 $groupId 的其余工具已原生下发，可直接调用；本组可用：" +
+                            usable.joinToString(", "),
+                    ),
+                )
+            }
             return textResult(
                 errorResult(
                     "TOOL_ALREADY_AVAILABLE",
-                    "工具「$requested」所属组 $groupId 已常驻在工具列表中，直接调用即可；" +
-                        "tool_call 只用于尚未原生下发的延迟组里的工具。",
+                    "工具「$requested」所属组 $groupId 已随本轮目录原生下发，直接调用它即可；" +
+                        "tool_call 只用于尚未原生下发的延迟组里的工具。" +
+                        "若工具列表里没有它，说明它此刻被权限或档位挡住，不要重试。",
                 ),
             )
         }
@@ -878,11 +901,10 @@ internal class AgentLocalTools(
                 (unrestricted || decisionLimit == null || groupId in decisionLimit ||
                     AgentToolGroups.isMcpGroupId(groupId))
         }
-        // 候选工具再按「本设备此刻真能下发」预收窄（同 usableToolsOf 的判定）：
+        // 候选工具再按「本设备此刻真能下发」预收窄（与 usableToolsOf 同一套判定）：
         // 搜到一个永远无法交付的工具，解锁整组也只是白付一轮。
-        // MCP 工具不在注册表里，可交付性由快照决定，只应用单工具禁用集。
+        // MCP 工具不在注册表里，可交付性由快照决定，也不受文件档位约束。
         val snapshot = runCapabilitySnapshot()
-        val capabilities = snapshot.capabilities
         val disabled = snapshot.disabled
         val descriptions = toolSearchDescriptions()
         val hints = toolSearchHints()
@@ -894,7 +916,7 @@ internal class AgentLocalTools(
             group.toolNames
                 .filter { name ->
                     name !in disabled && name !in alwaysLoad &&
-                        (mcp || capabilities?.canDeliver(name) ?: true)
+                        (mcp || deliverableStaticTool(snapshot, name))
                 }
                 .map { name ->
                     AgentToolSearch.Candidate(
@@ -948,38 +970,52 @@ internal class AgentLocalTools(
      * 组内**本设备此刻真能下发**的工具子集。
      *
      * 目录在下发前还要经过 `AgentToolRequirements`（Root/LSPosed/ColorOS）、
-     * `AgentToolCapabilities`（无障碍、通知、用量、定位、日历）与单工具禁用集；
+     * `AgentToolCapabilities`（无障碍、通知、用量、定位、日历）、文件/命令档位与单工具禁用集；
      * 回执若照抄整组声明名，模型就会调用一批永远不会出现的工具。
      * 这里用同一套静态判定预先收窄，宁可少报也不多报。
      */
     private fun usableToolsOf(group: AgentToolGroup): List<String> {
         val snapshot = runCapabilitySnapshot()
-        // MCP 工具不在 AgentToolRequirements 注册表里（会判成 UNKNOWN_TOOL）：
+        // MCP 工具不在 AgentToolRequirements 注册表里（会判成 UNKNOWN_TOOL），也不受文件档位约束：
         // 可交付性由快照与单工具启停决定，这里只应用禁用集。
         if (AgentToolGroups.isMcpGroupId(group.id)) {
             return group.toolNames.filter { it !in snapshot.disabled }.sorted()
         }
         val capabilities = snapshot.capabilities ?: return emptyList()
         return group.toolNames
-            .filter { name -> name !in snapshot.disabled && capabilities.canDeliver(name) }
+            .filter { name -> name !in snapshot.disabled && deliverableStaticTool(snapshot, name) }
             .sorted()
     }
 
     /**
-     * run 内能力快照 + 单工具禁用集的短期记忆。
+     * 静态工具此刻能否交付：能力投影 + 文件/命令档位。
      *
-     * [usableToolsOf] / [searchTools] / [groupToolDocs] 每次都要回答「这台设备此刻能不能交付」，
-     * 而采集要问通知监听、AppOps、定位/日历权限与机型判定——一次 GUI 重活几十次 `tool_call`
-     * 就是几十次重复的系统查询。目录侧每轮仍重新采集（capabilitiesProvider），这里只服务
-     * 执行侧的回执名单与转发预检，因此用短 TTL 兜住「用户中途授权」：最多滞后
-     * [CAPABILITY_CACHE_TTL_MS]，不会把刚授权的能力一直判成不可用。
-     * 执行位置（[runSurface]）变化立即失效：虚拟屏可用性跟着它变。
+     * 回执名单（[usableToolsOf]）与搜索候选（[searchTools]）共用同一条判定，
+     * 避免两处各写一份过滤条件后漂移。
+     */
+    private fun deliverableStaticTool(snapshot: RunCapabilitySnapshot, name: String): Boolean =
+        (snapshot.capabilities?.canDeliver(name) ?: true) &&
+            AgentFileSystemTier.publishes(snapshot.fileSystemTier, name)
+
+    /**
+     * run 内能力快照 + 文件档位 + 单工具禁用集的短期记忆。
+     *
+     * [usableToolsOf] / [searchTools] 每次都要回答「这台设备此刻能不能交付」，而采集要问通知监听、
+     * AppOps、定位/日历权限与机型判定——一次 GUI 重活几十次 `tool_call` 就是几十次重复的系统查询。
+     * 目录侧每轮仍重新采集（capabilitiesProvider），这里只服务执行侧的回执名单与转发预检，
+     * 因此用短 TTL 兜住「用户中途授权」：最多滞后 [CAPABILITY_CACHE_TTL_MS]，
+     * 不会把刚授权的能力一直判成不可用。执行位置（[runSurface]）变化立即失效：虚拟屏可用性跟着它变。
+     *
+     * 档位与目录同源：`AGENT_SHELL_TOOLS` 关掉时目录不下发 `run_command` / `terminal`，
+     * 此前候选与回执名单却照列它们，模型照着调只会拿一次拒绝——执行侧另有
+     * [fileSystemTierError] 兜底，所以不是越权，只是白付一轮。
      */
     private data class RunCapabilitySnapshot(
         val surface: io.github.mangi.eta.agent.device.AgentTaskSurfaceMode,
         val capturedAt: Long,
         val capabilities: AgentToolCapabilities?,
         val disabled: Set<String>,
+        val fileSystemTier: AgentFileSystemTier.Tier,
     )
 
     @Volatile
@@ -1000,6 +1036,11 @@ internal class AgentLocalTools(
                 )
             }.getOrNull(),
             disabled = runCatching { Prefs.disabledTools() }.getOrDefault(emptySet()),
+            // 与 AgentToolCatalog 的 toolsFor 同一套入参：总闸取生效值，命令执行取用户开关。
+            fileSystemTier = AgentFileSystemTier.of(
+                terminalTools = terminalToolsEnabled(),
+                shellTools = Prefs.isEnabled(Prefs.Keys.AGENT_SHELL_TOOLS),
+            ),
         )
         capabilitySnapshot = fresh
         return fresh
