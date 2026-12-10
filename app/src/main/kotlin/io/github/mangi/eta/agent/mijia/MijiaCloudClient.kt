@@ -242,7 +242,11 @@ internal object MijiaCloudClient {
             setRequestProperty("Host", host)
             setRequestProperty("X-Client-BizId", "haapi")
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer $token")
+            // 注意：Bearer 后不能加空格。米家这套 HA 接口按 `Bearer<token>` 字面校验，
+            // 写成 `Bearer <token>` 会 401——换 Token 能成功，但首个业务请求必挂，
+            // 表现为「授权成功」后立刻「登录已失效 (401)」。口径见上游
+            // XiaoMi/ha_xiaomi_home `miot_cloud.py` 的 f'Bearer{token}'（v0.4.5~v0.5.0 均如此）。
+            setRequestProperty("Authorization", "Bearer$token")
             setRequestProperty("X-Client-AppId", OAUTH2_CLIENT_ID)
             setRequestProperty("User-Agent", userAgent(context))
         }
