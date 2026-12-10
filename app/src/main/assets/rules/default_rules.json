@@ -38,6 +38,15 @@
           "code_digits_only": false,
           "excluded_words": [],
           "sources": ["TEXT", "SMS", "NOTIFICATION"]
+        },
+        {
+          "id": "builtin-express-t4",
+          "name": "凭码到站取件",
+          "enabled": true,
+          "template": "凭{{code:alnum:4-40}}到",
+          "code_digits_only": false,
+          "excluded_words": [],
+          "sources": ["TEXT", "SMS", "NOTIFICATION"]
         }
       ]
     },

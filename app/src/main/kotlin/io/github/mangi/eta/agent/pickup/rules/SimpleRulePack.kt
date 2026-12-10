@@ -199,11 +199,19 @@ object SimpleRuleTemplateCompiler {
                     append("(?:-\\s*)*")
                 }
                 when (match.groupValues[1]) {
-                    "code" -> appendCodePattern(
-                        match.groupValues[2],
-                        codeDigitsOnly,
-                        atTemplateEnd = template.substring(match.range.last + 1).isBlank(),
-                    )
+                    "code" -> {
+                        // 短信/通知常把码值用引号或括号包起来：「凭「D2-2-2295」到…取件」
+                        // 「取件码【1234】」。包裹符只是排版分隔，不属于码值；模板作者
+                        // 不必为每种引号各写一条规则。这里同时接受开/闭两种符号，因为
+                        // 标签本身也可能被括起来（如「【取件码】1234」）。
+                        append(CODE_WRAPPER_PATTERN)
+                        appendCodePattern(
+                            match.groupValues[2],
+                            codeDigitsOnly,
+                            atTemplateEnd = template.substring(match.range.last + 1).isBlank(),
+                        )
+                        append(CODE_WRAPPER_PATTERN)
+                    }
                     "location" -> append("(.{1,100})")
                     // 用于吞掉链接、时间等会变化但不需要保存的片段，不创建捕获组。
                     "any" -> append("(?:.*?)")
@@ -335,6 +343,15 @@ object SimpleRuleTemplateCompiler {
      */
     internal const val CODE_CHARACTER_CLASS =
         "[[\\p{L}&&[^\\u4E00-\\u9FFF\\u3400-\\u4DBF\\uF900-\\uFAFF\\u3000-\\u303F\\uFF00-\\uFFEF]]\\p{N}.#_-]"
+
+    /**
+     * 码值外侧允许出现的一个包裹符。
+     *
+     * 与内置标签兜底的 [CODE_WRAPPER_CHARS] 保持同一套字符：中文引号/直角引号、
+     * 英文引号、方括号/圆括号与书名号。只匹配一个符号，避免把连续标点吞进码值。
+     */
+    private const val CODE_WRAPPER_PATTERN =
+        "[「」『』“”\"'‘’【】\\[\\]（）()〈〉《》]?"
 
     /**
      * 取件码后面紧跟着的常见动词/助词。
@@ -610,8 +627,16 @@ private fun extractLabeledCodes(text: String, template: String): List<Pair<Strin
         var index = text.indexOf(candidate)
         while (index >= 0) {
             var cursor = index + candidate.length
-            // 只跳过码值前面的分隔符，保留 1-2-3333 内部的连字符。
-            while (cursor < text.length && (text[cursor].isWhitespace() || text[cursor] in ":：-")) cursor++
+            // 只跳过码值前面的分隔符和包裹符，保留 1-2-3333 内部的连字符。
+            // 包裹符覆盖「凭「D2-2-2295」到…取件」这类短信写法，以及标签自身被
+            // 括起来的情况（「【取件码】1234」）。
+            while (cursor < text.length &&
+                (text[cursor].isWhitespace() ||
+                    text[cursor] in ":：-" ||
+                    text[cursor] in CODE_WRAPPER_CHARS)
+            ) {
+                cursor++
+            }
             val start = cursor
             while (cursor < text.length && isCodeCharacter(text[cursor])) cursor++
             val raw = text.substring(start, cursor)
@@ -623,6 +648,12 @@ private fun extractLabeledCodes(text: String, template: String): List<Pair<Strin
     }
     return codes
 }
+
+/**
+ * 码值外侧的包裹符：中文引号/直角引号、英文引号、方括号/圆括号与书名号。
+ * 只在标签与码值之间做一次性跳过，不进入码值本身。
+ */
+private const val CODE_WRAPPER_CHARS = "「」『』“”\"'‘’【】[]（）()〈〉《》"
 
 /** 码值允许出现的字符：非表意文字的字母或数字，以及常见分隔符。 */
 private fun isCodeCharacter(c: Char): Boolean =

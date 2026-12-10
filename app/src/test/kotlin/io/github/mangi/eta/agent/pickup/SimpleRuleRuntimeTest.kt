@@ -72,6 +72,43 @@ class SimpleRuleRuntimeTest {
     }
 
     @Test
+    fun `引号与方括号包裹的码值可识别`() {
+        SimpleRuleRuntime.replace(packWith("取件码{{code:alnum:1-40}}"))
+        assertEquals(listOf("D2-2-2295"), codes("取件码「D2-2-2295」，请及时领取"))
+        assertEquals(listOf("D2-2-2295"), codes("取件码【D2-2-2295】"))
+        assertEquals(listOf("A-2-7261"), codes("取件码\"A-2-7261\""))
+    }
+
+    @Test
+    fun `凭引号码到服务点取件`() {
+        // 「近邻宝」短信：凭「D2-2-2295」到一期综合楼服务点顺丰旁取件。
+        // 码值被直角引号包住，且码值与「取件」之间隔着地址，不能只靠
+        // 「凭码取件」模板，需要在码值后允许收尾动作词。
+        SimpleRuleRuntime.replace(packWith("凭{{code:alnum:4-40}}到"))
+        assertEquals(
+            listOf("D2-2-2295"),
+            codes("【近邻宝】凭「D2-2-2295」到一期综合楼服务点顺丰旁取件。"),
+        )
+    }
+
+    @Test
+    fun `空规则包从引号中兜底快递取件码`() {
+        SimpleRuleRuntime.replace(SimpleRulePack.empty())
+        val match = SimpleRuleRuntime.recognizeCurrent(
+            "【近邻宝】凭「D2-2-2295」到一期综合楼服务点顺丰旁取件。",
+            SimpleRuleSource.NOTIFICATION,
+        ).single()
+        assertEquals("D2-2-2295", match.code)
+        assertEquals(SimpleRuleCategory.EXPRESS, match.category)
+    }
+
+    @Test
+    fun `引号内的中文不会被当成取件码`() {
+        SimpleRuleRuntime.replace(packWith("取件码{{code:alnum:1-40}}"))
+        assertTrue(codes("取件码「请到驿站领取」").isEmpty())
+    }
+
+    @Test
     fun `同品牌同处重复命中被收敛`() {
         // 两条模板对同一段文本各命中一次：同品牌且起点几乎重合 → 只留一个。
         SimpleRuleRuntime.replace(

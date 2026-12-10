@@ -139,7 +139,10 @@ class PickupTwoPassEngine(private val context: Context) {
 
         // ═══ 类型判定：餐食 or 快递 ═══
         val foodWords = pack.enabledWords(WordType.FOOD)
-        val expressWords = pack.enabledWords(WordType.EXPRESS)
+        // 内置强信号不随用户词汇包缺失而失效：旧版本落盘的词汇包里没有「取件 / 快递」，
+        // 而短信通知与取件页经常只写「顺丰旁取件」「快递已到」，缺了这两个词就判不出
+        // 快递页，只能退化成全图猜码。与文本通道的内置标签兜底同一口径。
+        val expressWords = (pack.enabledWords(WordType.EXPRESS) + BUILT_IN_EXPRESS_WORDS).distinct()
         val auxiliaryWords = pack.enabledWords(WordType.AUXILIARY)
         val foodHits = findKeywordBlocks(pass1Lines, foodWords)
         val expressHits = findKeywordBlocks(pass1Lines, expressWords)
@@ -703,19 +706,31 @@ class PickupTwoPassEngine(private val context: Context) {
             val text = block.text.replace(" ", "").replace("\n", "")
             if (CONTACT_CONTEXT_WORDS.any { text.contains(it) }) continue
             if (mobileFull.containsMatchIn(text)) continue
+            val blockCandidates = mutableListOf<Pair<String, Float>>()
             if (text.isNotBlank() && shortPickupNum.matches(text) && text.toInt() !in 1900..2099) {
-                result.add(text to block.confidence)
-                continue
+                blockCandidates.add(text to block.confidence)
+            } else {
+                if (text.count { it.isDigit() } > 12) continue
+                for (p in listOf(digit, alnum, queue, slogan)) {
+                    val m = p.find(text) ?: continue
+                    val v = m.value
+                    if (timeLike.matches(v) || dateLike.matches(v) || phoneLike.matches(v)) continue
+                    if (v.length == 4 && v.all { it.isDigit() } && v.toInt() in 1900..2099) continue
+                    if (v.all { it.isLetter() } && v.length <= 6) continue
+                    blockCandidates.add(v to block.confidence)
+                }
             }
-            if (text.count { it.isDigit() } > 12) continue
-            for (p in listOf(digit, alnum, queue, slogan)) {
-                val m = p.find(text) ?: continue
-                val v = m.value
-                if (timeLike.matches(v) || dateLike.matches(v) || phoneLike.matches(v)) continue
-                if (v.length == 4 && v.all { it.isDigit() } && v.toInt() in 1900..2099) continue
-                if (v.all { it.isLetter() } && v.length <= 6) continue
-                result.add(v to block.confidence)
+            // 同一行里互相包含的候选只保留最长者：OCR 会把「D2-2-2295」同时切成
+            // 数字段「2295」与字母段「D2」，两者置信度相同，先入列的数字段会被
+            // maxByOrNull 选中，取件码就只剩半截。独立候选（如另一串订单号）不受影响。
+            val deduped = blockCandidates.filterNot { candidate ->
+                blockCandidates.any { other ->
+                    other !== candidate &&
+                        other.first.length > candidate.first.length &&
+                        other.first.contains(candidate.first, ignoreCase = true)
+                }
             }
+            result.addAll(deduped)
         }
         return result
     }
@@ -772,7 +787,10 @@ class PickupTwoPassEngine(private val context: Context) {
     companion object {
         fun defaultBrandNames(): List<String> = DEFAULT_BRANDS.map { it.first }
 
-        private val AMBIGUOUS_EXPRESS_KEYWORDS = setOf("请凭", "本人", "待取", "取货码")
+        private val AMBIGUOUS_EXPRESS_KEYWORDS = setOf("请凭", "本人", "待取", "取货码", "取件")
+
+        /** 无论词汇包如何配置都要生效的快递定位强信号（见 run 中的 expressWords）。 */
+        private val BUILT_IN_EXPRESS_WORDS = listOf("取件", "快递")
         private val FOOD_CONTEXT_WORDS = listOf("外卖", "取餐", "取茶", "餐号")
         const val TAG = "PickupTwoPassEngine"
         private const val MAX_CODES = 20
