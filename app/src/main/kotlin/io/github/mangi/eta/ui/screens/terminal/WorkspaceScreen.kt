@@ -179,8 +179,9 @@ internal fun WorkspaceScreen(onBack: () -> Unit) {
         }
     }
     LaunchedEffect(path, revision, linuxReady, distribution, backend) {
-        // 列举开始前先作废旧目录内容：加载期整组只显示指示器，不残留上一层结构。
-        entries = null
+        // 这里不作废旧条目：目录前进 / 后退与导入完成都在调用点先把 entries 置空，切目录仍会
+        // 整组出指示器。在这里清一次会把「删除成功后重列举同一目录」也变成 loading 帧——
+        // 条目全被摘掉，LazyListState 可见索引夹回 0，删完文件列表就跳回顶部。
         try {
             entries = if (linuxReady) {
                 val result = withContext(Dispatchers.IO) {

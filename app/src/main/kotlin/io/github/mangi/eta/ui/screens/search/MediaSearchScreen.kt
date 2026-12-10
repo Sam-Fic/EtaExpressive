@@ -316,24 +316,25 @@ internal fun MediaSearchScreen(
      * errorText 与旧结果都不动），last-wins。被取消方经 [searchGeneration] 判断
      * searching 复位归属，不会覆盖新检索的检索态。
      *
-     * [fromSlider] 为 true 是阈值滑杆松手触发的重检：空闲时走「静默原位更新」——旧结果
-     * 原位保留、不切 loading、不落搜索记录、不做流式分片，查询向量缓存命中后通常 <150ms，
-     * 瞬时失败保持旧结果不动；检索进行中（流式未完）则与显式检索相同，取消在途后按新
-     * 阈值重新流式（阈值是检索时参数，静默原位更新只对完整旧结果成立）。
+     * [silent] 为 true 是原位静默重检：阈值滑杆松手、批量操作（删除文件 / 移出索引 / 移动）
+     * 完成后的刷新都走这条——空闲时旧结果原位保留、不切 loading、不落搜索记录、不做流式分片，
+     * 查询向量缓存命中后通常 <150ms，瞬时失败保持旧结果不动；命中行的 item key 是 sourceKey，
+     * 消失的行由行内既有的 `animateItem` 淡出补位，滚动位置因此不被夹回顶部。
+     * 检索进行中（流式未完）则与显式检索相同，取消在途后重新流式（静默原位更新只对完整旧结果成立）。
      *
      * 显式检索走流式：先清旧结果出 loading，命中行按匹配度分片到达即渲染（[partialHits]），
      * 检索完成由完整结果接管——低阈值万级命中时首屏不再等全量 resolvePath 构建。
      */
-    fun runSearch(text: String = query.trim(), fromSlider: Boolean = false) {
+    fun runSearch(text: String = query.trim(), silent: Boolean = false) {
         if (text.isEmpty()) return
-        if (!fromSlider) {
+        if (!silent) {
             // 真正跑过检索的词就是有效检索：落一条搜索记录。
             recordSearch(text)
             // 检索是显式动作：触发后立刻收起键盘，结果区不再被输入法挤成半屏。
             focusManager.clearFocus()
         }
-        // 滑杆重检的静默原位更新只在空闲时成立；流式进行中滑杆松手与显式检索同路径重启。
-        val silentRecheck = fromSlider && !searching
+        // 静默原位更新只在空闲时成立；流式进行中松手/批量刷新与显式检索同路径重启。
+        val silentRecheck = silent && !searching
         // 换结果集先退出多选：旧结果上的勾选不延续到新结果。
         selectionMode = false
         selectedKeys = emptySet()
@@ -470,7 +471,9 @@ internal fun MediaSearchScreen(
                 context.getString(R.string.media_remove_index_done, targets.size),
                 Toast.LENGTH_LONG,
             ).show()
-            runSearch()
+            // 原位静默重检：索引行已删，新结果集就是旧结果减去这些条目，
+            // 列表不切 loading、滚动位置留在原处。
+            runSearch(silent = true)
         }
     }
 
@@ -511,7 +514,7 @@ internal fun MediaSearchScreen(
                 },
                 Toast.LENGTH_LONG,
             ).show()
-            runSearch()
+            runSearch(silent = true)
         }
     }
 
@@ -550,7 +553,7 @@ internal fun MediaSearchScreen(
                 )
             }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            runSearch()
+            runSearch(silent = true)
         }
     }
 
@@ -997,7 +1000,7 @@ internal fun MediaSearchScreen(
             onValueChangeFinished = {
                 EmbeddingModelStore.setSearchMinScore(context, minScore)
                 // 阈值是检索时参数：松手落盘后同词静默重检（向量缓存命中，近乎即时）。
-                runSearch(fromSlider = true)
+                runSearch(silent = true)
             },
             onDismiss = { showSettingsSheet = false },
         )

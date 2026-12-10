@@ -141,7 +141,9 @@ internal fun LinuxFilesScreen(
         val dir = rootfsDir ?: return@LaunchedEffect
         val dist = linuxDistribution ?: return@LaunchedEffect
         if (!installed) return@LaunchedEffect
-        entries = null
+        // 这里不作废旧条目：目录前进 / 后退与顶栏刷新都在调用点先把 entries 置空，加载期照样
+        // 整组出指示器。再在这里清一次会把「删除成功后重列举同一目录」也变成 loading 帧——
+        // 全部条目被摘掉，LazyListState 的可见索引夹回 0，删完一个文件列表就跳回顶部。
         listError = null
         val result = withContext(Dispatchers.IO) {
             LinuxFileExplorer.list(
