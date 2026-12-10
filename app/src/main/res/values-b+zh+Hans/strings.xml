@@ -1029,7 +1029,7 @@
   <string name="page_set_as_default_digital_assistant_dd2078">已设为默认数字助理</string>
   <string name="page_show_71b677">显示</string>
   <string name="page_sure_f526c8">确定</string>
-  <string name="page_system_default_assistant_576746">系统默认助手</string>
+  <string name="page_system_default_assistant_576746">厂商默认助手</string>
   <string name="page_take_a_screenshot_and_describe_the_current_screen_555fbd">截图并描述当前屏幕</string>
   <string name="page_testing_f43705">测试中……</string>
   <string name="page_the_accessibility_protection_backend_is_unavailable__e50b64">无障碍保护后端不可用，请确认 system 作用域已启用并重启</string>
@@ -1554,7 +1554,7 @@
   <string name="accessibility_protection_rejected">无障碍保护请求被系统拒绝</string>
   <string name="settings_write_failed">配置写入失败</string>
   <string name="status_processing">处理中……</string>
-  <string name="power_assistant_system_default">系统默认助手</string>
+  <string name="power_assistant_system_default">厂商默认助手</string>
   <string name="systemizer_already_system">Google App 已是系统 priv-app</string>
   <string name="systemizer_google_missing">未安装 Google App</string>
   <string name="systemizer_root_manager_missing">未检测到 Magisk 或 KernelSU（暂不支持 APatch）</string>

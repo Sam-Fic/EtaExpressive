@@ -1169,7 +1169,7 @@
   <string name="page_set_as_default_digital_assistant_dd2078">Set as default digital assistant</string>
   <string name="page_show_71b677">Show</string>
   <string name="page_sure_f526c8">Sure</string>
-  <string name="page_system_default_assistant_576746">System default assistant</string>
+  <string name="page_system_default_assistant_576746">Vendor default assistant</string>
   <string name="page_take_a_screenshot_and_describe_the_current_screen_555fbd">Take a screenshot and describe the current screen</string>
   <string name="page_testing_f43705">Testing…</string>
   <string name="page_the_accessibility_protection_backend_is_unavailable__e50b64">The accessibility protection backend is unavailable. Enable the system scope and restart</string>
@@ -1533,7 +1533,7 @@
   <string name="accessibility_protection_rejected">The system rejected the accessibility protection request</string>
   <string name="settings_write_failed">Couldn\'t save settings</string>
   <string name="status_processing">Processing…</string>
-  <string name="power_assistant_system_default">System default assistant</string>
+  <string name="power_assistant_system_default">Vendor default assistant</string>
   <string name="systemizer_already_system">Google App is already a system priv-app</string>
   <string name="systemizer_google_missing">Google App is not installed</string>
   <string name="systemizer_root_manager_missing">Magisk or KernelSU was not detected (APatch is not supported yet)</string>

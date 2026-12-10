@@ -102,7 +102,7 @@ Provider 层支持 OpenAI-compatible Chat Completions、Responses API 和 Anthro
 提供商配置中的“自定义请求头”默认折叠，可添加、编辑和删除名称/值对，保存后用于模型列表与对话请求；“测试连接”会使用尚未保存的配置。支持覆盖 `User-Agent`，认证和传输请求头仍由 EtaExpressive 管理。连接 OpenCode 官方端点时，EtaExpressive 会自动为每段对话发送稳定的 `x-opencode-session`，无需手动填写；默认客户端标识仍为 `Eta`。
 
 ## 系统助手入口
-- **长按电源键**：选择唤起系统默认助手、Gemini 或 EtaExpressive。
+- **长按电源键**：选择唤起厂商默认助手、Gemini 或 EtaExpressive。
 - **EtaExpressive 系统助手**：从电源键入口打开 EtaExpressive 文字对话面板，支持屏幕上下文与连续追问。
 - **小布 / 超级小爱接管**：保留厂商助手的电源键入口，并将请求路由至 EtaExpressive，使用您自行配置的模型。
 

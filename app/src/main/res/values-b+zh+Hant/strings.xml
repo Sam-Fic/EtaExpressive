@@ -1138,7 +1138,7 @@
   <string name="page_set_as_default_digital_assistant_dd2078">已設為預設數位助理</string>
   <string name="page_show_71b677">顯示</string>
   <string name="page_sure_f526c8">確定</string>
-  <string name="page_system_default_assistant_576746">系統預設助手</string>
+  <string name="page_system_default_assistant_576746">廠商預設助手</string>
   <string name="page_take_a_screenshot_and_describe_the_current_screen_555fbd">截圖並描述當前螢幕</string>
   <string name="page_testing_f43705">測試中……</string>
   <string name="page_the_accessibility_protection_backend_is_unavailable__e50b64">無障礙保護後端不可用，請確認 system 作用域已啟用並重新啟動</string>
@@ -1663,7 +1663,7 @@
   <string name="accessibility_protection_rejected">系統拒絕了無障礙保護要求</string>
   <string name="settings_write_failed">無法儲存設定</string>
   <string name="status_processing">處理中……</string>
-  <string name="power_assistant_system_default">系統預設助理</string>
+  <string name="power_assistant_system_default">廠商預設助理</string>
   <string name="systemizer_already_system">Google App 已是系統 priv-app</string>
   <string name="systemizer_google_missing">尚未安裝 Google App</string>
   <string name="systemizer_root_manager_missing">未偵測到 Magisk 或 KernelSU（暫不支援 APatch）</string>
