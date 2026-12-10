@@ -157,6 +157,8 @@ class ContextOverheadBudgetTest {
         // 上界：所有开关打开、所有组都被模型打开、并带上关闭说明——最坏的一轮。
         // 上一次实测 42056（system 9512 + tools 32544 / 153 个工具）：关闭说明改为按组
         // 声明「不可用」后多了约 171 token（见 screenOffKeepsTheDisabledPrefixUnderBudget）。
+        // 本轮实测 43468（system 9701 + tools 33767 / 155 个工具）：比上一轮 +1412，主要来源是
+        // 个人组新增的常驻工具 schema pickup_rule（取码识别规则）带来的 schema 与提示词增量。
         // 这一轮所有组都在场，所以按组门禁的三条指引照旧付费，省下的只有委派结果规则
         // （本 run 尚未派发，−750）、重复的一句细节处理、以及 personalTools=false 时的习惯分析句。
         // 换句话说：最坏一轮的天花板几乎没动，压的是**第一轮**和**用不到的组**。
@@ -167,7 +169,7 @@ class ContextOverheadBudgetTest {
             withDisabledNotice = true,
             openedToolGroups = AgentToolGroups.allIds,
         )
-        assertTrue("all-opened prefix grew to ${allOpened}", allOpened.total <= 42_500)
+        assertTrue("all-opened prefix grew to ${allOpened}", allOpened.total <= 44_000)
     }
 
     @Test

@@ -41,13 +41,15 @@ class AgentDeviceToolCatalogTest {
         // 日程组的工具本体被延迟，但个人数据开关开着，所以目录里留一个 tools_use_group
         // 供模型打开它。少了这个入口，日程能力就永远开不出来。
         // tools_search（按工具渐进加载档）与 tools_use_group 同一门面：有可打开组即常驻下发。
+        // pickup_code / pickup_rule 走自己的门禁，不随延迟组收起：个人数据开关放行即常驻。
         assertEquals(
             AgentDeviceToolCatalog.personalReadToolNames() +
                 AgentDeviceToolCatalog.deviceStateReadToolNames() +
                 setOf(AgentMediaSearchToolCatalog.SEARCH_MEDIA) +
                 AgentToolGroupCatalog.USE_GROUP +
                 AgentToolSearchCatalog.SEARCH +
-                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE),
+                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE) +
+                setOf(AgentPickupRuleToolCatalog.PICKUP_RULE),
             personalOnly,
         )
 
@@ -79,7 +81,8 @@ class AgentDeviceToolCatalogTest {
                 AgentDeviceToolCatalog.deviceStateReadToolNames() +
                 setOf(AgentMediaSearchToolCatalog.SEARCH_MEDIA) +
                 AgentToolGroups.CALENDAR_GROUP.toolNames +
-                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE),
+                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE) +
+                setOf(AgentPickupRuleToolCatalog.PICKUP_RULE),
             names(deviceTools = false, personalTools = true),
         )
     }
@@ -99,7 +102,8 @@ class AgentDeviceToolCatalogTest {
                 setOf(AgentMediaSearchToolCatalog.SEARCH_MEDIA) +
                 AgentToolGroupCatalog.USE_GROUP +
                 AgentToolSearchCatalog.SEARCH +
-                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE),
+                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE) +
+                setOf(AgentPickupRuleToolCatalog.PICKUP_RULE),
             withheld,
         )
 

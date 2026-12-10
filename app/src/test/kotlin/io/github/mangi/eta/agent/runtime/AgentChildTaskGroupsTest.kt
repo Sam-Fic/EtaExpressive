@@ -61,12 +61,15 @@ class AgentChildTaskGroupsTest {
         val id = "handoff-task"
         val call = AgentModelClient.ToolCall("get", "get_task_result", JSONObject().put("task_id", id).toString())
         val resultMethod = owner.javaClass.declaredMethods.single { it.name == "result" }.apply { isAccessible = true }
+        // result() 第 4 个参数是取消信号（cancelled: () -> Boolean，默认「不取消」）。反射调用不吃
+        // Kotlin 默认值，必须显式传：不传会 IllegalArgumentException: wrong number of arguments。
+        val neverCancelled: () -> Boolean = { false }
         try {
             set(group, "retiring", true)
-            val pending = resultMethod.invoke(owner, group, id, call) as AgentModelClient.ToolResult
+            val pending = resultMethod.invoke(owner, group, id, call, neverCancelled) as AgentModelClient.ToolResult
             assertEquals("TASK_RESULT_PENDING", JSONObject(pending.content).getString("code"))
             synchronized(owner) { set(group, "snapshots", mapOf(id to record(id, "project", "workspace"))) }
-            val archived = resultMethod.invoke(owner, group, id, call) as AgentModelClient.ToolResult
+            val archived = resultMethod.invoke(owner, group, id, call, neverCancelled) as AgentModelClient.ToolResult
             assertEquals(id, JSONObject(archived.content).getString("task_id"))
         } finally { synchronized(owner) { groups().remove(generation) } }
     }
