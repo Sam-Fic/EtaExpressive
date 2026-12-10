@@ -145,11 +145,6 @@ internal fun SubAgentSettingsScreen(
                                         icon = subAgentRoleIcon(profile.role),
                                         description = stringResource(R.string.sas_open_agent_for, profile.name),
                                         enabled = catalogEditable,
-                                        badge = if (!profile.enabled) {
-                                            stringResource(R.string.sas_disabled_badge)
-                                        } else {
-                                            null
-                                        },
                                         onClick = { onOpenAgent(profile.id, false) },
                                         trailing = {
                                             EtaSwitch(
