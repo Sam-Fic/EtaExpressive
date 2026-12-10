@@ -139,10 +139,9 @@ class PickupTwoPassEngine(private val context: Context) {
 
         // ═══ 类型判定：餐食 or 快递 ═══
         val foodWords = pack.enabledWords(WordType.FOOD)
-        // 内置强信号不随用户词汇包缺失而失效：旧版本落盘的词汇包里没有「取件 / 快递」，
-        // 而短信通知与取件页经常只写「顺丰旁取件」「快递已到」，缺了这两个词就判不出
-        // 快递页，只能退化成全图猜码。与文本通道的内置标签兜底同一口径。
-        val expressWords = (pack.enabledWords(WordType.EXPRESS) + BUILT_IN_EXPRESS_WORDS).distinct()
+        // 「取件 / 快递」由 PickupWordRuleRepository 的一次性迁移补进旧规则包；
+        // 迁移完成后这里完全尊重用户词表，停用/删除即真正生效。
+        val expressWords = pack.enabledWords(WordType.EXPRESS)
         val auxiliaryWords = pack.enabledWords(WordType.AUXILIARY)
         val foodHits = findKeywordBlocks(pass1Lines, foodWords)
         val expressHits = findKeywordBlocks(pass1Lines, expressWords)
@@ -788,9 +787,6 @@ class PickupTwoPassEngine(private val context: Context) {
         fun defaultBrandNames(): List<String> = DEFAULT_BRANDS.map { it.first }
 
         private val AMBIGUOUS_EXPRESS_KEYWORDS = setOf("请凭", "本人", "待取", "取货码", "取件")
-
-        /** 无论词汇包如何配置都要生效的快递定位强信号（见 run 中的 expressWords）。 */
-        private val BUILT_IN_EXPRESS_WORDS = listOf("取件", "快递")
         private val FOOD_CONTEXT_WORDS = listOf("外卖", "取餐", "取茶", "餐号")
         const val TAG = "PickupTwoPassEngine"
         private const val MAX_CODES = 20

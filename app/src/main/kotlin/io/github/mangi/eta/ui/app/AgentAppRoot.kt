@@ -843,6 +843,41 @@ fun AgentAppRoot(
         agentState.createConversation()
     }
 
+    /**
+     * 从取码规则页/记录弹窗把问题交给助手：新建本机会话并立即发送提示词（可带截图）。
+     *
+     * 必须先 pin 新会话 id 再跳 Home，否则 Home entry 的调度台兜底会把新会话换掉；
+     * 用 replace 而不是 push，避免留下 Home → Chat 两层返回栈。
+     * 有截图时先等图片写入 pendingImages 再发送，保证图片与提示词在同一条消息里。
+     */
+    fun openPickupRuleAssistant(prompt: String, imageUris: List<String> = emptyList()) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        agentState.selectLocalTarget()
+        val previousId = agentState.conversationPaneState.selectedConversationId
+        agentState.createConversation()
+        val newId = agentState.conversationPaneState.selectedConversationId
+        if (newId == null || newId == previousId) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.pickup_rules_assistant_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        homeEntryPinnedConversationId = newId
+        navigator.replace(AppRoute.Home)
+        if (imageUris.isEmpty()) {
+            agentState.sendCurrentMessage(prompt)
+        } else {
+            // 图片必须先落盘进 pendingImages，sendCurrentMessage 才会把它们一起送出。
+            uiScope.launch {
+                agentState.attachImagesAwait(imageUris)
+                agentState.sendCurrentMessage(prompt)
+            }
+        }
+    }
+
     // 抽屉与管理页（AppRoute.ManageChats）共用的会话动作流：重命名 / 删除 / 移动到分类的
     // 目标弹窗与导出流程全部宿主在本组件——busy 守卫、确认弹窗、ActivityResultLauncher
     // 不随入口复制，两条入口链路指向同一份目标状态。
@@ -1980,6 +2015,27 @@ fun AgentAppRoot(
             }
             entry<AppRoute.PickupCodes>(swipeDismiss = navSwipeDismiss) {
                 io.github.mangi.eta.ui.screens.pickup.PickupCodesScreen(
+                    onBack = ::popRoute,
+                    onOpenRules = { pushRoute(AppRoute.PickupRules) },
+                    onAskAssistant = { prompt -> openPickupRuleAssistant(prompt) },
+                )
+            }
+            entry<AppRoute.PickupRules>(swipeDismiss = navSwipeDismiss) {
+                io.github.mangi.eta.ui.screens.pickup.PickupRulesScreen(
+                    onBack = ::popRoute,
+                    onOpenBrand = { brandId -> pushRoute(AppRoute.PickupRuleBrand(brandId)) },
+                    onOpenWords = { pushRoute(AppRoute.PickupRuleWords) },
+                    onAskAssistant = { prompt, images -> openPickupRuleAssistant(prompt, images) },
+                )
+            }
+            entry<AppRoute.PickupRuleBrand>(swipeDismiss = navSwipeDismiss) { route ->
+                io.github.mangi.eta.ui.screens.pickup.PickupRuleBrandScreen(
+                    brandId = route.brandId,
+                    onBack = ::popRoute,
+                )
+            }
+            entry<AppRoute.PickupRuleWords>(swipeDismiss = navSwipeDismiss) {
+                io.github.mangi.eta.ui.screens.pickup.PickupRuleWordsScreen(
                     onBack = ::popRoute,
                 )
             }

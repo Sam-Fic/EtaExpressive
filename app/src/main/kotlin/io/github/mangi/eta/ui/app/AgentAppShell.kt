@@ -489,6 +489,9 @@ private fun titleForRoute(route: AppRoute?, currentConversationTitle: String? = 
         if (route.serverId == null) stringResource(R.string.remote_agents_new_title)
         else stringResource(R.string.remote_agents_edit_title)
     is AppRoute.PickupCodes -> stringResource(R.string.settings_pickup_codes_title)
+    is AppRoute.PickupRules -> stringResource(R.string.settings_pickup_rules_title)
+    is AppRoute.PickupRuleBrand -> stringResource(R.string.pickup_rules_brand_title)
+    is AppRoute.PickupRuleWords -> stringResource(R.string.pickup_rules_words_title)
     null -> stringResource(R.string.app_name)
 }
 

@@ -58,6 +58,7 @@ class AgentLocalToolsGroupCallTest {
         mcpUnavailable: Map<String, String> = emptyMap(),
         searchDescriptions: Map<String, String> = emptyMap(),
         openedGroups: Set<String> = emptySet(),
+        nativeGroups: Set<String> = emptySet(),
     ): AgentLocalTools = AgentLocalTools(
         context = RuntimeEnvironment.getApplication() as Context,
         logger = NoOpLogger,
@@ -74,6 +75,7 @@ class AgentLocalToolsGroupCallTest {
         mcpUnavailableServers = { mcpUnavailable },
         toolSearchDescriptions = { searchDescriptions },
         initiallyOpenedToolGroups = openedGroups,
+        nativeGroupsProvider = { nativeGroups },
     )
 
     private fun mcpServer(): AgentToolGroup = AgentToolGroup(
@@ -394,6 +396,64 @@ class AgentLocalToolsGroupCallTest {
                 ).content,
             )
             assertEquals("NO_MATCHING_TOOLS", searched.getString("code"))
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun nativeGroupToolIsNeitherSearchableNorForwardable() {
+        // 会话级原生组的 schema 已在 tools 里：目录的组索引与枚举都不宣传它，
+        // 执行侧必须读同一份快照——否则模型会搜到一批本就能直接调用的工具，
+        // 或被 TOOL_GROUP_NOT_LOADED 指示去开一个目录根本没宣传的组。
+        val tools = tools(nativeGroups = setOf(AgentToolGroups.TERMINAL_GROUP.id))
+        try {
+            assertEquals(
+                "原生组不该再被当延迟组打开",
+                "TOOL_ALREADY_AVAILABLE",
+                open(tools, AgentToolGroups.TERMINAL_GROUP.id).getString("code"),
+            )
+            val forwarded = forward(tools, "stat_file", JSONObject().put("path", "/sdcard"))
+            assertEquals("TOOL_ALREADY_AVAILABLE", forwarded.getString("code"))
+            assertTrue(forwarded.getString("message").contains("直接调用"))
+
+            val searched = JSONObject(
+                tools.execute(
+                    AgentModelClient.ToolCall(
+                        "search-1",
+                        AgentToolSearchCatalog.SEARCH,
+                        JSONObject().put("query", "select:stat_file").toString(),
+                    ),
+                ).content,
+            )
+            assertEquals("已常驻的工具不该出现在搜索结果里", "NO_MATCHING_TOOLS", searched.getString("code"))
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun deferredGroupStaysSearchableAndForwardableWhenNothingIsNative() {
+        // 反向护栏：没进原生集合时行为与既有完全一致——搜索仍能解锁组，转发仍按组内真实 schema 校验。
+        val tools = tools()
+        try {
+            val searched = JSONObject(
+                tools.execute(
+                    AgentModelClient.ToolCall(
+                        "search-1",
+                        AgentToolSearchCatalog.SEARCH,
+                        JSONObject().put("query", "select:stat_file").toString(),
+                    ),
+                ).content,
+            )
+            assertTrue(searched.getBoolean("ok"))
+            assertEquals(
+                AgentToolGroups.TERMINAL_GROUP.id,
+                searched.getJSONArray("matches").getJSONObject(0).getString("group"),
+            )
+            // 命中即解锁：缺 path 的调用现在该走到参数校验，而不是「组还没加载」。
+            assertEquals(
+                "INVALID_ARGUMENT",
+                forward(tools, "stat_file", JSONObject()).getString("code"),
+            )
         } finally {
             tools.close()
         }

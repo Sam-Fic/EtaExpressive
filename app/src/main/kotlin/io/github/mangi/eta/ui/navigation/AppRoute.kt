@@ -297,6 +297,18 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object PickupCodes : AppRoute
 
+    /** 取码识别规则总览：反馈入口、文本规则品牌列表、截图定位词入口。 */
+    @Serializable
+    data object PickupRules : AppRoute
+
+    /** 单个取码品牌的模板列表与字段编辑。 */
+    @Serializable
+    data class PickupRuleBrand(val brandId: String) : AppRoute
+
+    /** 截图 OCR 的三组定位词管理。 */
+    @Serializable
+    data object PickupRuleWords : AppRoute
+
     /**
      * 宽屏设置页右栏的兜底空态。
      *

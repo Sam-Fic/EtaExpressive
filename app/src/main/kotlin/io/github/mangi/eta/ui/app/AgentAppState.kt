@@ -6303,54 +6303,66 @@ internal class AgentAppState(
     }
 
     fun attachImage(uri: String) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val image = AgentImageCodec.fromReference(
-                    context = appContext,
-                    value = uri,
-                    source = "user_attach",
-                )
-                if (image == null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            appContext,
-                            appContext.getString(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                    return@launch
-                }
-                val preview = AgentImageCodec.previewFromReference(appContext, image) ?: image
-                // 预算估算用原图尺寸（不是 1024 预览）；fromReference 通常已带边界，
-                // data URL 等缺失时再只读解码一次边界。
-                val srcWidth = image.width
-                val srcHeight = image.height
-                val bounds = if (srcWidth != null && srcHeight != null && srcWidth > 0 && srcHeight > 0) {
-                    srcWidth to srcHeight
-                } else {
-                    AgentImageCodec.boundsOfReference(appContext, image.reference)
-                }
-                val pending = PendingImageUi(
-                    id = "img-${UUID.randomUUID()}",
-                    // 后续发送使用首次读取后的稳定引用，不再依赖 ROM Photo Picker URI 的授权生命周期。
-                    uri = image.reference,
-                    dataUrl = preview.reference,
-                    mimeType = image.mimeType,
-                    widthPx = bounds?.first,
-                    heightPx = bounds?.second,
-                )
+        scope.launch(Dispatchers.IO) { stageImageAttachment(uri) }
+    }
+
+    /**
+     * 顺序写入待发送图片并等待完成：取码规则反馈要在新会话里「先图片、后提示词」。
+     * [attachImage] 是 fire-and-forget，不等落盘就发送会让图片晚于消息出现。
+     */
+    suspend fun attachImagesAwait(uris: List<String>) {
+        withContext(Dispatchers.IO) {
+            uris.forEach { uri -> stageImageAttachment(uri) }
+        }
+    }
+
+    private suspend fun stageImageAttachment(uri: String) {
+        try {
+            val image = AgentImageCodec.fromReference(
+                context = appContext,
+                value = uri,
+                source = "user_attach",
+            )
+            if (image == null) {
                 withContext(Dispatchers.Main) {
-                    updateCurrentConversation(homeState.copy(pendingImages = homeState.pendingImages + pending))
+                    Toast.makeText(
+                        appContext,
+                        appContext.getString(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
-            } finally {
-                val selectedUri = Uri.parse(uri)
-                if (selectedUri.scheme == ContentResolver.SCHEME_CONTENT) {
-                    runCatching {
-                        appContext.contentResolver.releasePersistableUriPermission(
-                            selectedUri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                        )
-                    }
+                return
+            }
+            val preview = AgentImageCodec.previewFromReference(appContext, image) ?: image
+            // 预算估算用原图尺寸（不是 1024 预览）；fromReference 通常已带边界，
+            // data URL 等缺失时再只读解码一次边界。
+            val srcWidth = image.width
+            val srcHeight = image.height
+            val bounds = if (srcWidth != null && srcHeight != null && srcWidth > 0 && srcHeight > 0) {
+                srcWidth to srcHeight
+            } else {
+                AgentImageCodec.boundsOfReference(appContext, image.reference)
+            }
+            val pending = PendingImageUi(
+                id = "img-${UUID.randomUUID()}",
+                // 后续发送使用首次读取后的稳定引用，不再依赖 ROM Photo Picker URI 的授权生命周期。
+                uri = image.reference,
+                dataUrl = preview.reference,
+                mimeType = image.mimeType,
+                widthPx = bounds?.first,
+                heightPx = bounds?.second,
+            )
+            withContext(Dispatchers.Main) {
+                updateCurrentConversation(homeState.copy(pendingImages = homeState.pendingImages + pending))
+            }
+        } finally {
+            val selectedUri = Uri.parse(uri)
+            if (selectedUri.scheme == ContentResolver.SCHEME_CONTENT) {
+                runCatching {
+                    appContext.contentResolver.releasePersistableUriPermission(
+                        selectedUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
                 }
             }
         }
@@ -10282,6 +10294,7 @@ private fun toolItemCatalog(context: Context): List<ToolItemUi> = listOf(
         ToolItemUi("search_wechat_chat_images", context.getString(R.string.tool_ui_wechat_chat_pictures_72b268), context.getString(R.string.tool_ui_retrieve_recent_pictures_in_wechat_chat_picture__ab66f7)),
         ToolItemUi( "semantic_search_media", context.getString(R.string.tool_ui_semantic_search_media), context.getString(R.string.tool_ui_semantic_search_media_summary), ),
         ToolItemUi("pickup_code", context.getString(R.string.tool_ui_pickup_code), context.getString(R.string.tool_ui_pickup_code_summary)),
+        ToolItemUi("pickup_rule", context.getString(R.string.tool_ui_pickup_rule), context.getString(R.string.tool_ui_pickup_rule_summary)),
         ToolItemUi("search_notes", context.getString(R.string.tool_ui_search_notes), context.getString(R.string.tool_ui_search_notes_summary)),
     // ── extensions ──
         ToolItemUi("memory_write", context.getString(R.string.tool_ui_organize_memory_2b08eb), context.getString(R.string.tool_ui_partially_update_append_or_clear_long_term_memor_c1bab6)),

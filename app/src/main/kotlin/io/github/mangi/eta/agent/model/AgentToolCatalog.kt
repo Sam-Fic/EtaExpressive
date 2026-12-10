@@ -170,6 +170,8 @@ internal object AgentToolCatalog {
         if (personalTools) AgentMediaSearchToolCatalog.appendTo(emitted)
         // 取餐码同属个人数据组：读写 Eta 自有记录库，无 Root / 系统权限依赖。
         if (personalTools) AgentPickupCodeToolCatalog.appendTo(emitted)
+        // 取码识别规则：模型按用户反馈的原文创建/修正规则，落盘即生效。
+        if (personalTools) AgentPickupRuleToolCatalog.appendTo(emitted)
         // 只要存在「开关允许、但尚未打开」的组，就下发一个 tools_use_group。
         // 枚举只列这些组：全部打开、或开关全关时都不该出现一个必然失败或有多个空选项的工具。
         // 决策收窄（control）时再按 openableGroupLimit 过滤：提示里不能点名一个 gate 允许、

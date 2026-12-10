@@ -128,10 +128,12 @@ internal object AgentToolGroups {
     val PERSONAL_GROUP: AgentToolGroup = AgentToolGroup(
         id = "personal",
         summary = "Personal content: contacts, call log, SMS, personal notes and recordings, " +
-            "files and downloads, bills/todos/trips, chat images, semantic media search, pickup codes.",
+            "files and downloads, bills/todos/trips, chat images, semantic media search, pickup codes " +
+            "and pickup recognition rules.",
         toolNames = AgentDeviceToolCatalog.personalReadToolNames() +
             setOf(AgentMediaSearchToolCatalog.SEARCH_MEDIA) +
-            setOf(AgentPickupCodeToolCatalog.PICKUP_CODE),
+            setOf(AgentPickupCodeToolCatalog.PICKUP_CODE) +
+            setOf(AgentPickupRuleToolCatalog.PICKUP_RULE),
     )
 
     /**

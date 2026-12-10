@@ -47,6 +47,16 @@ object PickupCodeExtractor {
                 .also { cachedTwoPassEngine = it }
         }
 
+    /**
+     * 定位词保存后刷新已缓存的引擎规则。
+     *
+     * 引擎在内存里持有词汇包；不刷新的话，设置页或 Agent 工具刚改的定位词
+     * 要等进程重启才生效。尚未构造过引擎时无需处理——下次识别自然读到新规则。
+     */
+    internal suspend fun reloadWordRules() {
+        cachedTwoPassEngine?.reloadRules()
+    }
+
     /** 文本通道：外卖/快递通知、用户粘贴文本。多码场景（列表通知）返回多条。 */
     suspend fun fromText(
         context: Context,

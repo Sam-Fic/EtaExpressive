@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,7 +86,11 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun PickupCodesScreen(onBack: () -> Unit) {
+fun PickupCodesScreen(
+    onBack: () -> Unit,
+    onOpenRules: () -> Unit = {},
+    onAskAssistant: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -202,6 +207,14 @@ fun PickupCodesScreen(onBack: () -> Unit) {
                         } else {
                             null
                         },
+                    )
+                }
+                item {
+                    // 规则管理是取码设置的一部分：文本模板与截图定位词都在这里收口。
+                    EtaClickableRow(
+                        title = stringResource(R.string.settings_pickup_rules_title),
+                        summary = stringResource(R.string.pickup_rules_entry_summary),
+                        onClick = onOpenRules,
                     )
                 }
             }
@@ -499,6 +512,18 @@ fun PickupCodesScreen(onBack: () -> Unit) {
         PickupEditDialog(
             record = record,
             onDismiss = { editingRecord = null },
+            onReportMisrecognition = { target ->
+                editingRecord = null
+                onAskAssistant(
+                    context.getString(
+                        R.string.pickup_rules_record_feedback_prompt,
+                        target.code,
+                        target.orderType,
+                        target.brandName ?: context.getString(R.string.pickup_rules_record_no_brand),
+                        PickupRuleFeedbackPrompts.truncateRaw(target.fullText.orEmpty()),
+                    ),
+                )
+            },
             onConfirm = { code, orderType, brandName, pickupLocation ->
                 val id = record.id
                 scope.launch {
@@ -618,6 +643,7 @@ private fun PickupRecordRow(
 private fun PickupEditDialog(
     record: PickupCodeRecord,
     onDismiss: () -> Unit,
+    onReportMisrecognition: (PickupCodeRecord) -> Unit,
     onConfirm: (code: String, orderType: String, brandName: String, pickupLocation: String) -> Unit,
 ) {
     // 初始值随编辑目标重建：remember 锚定记录 id，换行编辑自动重置表单。
@@ -687,6 +713,12 @@ private fun PickupEditDialog(
                         onClick = { typeIndex = index },
                         label = { Text(text = type) },
                     )
+                }
+            }
+            // 只有通知/截图链路留下的原文才能让模型判断识别错在哪；手动录入没有原文。
+            if (!record.fullText.isNullOrBlank()) {
+                TextButton(onClick = { onReportMisrecognition(record) }) {
+                    Text(text = stringResource(R.string.pickup_rules_record_feedback))
                 }
             }
         },

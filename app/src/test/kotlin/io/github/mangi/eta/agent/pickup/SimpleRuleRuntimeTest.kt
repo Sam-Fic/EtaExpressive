@@ -109,6 +109,20 @@ class SimpleRuleRuntimeTest {
     }
 
     @Test
+    fun `草稿规则试跑不污染当前包`() {
+        SimpleRuleRuntime.replace(SimpleRulePack(name = "sentinel-pack"))
+        val draft = packWith("取件码{{code:alnum:4-40}}")
+        val matches = SimpleRuleRuntime.recognizeWith(
+            rulePack = draft,
+            rawText = "取件码「D2-2-2295」",
+            source = SimpleRuleSource.TEXT,
+        )
+        assertEquals(listOf("D2-2-2295"), matches.map { it.code })
+        // 试跑只读传入的包，进程级当前包仍是 sentinel。
+        assertEquals("sentinel-pack", SimpleRuleRuntime.current().name)
+    }
+
+    @Test
     fun `同品牌同处重复命中被收敛`() {
         // 两条模板对同一段文本各命中一次：同品牌且起点几乎重合 → 只留一个。
         SimpleRuleRuntime.replace(

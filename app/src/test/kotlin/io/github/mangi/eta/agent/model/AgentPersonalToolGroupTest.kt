@@ -90,7 +90,8 @@ class AgentPersonalToolGroupTest {
         val deviceState = AgentDeviceToolCatalog.deviceStateReadToolNames()
         assertEquals(emptySet<String>(), personal.intersect(deviceState))
         assertEquals(
-            personal + AgentMediaSearchToolCatalog.SEARCH_MEDIA + setOf(AgentPickupCodeToolCatalog.PICKUP_CODE),
+            personal + AgentMediaSearchToolCatalog.SEARCH_MEDIA +
+                setOf(AgentPickupCodeToolCatalog.PICKUP_CODE, AgentPickupRuleToolCatalog.PICKUP_RULE),
             AgentToolGroups.PERSONAL_GROUP.toolNames,
         )
         assertEquals(deviceState, AgentToolGroups.DEVICE_STATE_GROUP.toolNames)

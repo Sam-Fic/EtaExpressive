@@ -401,6 +401,33 @@ class SimpleRuleRepository(private val context: Context) {
         SimpleRuleRuntime.replace(draft)
     }
 
+    /**
+     * 串行化读改写：在文件锁内先读盘、再变换、最后写回。
+     *
+     * 设置页与 Agent 工具都会改规则；若各自 `load()` 后整包 `save()`，后写者会把
+     * 先写者的修改吞掉。这里把「读 → 改 → 写」放在同一个 `FILE_LOCK` 里，
+     * 让两个入口的增删改按顺序合并。
+     *
+     * 变换后的包不做整包严格校验：旧规则包里可能存在历史坏模板，整包 validate
+     * 会让任何一次保存都失败。调用方应只严格校验本次新增/修改的那一条规则。
+     */
+    suspend fun update(transform: (SimpleRulePack) -> SimpleRulePack): Result<SimpleRulePack> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val updated = synchronized(FILE_LOCK) {
+                    migrateOnce()
+                    val current = runCatching {
+                        SimpleRulePack.fromJson(JSONObject(ruleFile.readText()), validate = false)
+                    }.getOrElse { SimpleRulePack.empty() }
+                    transform(current)
+                        .copy(updatedAt = System.currentTimeMillis())
+                        .also(::saveBlocking)
+                }
+                SimpleRuleRuntime.replace(updated)
+                updated
+            }
+        }
+
     suspend fun importJson(text: String): Result<SimpleRulePack> = withContext(Dispatchers.IO) {
         runCatching {
             val imported = SimpleRulePack.fromJson(JSONObject(text), validate = true)
@@ -711,8 +738,22 @@ object SimpleRuleRuntime {
         source: SimpleRuleSource,
         sourcePackage: String? = null,
         qrData: String? = null,
+    ): List<SimpleRuleMatch> = recognizeWith(pack, rawText, source, sourcePackage, qrData)
+
+    /**
+     * 用指定规则包匹配，不读写进程级当前包。
+     *
+     * 供规则工具在保存前「用草稿规则试跑」：模型可以先拼出候选模板，
+     * 用它与真实原文回调比对，确认命中的码值正确后再落盘。
+     */
+    internal fun recognizeWith(
+        rulePack: SimpleRulePack,
+        rawText: String,
+        source: SimpleRuleSource,
+        sourcePackage: String? = null,
+        qrData: String? = null,
     ): List<SimpleRuleMatch> {
-        val currentPack = pack
+        val currentPack = rulePack
         val normalized = rawText.lineSequence().map(String::trim).filter(String::isNotBlank).joinToString(" ")
         logDebug("规则包: name=${currentPack.name}, schema=${currentPack.schemaVersion}, brands=${currentPack.brands.size}, source=${source.name}")
         if (normalized.isBlank()) {
