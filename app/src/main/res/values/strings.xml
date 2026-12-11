@@ -474,6 +474,9 @@
   <string name="pickup_ocr_card_disabled">On-device OCR is off. Enable it in Settings → Model providers → On-device OCR</string>
   <string name="pickup_ocr_card_running">Recognizing pickup codes on screen…</string>
   <string name="pickup_ocr_card_done">Screen pickup code recognition finished</string>
+  <string name="voice_pickup_feedback_prompt">A screen pickup code may be recognized incorrectly. Please check and fix the recognition rules.\n\nRecognized results:\n%1$s\n\nOriginal screen text:\n%2$s\n\nUse pickup_rule: call list first, preview the original text, then change at most one template or anchor word and preview again. Do not rewrite the whole pack or delete unrelated rules. If a screenshot is attached, read it to locate the actual code and anchor words. If pickup_rule is unavailable, tell me to enable the personal-data tool group in Settings</string>
+  <string name="voice_pickup_feedback_no_code">No pickup code recognized</string>
+  <string name="voice_pickup_feedback_raw_none">Not kept (see the attached screenshot)</string>
   <string name="pickup_ocr_card_none">No pickup codes recognized</string>
   <string name="pickup_ocr_card_dup">Recognized, but all codes are already in the pending list</string>
   <string name="pickup_ocr_card_no_code_on_screen">Engine ran without error but no code was matched (screen may contain no code)</string>

@@ -1075,6 +1075,9 @@
   <string name="pickup_ocr_card_disabled">端侧 OCR 已关闭；请到 设置 → 模型提供商 → 端侧 OCR 模型 开启</string>
   <string name="pickup_ocr_card_running">正在识别屏幕中的取码…</string>
   <string name="pickup_ocr_card_done">屏幕取码识别完成</string>
+  <string name="voice_pickup_feedback_prompt">屏幕取码可能识别有误，请检查并修正识别规则。\n\n本次识别结果：\n%1$s\n\n屏幕原文：\n%2$s\n\n请使用 pickup_rule 工具：先 list 查看规则，用 preview 对原文试跑；确认后最多新增或修改一条模板或定位词，再 preview 复核。不要重写整个规则包，不要删除无关规则。如果附带了截图，请直接查看截图核对码值与定位词。如果 pickup_rule 不可用，请提示我到设置中开启个人数据工具组</string>
+  <string name="voice_pickup_feedback_no_code">未识别到取码</string>
+  <string name="voice_pickup_feedback_raw_none">未保留（请查看附带的截图）</string>
   <string name="pickup_ocr_card_none">未识别到取码</string>
   <string name="pickup_ocr_card_dup">识别到取码，但均已在待取记录中</string>
   <string name="pickup_ocr_card_no_code_on_screen">引擎运行正常但未检出/未命中取码（屏幕上可能没有码）</string>

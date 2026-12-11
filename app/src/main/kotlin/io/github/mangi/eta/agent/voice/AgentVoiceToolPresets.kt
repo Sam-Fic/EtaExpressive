@@ -52,6 +52,15 @@ internal object AgentVoiceToolPresets {
     const val SCREEN_PICKUP_CODE = "screen_pickup_code"
 
     /**
+     * 屏幕取码结果卡的「识别有误」反馈：只下发取码规则与记录工具。
+     *
+     * 该预设不出现在快捷 chip 里，由「识别有误」预填后的首次提交使用；普通渐进加载
+     * 不保证首轮目录里有 `pickup_rule`，模型只能绕 tools_search。组开关与个人数据开关
+     * 仍然照常生效（关掉时本轮零工具，提示词让用户去设置开启）。
+     */
+    const val SCREEN_PICKUP_RULE = "screen_pickup_rule"
+
+    /**
      * 创建日程的最小闭环。
      *
      * 截图直接给出事项，当前时间由 Runtime 在系统提示里注入（[Preset.injectCurrentTime]），
@@ -85,6 +94,9 @@ internal object AgentVoiceToolPresets {
      */
     private val PICKUP_CODE_TOOLS: Set<String> = setOf("pickup_code")
 
+    /** 取码反馈的最小闭环：读改规则，必要时纠正记录。 */
+    private val PICKUP_RULE_TOOLS: Set<String> = setOf("pickup_rule") + PICKUP_CODE_TOOLS
+
     /** 预设 id → 本次运行可见的全部工具（空集合 = 纯对话，零工具）。 */
     private val toolSets: Map<String, Set<String>> = mapOf(
         SCREEN_TRANSLATE to emptySet(),
@@ -92,6 +104,7 @@ internal object AgentVoiceToolPresets {
         SCREEN_ORGANIZE to emptySet(),
         SCREEN_SOLVE to emptySet(),
         SCREEN_PICKUP_CODE to PICKUP_CODE_TOOLS,
+        SCREEN_PICKUP_RULE to PICKUP_RULE_TOOLS,
     )
 
     /**
@@ -106,6 +119,7 @@ internal object AgentVoiceToolPresets {
         SCREEN_ORGANIZE to emptySet(),
         SCREEN_SOLVE to emptySet(),
         SCREEN_PICKUP_CODE to emptySet(),
+        SCREEN_PICKUP_RULE to emptySet(),
     )
 
     /** 一次快捷功能运行要下发的工具与预开组。 */

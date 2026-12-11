@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CancelPresentation
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Summarize
@@ -148,6 +149,13 @@ internal data class EtaVoiceUiState(
     val phase: EtaVoicePhase = EtaVoicePhase.READY,
     val status: EtaVoiceStatus = EtaVoiceStatus.InputRequest,
     val screenContext: EtaScreenContextUiState = EtaScreenContextUiState(),
+    /**
+     * 最近一次纯本地取码卡可反馈时非空（值为卡片 id）。
+     *
+     * 不用布尔值：发送、重新识别、关窗都只需把 cardId 置空，反馈素材与入口天然一起失效，
+     * 不会出现「入口还在、素材已清」的半状态。
+     */
+    val pickupFeedbackCardId: String? = null,
 )
 
 internal sealed interface EtaVoiceStatus {
@@ -360,6 +368,8 @@ internal fun EtaVoicePanel(
     onScreenContextSelect: () -> Unit,
     onScreenContextRemove: () -> Unit,
     onScreenContextPreset: (ScreenContextPreset) -> Unit,
+    /** 屏幕取码结果卡的「识别有误」入口：服务侧负责预填提示词与截图。 */
+    onPickupFeedback: () -> Unit,
     onSubmit: (String) -> Unit,
     onStop: () -> Unit,
     onClose: () -> Unit,
@@ -520,6 +530,7 @@ internal fun EtaVoicePanel(
                     onScreenContextSelect = onScreenContextSelect,
                     onScreenContextRemove = onScreenContextRemove,
                     onScreenContextPreset = onScreenContextPreset,
+                    onPickupFeedback = onPickupFeedback,
                     onSubmit = {
                         keyboard?.hide()
                         onSubmit(it)
@@ -585,6 +596,7 @@ private fun BoxScope.AssistantPanel(
     onScreenContextSelect: () -> Unit,
     onScreenContextRemove: () -> Unit,
     onScreenContextPreset: (ScreenContextPreset) -> Unit,
+    onPickupFeedback: () -> Unit,
     onSubmit: (String) -> Unit,
     onStop: () -> Unit,
     onClose: () -> Unit,
@@ -871,6 +883,7 @@ private fun BoxScope.AssistantPanel(
                 onScreenContextSelect = onScreenContextSelect,
                 onScreenContextRemove = onScreenContextRemove,
                 onScreenContextPreset = onScreenContextPreset,
+                onPickupFeedback = onPickupFeedback,
                 onSubmit = { text ->
                     // 发送即重新锚定底部（对齐主界面 onSubmit 的语义）：用户主动发送要回到
                     // 末尾；服务注入的新消息不再重锚，上翻阅读不会被拽回去。
@@ -913,6 +926,7 @@ private fun AssistantComposer(
     onScreenContextSelect: () -> Unit,
     onScreenContextRemove: () -> Unit,
     onScreenContextPreset: (ScreenContextPreset) -> Unit,
+    onPickupFeedback: () -> Unit,
     onSubmit: (String) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -974,7 +988,28 @@ private fun AssistantComposer(
     val showScreenPresets = state.screenContext.phase == EtaScreenContextPhase.AVAILABLE &&
         state.screenContext.presetRankingSettled &&
         !hasDraftContent
+    // 取码结果页的反馈入口：只在最近一次纯本地取码卡可反馈、输入区没草稿、也没在跑的时候出现。
+    // 已有草稿时不显示，避免一键覆盖用户正在打的内容。
+    val showPickupFeedback = state.pickupFeedbackCardId != null &&
+        !hasDraftContent &&
+        !processing
     Column(modifier = modifier) {
+        AnimatedVisibility(
+            visible = showPickupFeedback,
+            enter = fadeIn(fadeEnterSpec) + expandVertically(shrinkTallSpec),
+            exit = fadeOut(fadeExitSpec) + shrinkVertically(shrinkTallSpec),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                PickupFeedbackChip(
+                    enabled = !processing,
+                    onClick = onPickupFeedback,
+                )
+            }
+        }
         ScreenContextAttachment(
             state = state.screenContext,
             enabled = !processing,
@@ -1212,6 +1247,25 @@ private fun AddScreenContextChip(
                 )
                 else -> Unit
             }
+        },
+    )
+}
+
+@Composable
+private fun PickupFeedbackChip(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    ScreenContextActionChip(
+        label = stringResource(R.string.pickup_rules_record_feedback),
+        enabled = enabled,
+        onClick = onClick,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Feedback,
+                contentDescription = null,
+                modifier = Modifier.size(SuggestionChipDefaults.IconSize),
+            )
         },
     )
 }

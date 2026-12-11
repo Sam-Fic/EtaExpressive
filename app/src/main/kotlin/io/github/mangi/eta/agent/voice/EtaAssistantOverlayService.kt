@@ -919,6 +919,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                         onScreenContextSelect = ::selectScreenContext,
                         onScreenContextRemove = ::removeScreenContext,
                         onScreenContextPreset = ::submitScreenContextPreset,
+                        onPickupFeedback = ::requestPickupFeedback,
                         onSubmit = { text -> submitInput(text) },
                         onStop = ::stopCurrentRun,
                         onClose = ::dismissAndStop,
@@ -1014,7 +1015,59 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         inputFocusRequestKey++
     }
 
+    /**
+     * 屏幕取码结果卡的「识别有误」入口：把反馈提示词预填进输入框，并挂上入口截图。
+     *
+     * 一次性消费：先清 cardId 与素材，防连点；预填协程用 token 作废迟到的结果。
+     * 图片先落盘、文本与键盘最后写：文本出现即接近可发送，不能让图片晚于消息。
+     */
+    private fun requestPickupFeedback() {
+        val material = pickupFeedback ?: return
+        if (material.cardId != uiState.pickupFeedbackCardId) return
+        val token = ++pickupFeedbackToken
+        pickupFeedback = null
+        pendingPickupFeedbackPreset = true
+        uiState = uiState.copy(pickupFeedbackCardId = null)
+        val prompt = getString(
+            R.string.voice_pickup_feedback_prompt,
+            formatPickupFeedbackResults(
+                material.recognizedLines,
+                getString(R.string.voice_pickup_feedback_no_code),
+            ),
+            pickupFeedbackRawText(
+                material.rawText,
+                getString(R.string.voice_pickup_feedback_raw_none),
+            ),
+        )
+        scope.launch {
+            material.screenshotReference?.let { composerState.attachImageAwait(it) }
+            withContext(Dispatchers.Main.immediate) {
+                if (token != pickupFeedbackToken) return@withContext
+                composerTextFieldState.setTextAndPlaceCursorAtEnd(prompt)
+                showKeyboard()
+            }
+        }
+    }
+
+    /** 任何一次发送、重新识别或关窗都清掉反馈素材与预设，避免入口/工具选择残留。 */
+    private fun clearPickupFeedback() {
+        pickupFeedback = null
+        pendingPickupFeedbackPreset = false
+        pickupFeedbackToken++
+        if (uiState.pickupFeedbackCardId != null) {
+            uiState = uiState.copy(pickupFeedbackCardId = null)
+        }
+    }
+
     private fun submitInput(prompt: String) {
+        // 取码反馈预填后的第一次提交强制下发 pickup_rule / pickup_code：
+        // 普通渐进加载不保证首轮目录里有它，模型只能绕 tools_search。
+        val toolPreset = if (pendingPickupFeedbackPreset) {
+            AgentVoiceToolPresets.SCREEN_PICKUP_RULE
+        } else {
+            ""
+        }
+        clearPickupFeedback()
         // 生成中：与应用内输入区一致。输入框保持可编辑，尾部按钮回到「发送」，
         // 此时提交的内容作为追加指令（steering）送进当前 run，而不是被丢弃。
         val runId = activeRunId
@@ -1042,7 +1095,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                 ),
             )
         }
-        submitPrompt(normalized)
+        submitPrompt(normalized, toolPreset = toolPreset)
     }
 
     /**
@@ -1159,6 +1212,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         }
 
     private fun submitPrompt(prompt: String, toolPreset: String = "") {
+        clearPickupFeedback()
         val normalized = prompt.trim()
         if (normalized.isBlank() || activeRunId != null) return
         val attachment = screenContextAttachment.takeIf { uiState.screenContext.selected }
@@ -2022,6 +2076,7 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
      * 屏幕上下文按 submitPrompt 同款口径消费，不额外发起 run。
      */
     private fun submitPickupPresetOcrDisabled() {
+        clearPickupFeedback()
         screenContextAttachment = null
         uiState = uiState.copy(
             screenContext = EtaScreenContextStateReducer.consume(),
@@ -2049,6 +2104,9 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
      */
     private fun submitPickupPresetPureLocal(attachment: EtaScreenContextAttachment) {
         val cardId = "pickup-ocr-${UUID.randomUUID()}"
+        // 入口截图只在这一帧内存里：卡片收尾时要留给「识别有误」做反馈附件。
+        val screenshotReference = attachment.image.reference
+        clearPickupFeedback()
         screenContextAttachment = null
         uiState = uiState.copy(
             screenContext = EtaScreenContextStateReducer.consume(),
@@ -2128,7 +2186,26 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                     // 收尾同时换掉卡片标题：argumentsSummary 是卡头 title（ChatMessageItem
                     // 3785 行口径），停在「正在识别…」会与终态正文自相矛盾。
                     val finishedTitle = getString(R.string.pickup_ocr_card_done)
+                    // 反馈素材按本轮 draft 采集：识别成功、全部重复、未识别/异常都可回看截图。
+                    // 窗口已拆时只更新卡片状态，不保留截图 data URL（OCR 可能在关窗后才收尾）。
+                    val panelAlive = windowView != null
+                    if (panelAlive) {
+                        pickupFeedback = EtaPickupFeedback(
+                            cardId = cardId,
+                            recognizedLines = drafts.map { draft ->
+                                listOfNotNull(
+                                    draft.code,
+                                    draft.orderType,
+                                    draft.brandName?.takeIf { it.isNotBlank() },
+                                    draft.pickupLocation?.takeIf { it.isNotBlank() },
+                                ).joinToString(" · ")
+                            },
+                            rawText = drafts.firstOrNull()?.fullText,
+                            screenshotReference = screenshotReference,
+                        )
+                    }
                     uiState = uiState.copy(
+                        pickupFeedbackCardId = cardId.takeIf { panelAlive },
                         messages = uiState.messages.map { message ->
                             if (message !is ToolActivityMessageUi || message.id != cardId) {
                                 message
@@ -2174,7 +2251,17 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
                         "message=${error.message.orEmpty().take(200)}",
                 )
                 withContext(Dispatchers.Main.immediate) {
+                    val panelAlive = windowView != null
+                    if (panelAlive) {
+                        pickupFeedback = EtaPickupFeedback(
+                            cardId = cardId,
+                            recognizedLines = emptyList(),
+                            rawText = null,
+                            screenshotReference = screenshotReference,
+                        )
+                    }
                     uiState = uiState.copy(
+                        pickupFeedbackCardId = cardId.takeIf { panelAlive },
                         messages = uiState.messages.map { message ->
                             if (message !is ToolActivityMessageUi || message.id != cardId) {
                                 message

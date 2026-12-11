@@ -277,35 +277,49 @@ internal class EtaAssistantComposerState(
     // ---- 附件 ----
 
     fun attachImage(uri: String) {
-        scope.launch {
-            try {
-                val image = AgentImageCodec.fromReference(appContext, uri, source = "user_attach")
-                if (image == null) {
-                    withContext(Dispatchers.Main) { toast(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978) }
-                    return@launch
-                }
-                val preview = AgentImageCodec.previewFromReference(appContext, image) ?: image
-                // 预算估算用原图尺寸（不是 1024 预览）；缺失时只读解码边界。
-                val srcWidth = image.width
-                val srcHeight = image.height
-                val bounds = if (srcWidth != null && srcHeight != null && srcWidth > 0 && srcHeight > 0) {
-                    srcWidth to srcHeight
-                } else {
-                    AgentImageCodec.boundsOfReference(appContext, image.reference)
-                }
-                val pending = PendingImageUi(
-                    id = "img-${UUID.randomUUID()}",
-                    // 发送使用首次读取后的稳定引用，不再依赖 ROM Photo Picker URI 的授权生命周期。
-                    uri = image.reference,
-                    dataUrl = preview.reference,
-                    mimeType = image.mimeType,
-                    widthPx = bounds?.first,
-                    heightPx = bounds?.second,
-                )
-                withContext(Dispatchers.Main) { pendingImages = pendingImages + pending }
-            } finally {
-                releasePersistableUriPermission(uri)
+        scope.launch { attachImageInternal(uri) }
+    }
+
+    /**
+     * 等待图片真正进入 [pendingImages] 再返回（屏幕取码反馈预填用）。
+     * 普通附件入口仍是 fire-and-forget 的 [attachImage]。
+     */
+    suspend fun attachImageAwait(uri: String): Boolean = attachImageInternal(uri)
+
+    private suspend fun attachImageInternal(uri: String): Boolean {
+        try {
+            val image = AgentImageCodec.fromReference(appContext, uri, source = "user_attach")
+            if (image == null) {
+                withContext(Dispatchers.Main) { toast(R.string.state_ui_unable_to_read_this_image_please_try_again_or_us_d94978) }
+                return false
             }
+            val preview = AgentImageCodec.previewFromReference(appContext, image) ?: image
+            // 预算估算用原图尺寸（不是 1024 预览）；缺失时只读解码边界。
+            val srcWidth = image.width
+            val srcHeight = image.height
+            val bounds = if (srcWidth != null && srcHeight != null && srcWidth > 0 && srcHeight > 0) {
+                srcWidth to srcHeight
+            } else {
+                AgentImageCodec.boundsOfReference(appContext, image.reference)
+            }
+            val pending = PendingImageUi(
+                id = "img-${UUID.randomUUID()}",
+                // 发送使用首次读取后的稳定引用，不再依赖 ROM Photo Picker URI 的授权生命周期。
+                uri = image.reference,
+                dataUrl = preview.reference,
+                mimeType = image.mimeType,
+                widthPx = bounds?.first,
+                heightPx = bounds?.second,
+            )
+            withContext(Dispatchers.Main) {
+                // 同一张图重复反馈时不叠两张：按稳定引用去重。
+                if (pendingImages.none { it.uri == pending.uri }) {
+                    pendingImages = pendingImages + pending
+                }
+            }
+            return true
+        } finally {
+            releasePersistableUriPermission(uri)
         }
     }
 
