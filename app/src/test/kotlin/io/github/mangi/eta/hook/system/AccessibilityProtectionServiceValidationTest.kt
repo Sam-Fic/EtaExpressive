@@ -1,5 +1,6 @@
 package io.github.mangi.eta.hook.system
 
+import io.github.mangi.eta.BuildConfig
 import android.Manifest
 import android.content.ComponentName
 import android.content.pm.ApplicationInfo
@@ -17,7 +18,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class AccessibilityProtectionServiceValidationTest {
     private val expected = ComponentName(
-        "io.github.mangi.eta",
+        // 安装包名语义：getServiceInfo 按 applicationId 解析（namespace 仍是 mangi.eta，
+        // 但组件查询走已安装包名，见 AccessibilityServiceEnforcer.APP_PACKAGE 的同源推导）。
+        BuildConfig.APPLICATION_ID,
         "com.google.android.accessibility.selecttospeak.SelectToSpeakService",
     )
 

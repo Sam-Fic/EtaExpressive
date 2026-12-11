@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.device
 
+import io.github.mangi.eta.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -247,7 +248,9 @@ class AgentTaskSurfaceModeTest {
         AgentTaskSurfaceMode.entries.forEach { mode ->
             listOf(true, false).forEach { installed ->
                 val text = AgentTaskSurface.handoffPromptClause(installed, mode)
-                assertTrue(text.contains("io.github.mangi.eta"))
+                // 自身包名由 BuildConfig.APPLICATION_ID 动态拼接（applicationId 语义，见
+                // AgentTaskSurface.selfAppClause），不写死字面量，换包名后仍成立。
+                assertTrue(text.contains(BuildConfig.APPLICATION_ID))
                 assertTrue(text.contains("不因ASK询问"))
                 assertTrue(text.contains("不把整轮改成前台"))
                 assertTrue(text.contains("task_surface_scope=self_app"))
