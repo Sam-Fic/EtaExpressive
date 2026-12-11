@@ -4,6 +4,63 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 <!-- Ordered newest-first; generated from git tag history. -->
 
+## [v5.8.0] - 2026-12-11
+
+**⚠️ 包名变更（Breaking Change）** — 本版起应用包名从 `io.github.mangi.eta` 改为 `io.github.samfic.etaexpressive`，
+与上游分叉为独立应用。**不会覆盖安装旧版**，两者可共存；**旧版数据不会自动迁移**，需要手动导出/导入一次（见下方迁移步骤）。
+若你是首次安装或只想保留新包，直接安装即可，无需迁移。
+
+### 如何从旧版（io.github.mangi.eta）迁移数据
+
+1. **打开旧版应用**（图标仍是原来的那个）→ 设置 → 数据备份 → **导出**，勾选「包含应用数据」保存备份文件。
+   - 建议**不要**勾选「Linux 环境」和已下载模型：这两样体积大且可重建，导出包更小、导入更稳。
+   - 需要保留 Linux 环境的话，在导入前先给新应用授予 Root 权限。
+2. **安装新版**（本版，包名 `io.github.samfic.etaexpressive`）。它会作为独立应用出现，不覆盖旧版。
+3. **打开新版** → 设置 → 数据备份 → **导入**，选择刚才导出的备份文件。
+   - 对话、提供商、助手、技能、MCP、配方、附件等会一并恢复。
+   - **API Key 需要重新填写**：密钥受系统安全机制保护、绑定旧包，无法跨包导出，这是 Android 的安全限制。
+4. **重新启用模块**：在 LSPosed 中为**新包**重新启用模块并勾选作用域（模块身份按包名注册，换包名后是全新未启用项），
+   同时建议停用旧包的模块，避免新旧同时 Hook 造成冲突。
+5. 重新授予无障碍、默认助手、电源键入口等系统级授权；Linux 环境如需要可在新应用内重新安装。
+
+导入时若「Linux 环境」或「模型」因缺少 Root / 空间等原因失败，新版**只跳过该项并在结果里提示原因**，
+不再因单个大件失败而回滚整包——核心数据照常生效。
+
+### Added
+
+- feat(hook): SystemUI 层放行焦点通知白名单，超级岛在更多场景稳定出现（778f429cd）
+
+- feat(hook): 电源键唤醒按主应用可见性分流，并提示超级小爱唤醒开关（fdaba515e）
+
+- feat(pickup): 屏幕取码结果页内一键反馈识别有误（65d45e4a3）
+
+- feat(agent): 工具渐进加载回执按预算带参数文档，中文关键词可搜（f643b9fff）
+
+### Fixed
+
+- **fix(app): 包名分叉为 `io.github.samfic.etaexpressive`**，安装包名身份引用全部改为动态推导，
+  修复新包跨应用绑定旧包服务、语音助手/无障碍登记失效等静默问题（699489b35）
+
+- fix(backup): 含配方的备份无法导入——暂存白名单漏了 `recipes/*.json`（3ddf381ee）
+
+- fix(backup): 导入不再因 Agent Runtime 不可用而直接拒绝（2a6143543）
+
+- fix(backup): Linux 环境与模型恢复失败改为跳过并上报，不拖垮整包（af2f6d3cf）
+
+- fix(i18n): 修复 `trace_chars_wan` 三语占位符不一致（8998f2cdf）
+
+- fix(tools): 米家设置页无状态时不再渲染空占位，消除开关卡与房间卡双倍间距（13ea699f8）
+
+- fix(voice): 取码反馈 chip 上提 20dp，收敛 composer 首行顶部空隙（b72f6e6a9）
+
+### Changed
+
+- chore(release): Release 草稿附件改名为 `EtaExpressive-<tag>-universal.apk`（772f099d4）
+
+- perf(chats): 会话管理页成员行懒挂载，消除首帧同步组合全部行（56fa7f136）
+
+- fix(hook): 「系统默认助手」改称「厂商默认助手」，消除歧义（8b63e89fc）
+
 ## [v5.7.9] - 2026-12-11
 
 v5.7.8 之后 25 个提交的功能与修复批（含发版 verify 暴露的 3 处过期断言同步）。功能上子代理媒体交付链路补齐（自动等待终态、桥接层透传交付物与取消信号）、取码识别规则完整链路、self-improving-agent 运行时底座、主页落点模式；
