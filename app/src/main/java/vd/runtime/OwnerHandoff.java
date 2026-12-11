@@ -1,6 +1,7 @@
 package vd.runtime;
 
 import android.content.Intent;
+import io.github.mangi.eta.BuildConfig;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.*;
@@ -683,7 +684,8 @@ final class OwnerHandoff {
             background.preflight();
             // ---- First side effect: launching the source-display anchor cover. ----
             String anchorUri="eta-vd-anchor://handoff/"+UUID.randomUUID().toString();
-            String anchorComponent="io.github.mangi.eta/io.github.mangi.eta.agent.device.VirtualDisplayAnchorActivity";
+            // 包名段绑 applicationId（am start -n 按安装包名解析）；类名段仍是真实 FQCN。
+            String anchorComponent=BuildConfig.APPLICATION_ID+"/io.github.mangi.eta.agent.device.VirtualDisplayAnchorActivity";
             phase="anchor:launch";
             sideEffects=true;
             OwnerShell.Result started=OwnerShell.run(new String[]{"/system/bin/am","start","--display",Integer.toString(source),"-n",anchorComponent,"-d",anchorUri,"-f",Integer.toString(0x18000000)},10000L,8192);

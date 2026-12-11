@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
+import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionProtocol
 import io.github.mangi.eta.core.ModuleLogger
 import io.github.mangi.eta.core.safeLogType
@@ -812,7 +813,9 @@ internal class AccessibilityServiceEnforcer(
     }
 
     private companion object {
-        const val APP_PACKAGE = "io.github.mangi.eta"
+        // 包名段绑 applicationId：SERVICE_COMPONENT 会写进 Settings.Secure 的
+        // ENABLED_ACCESSIBILITY_SERVICES，系统按安装包名解析；SERVICE_CLASS 是真实类名。
+        const val APP_PACKAGE = BuildConfig.APPLICATION_ID
         const val SERVICE_CLASS =
             "com.google.android.accessibility.selecttospeak.SelectToSpeakService"
         const val DISABLED = 0

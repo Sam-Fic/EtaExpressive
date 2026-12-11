@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.device
 
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.core.ModuleConfig
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -173,7 +174,7 @@ internal object AgentTaskSurface {
 
     private fun selfAppClause(named: (String) -> Boolean): String {
         val open = if (named("launch_app")) "launch_app 精确" else "精确"
-        return "仅当需要打开并操控Eta自身（io.github.mangi.eta）时，先直接 $open 自身包名：已解析自身目标在主屏前台打开，" +
+        return "仅当需要打开并操控Eta自身（${ModuleConfig.ETA_PACKAGE}）时，先直接 $open 自身包名：已解析自身目标在主屏前台打开，" +
             "随后仍针对Eta自身的界面操作是自身前台片段，不因ASK询问，不为自身调用 start_virtual_session，也不要用 ask_user 询问执行位置。" +
             "此例外不改基础偏好、不把整轮改成前台；打开其它应用仍按原ASK或后台选择执行。" +
             "task_surface_scope=self_app 的 task_surface=foreground 仅表示自身片段，base_task_surface 是普通应用基础位置。" +

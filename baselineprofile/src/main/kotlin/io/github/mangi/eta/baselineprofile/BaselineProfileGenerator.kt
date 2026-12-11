@@ -87,7 +87,9 @@ class BaselineProfileGenerator {
     }
 
     private companion object {
-        const val PACKAGE_NAME = "io.github.mangi.eta"
+        // Macrobenchmark 按 applicationId 安装/启动目标应用；本模块看不到 app 的 BuildConfig，
+        // 故此处必须与 app/build.gradle.kts 的 applicationId 保持一致（分叉后为 samfic 包名）。
+        const val PACKAGE_NAME = "io.github.samfic.etaexpressive"
         const val SWIPE_STEPS = 24
         const val MENU_CONTENT_DESCRIPTION = "Conversation history"
         const val SETTINGS_CONTENT_DESCRIPTION = "Settings"

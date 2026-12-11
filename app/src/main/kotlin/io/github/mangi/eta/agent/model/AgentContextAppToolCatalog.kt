@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.model
 
+import io.github.mangi.eta.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -77,7 +78,7 @@ internal object AgentContextAppToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = "launch_app",
-                    description = "Launch an installed Android app. Prefer package_name; a bare app name allows fuzzy matching, and multiple matches return candidates without launching. An app already open in this run's virtual display switches back to its original task (reused=true). When the resolved target is Eta itself (io.github.mangi.eta) it opens in the main screen foreground without triggering ASK; later Eta GUI segments are also self-foreground and do not change the ASK/background preference of other apps. Never start a virtual display for Eta itself or ask where to execute. By default (display=auto) cross-app tasks are silently executed on the background virtual display when available; the app is opened on the main screen when it is already in the main-display foreground.",
+                    description = "Launch an installed Android app. Prefer package_name; a bare app name allows fuzzy matching, and multiple matches return candidates without launching. An app already open in this run's virtual display switches back to its original task (reused=true). When the resolved target is Eta itself (${BuildConfig.APPLICATION_ID}) it opens in the main screen foreground without triggering ASK; later Eta GUI segments are also self-foreground and do not change the ASK/background preference of other apps. Never start a virtual display for Eta itself or ask where to execute. By default (display=auto) cross-app tasks are silently executed on the background virtual display when available; the app is opened on the main screen when it is already in the main-display foreground.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(

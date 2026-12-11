@@ -42,7 +42,7 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
-        applicationId = "io.github.mangi.eta"
+        applicationId = "io.github.samfic.etaexpressive"
         minSdk = 34
         // 37 不是「追新」：ACCESS_LOCAL_NETWORK 只在 targetSdk ≥ 37 时进入系统权限页。
         // 停在 36 的下场是系统照样按 app-op 静默丢包、却不给任何开关，用户无从自助。

@@ -3,6 +3,7 @@ package io.github.mangi.eta.agent.runtime
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.agent.question.AgentQuestionAnswer
 import io.github.mangi.eta.agent.question.AgentQuestionCodec
 import io.github.mangi.eta.agent.question.AgentQuestionReceipt
@@ -201,7 +202,9 @@ internal object AgentRuntimeWire {
         }.getOrNull()
     }
 
-    private const val MODULE_PACKAGE = "io.github.mangi.eta"
+    // 「我自己这个已安装应用」的身份绑 applicationId，不是 namespace：
+    // ComponentName 的包名段必须等于安装包名，否则会绑到同 namespace 的其它安装（如旧包）。
+    private const val MODULE_PACKAGE = BuildConfig.APPLICATION_ID
     private const val SERVICE_CLASS = "io.github.mangi.eta.agent.runtime.AgentRuntimeService"
 
     private const val KEY_TYPE = "type"

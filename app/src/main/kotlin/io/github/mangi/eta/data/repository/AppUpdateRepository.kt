@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import io.github.mangi.eta.BuildConfig
 import io.github.mangi.eta.agent.model.AgentHttpClient
 import io.github.mangi.eta.core.ResumableDownload
 import io.github.mangi.eta.data.datastore.SettingsDataStore
@@ -19,7 +20,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 internal object AppUpdateRepository {
-    const val FILE_PROVIDER_AUTHORITY = "io.github.mangi.eta.fileprovider"
+    // authority 用 BuildConfig.APPLICATION_ID 拼接，随 applicationId 自动跟随，
+    // 与 Manifest 中 "${applicationId}.fileprovider" 保持一致，换包名无需手改。
+    const val FILE_PROVIDER_AUTHORITY =
+        "${BuildConfig.APPLICATION_ID}.fileprovider"
     const val LATEST_RELEASE_URL = "https://api.github.com/repos/Sam-Fic/Eta/releases/latest"
     private const val MAX_APK_BYTES = 120L * 1024L * 1024L
 
