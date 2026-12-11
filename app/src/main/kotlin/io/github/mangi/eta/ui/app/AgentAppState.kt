@@ -2753,12 +2753,22 @@ internal class AgentAppState(
 
     suspend fun importBackup(input: InputStream): EtaBackupSummary {
         val summary = withConversationArchive {
-            val activeRunQuery = withContext(Dispatchers.IO) {
-                AgentRuntimeClient(appContext, AndroidAgentLogger).queryActiveRun()
+            // 先在短时间内重试，覆盖 runtime 服务冷启动 / 绑定竞态（全新安装首次导入最常见）。
+            val runtimeClient = AgentRuntimeClient(appContext, AndroidAgentLogger)
+            var activeRunQuery = withContext(Dispatchers.IO) { runtimeClient.queryActiveRun() }
+            repeat(2) {
+                if (activeRunQuery is AgentRuntimeClient.ActiveRunQuery.Unavailable) {
+                    delay(800)
+                    activeRunQuery = withContext(Dispatchers.IO) { runtimeClient.queryActiveRun() }
+                }
             }
             when (val active = activeRunQuery) {
                 is AgentRuntimeClient.ActiveRunQuery.Known -> check(active.runId == null) { "请先停止正在运行的 Agent 任务" }
-                AgentRuntimeClient.ActiveRunQuery.Unavailable -> error("无法确认 Agent Runtime 状态，请稍后重试")
+                // 重试后仍不可用：全新安装（尚无 runtime，或 LSPosed 尚未启用本包）不存在可覆盖的
+                // 进行中任务，继续拒绝只会把用户卡死在无法迁移的状态。记一条日志后按空闲放行；
+                // 已知有活跃 run 的 Known 分支仍在上面拦截。
+                AgentRuntimeClient.ActiveRunQuery.Unavailable ->
+                    AndroidAgentLogger.warn("backup import: runtime unavailable after retry, proceed as idle")
             }
             withContext(kotlinx.coroutines.NonCancellable) {
                 try {
