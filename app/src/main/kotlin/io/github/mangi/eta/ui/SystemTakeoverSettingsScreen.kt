@@ -42,11 +42,13 @@ import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.capture.AssistantScreenshotBackend
 import io.github.mangi.eta.agent.capture.AssistantScreenshotCapture
+import io.github.mangi.eta.agent.live.MiuiIslandFocus
 import io.github.mangi.eta.agent.voice.EtaScreenSmartRankingSettings
 import io.github.mangi.eta.agent.voice.EtaVoiceInteractionService
 import io.github.mangi.eta.config.AssistantEntryMode
 import io.github.mangi.eta.config.PowerAssistantTarget
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.core.ModuleConfig
 import io.github.mangi.eta.systemizer.GoogleAppSystemizerInstaller
 import io.github.mangi.eta.systemizer.RootManager
 import io.github.mangi.eta.systemizer.SystemizerInstallResult
@@ -132,6 +134,9 @@ internal fun SystemTakeoverSettingsScreen(
     var overlayPermissionGranted by remember {
         mutableStateOf(StreamPerformanceDiagnostics.measure("settings.permission.overlay.initial") { Settings.canDrawOverlays(context) })
     }
+    // 超级小爱的「长按电源键唤醒」开关存在它自己的私有存储里，Eta 作为普通应用读不到，
+    // 且关闭时电源键事件根本不会派发到可 Hook 的系统层。这里只能在 HyperOS 设备上提示用户自查。
+    val isXiaomiDevice = remember { MiuiIslandFocus.isXiaomiDevice() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -166,6 +171,25 @@ internal fun SystemTakeoverSettingsScreen(
             Toast.makeText(
                 context,
                 context.getString(R.string.settings_open_overlay_permission_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    // 小爱没有公开的「电源键唤醒」设置入口，先落到它的应用详情页让用户自行进入设置；
+    // 类名未在本仓取证，不凭猜测直接拉起内部 Activity。
+    val openXiaoAiSettings: () -> Unit = {
+        val failed = runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${ModuleConfig.XIAOAI_PACKAGE}"),
+                ),
+            )
+        }.isFailure
+        if (failed) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.settings_open_xiaoai_settings_failed),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -301,7 +325,9 @@ internal fun SystemTakeoverSettingsScreen(
 
             row {
                 // 唤醒链路检查：默认助理决定长按是否路由到 Eta，悬浮窗权限决定会话起来后
-                // 能否画出界面。两项任一缺失，用户看到都是「长按没反应」，必须在这里可见。
+                // 能否画出界面。HyperOS 上还有第三道门：超级小爱自己的「长按电源键唤醒」
+                // 开关关闭时事件根本不会派发到系统层，前两项都正常也唤不醒。该开关读不到，
+                // 只能在小米/HyperOS 设备上提示用户自查并给出小爱应用详情页入口。
                 EtaClickableRow(
                     title = stringResource(R.string.settings_assistant_wake_check_title),
                     summary = stringResource(
@@ -312,6 +338,8 @@ internal fun SystemTakeoverSettingsScreen(
                                 R.string.settings_assistant_wake_check_assistant_missing
                             !overlayPermissionGranted ->
                                 R.string.settings_assistant_wake_check_overlay_missing
+                            isXiaomiDevice ->
+                                R.string.settings_assistant_wake_check_xiaoai_hint
                             else -> R.string.settings_assistant_wake_check_ok
                         },
                     ),
@@ -322,6 +350,7 @@ internal fun SystemTakeoverSettingsScreen(
                         when {
                             !overlayPermissionGranted -> openOverlayPermissionSettings()
                             !etaAssistantActive -> openAssistantSettings()
+                            isXiaomiDevice -> openXiaoAiSettings()
                             else -> Toast.makeText(
                                 context,
                                 context.getString(R.string.settings_assistant_wake_check_ok),

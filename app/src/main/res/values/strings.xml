@@ -759,7 +759,9 @@
   <string name="settings_assistant_wake_check_assistant_missing">Default assistant not active · Power-button long press won\'t reach Eta</string>
   <string name="settings_assistant_wake_check_overlay_missing">Overlay permission missing · Long press won\'t show the panel</string>
   <string name="settings_assistant_wake_check_both_missing">Default assistant not active · Overlay permission missing</string>
+  <string name="settings_assistant_wake_check_xiaoai_hint">Default assistant and overlay ready · If long press does nothing, enable power-button wake in XiaoAI</string>
   <string name="settings_open_overlay_permission_failed">Can\'t open overlay permission settings</string>
+  <string name="settings_open_xiaoai_settings_failed">Can\'t open XiaoAI settings</string>
   <string name="assistant_wake_channel_name">Assistant wake-up</string>
   <string name="assistant_wake_overlay_missing_title">Can\'t show the Eta assistant</string>
   <string name="assistant_wake_overlay_missing_summary">Eta needs the overlay permission to appear when launched as the system assistant. Tap to grant it.</string>

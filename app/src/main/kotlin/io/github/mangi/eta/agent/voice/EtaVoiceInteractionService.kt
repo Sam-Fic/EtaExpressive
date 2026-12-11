@@ -66,8 +66,9 @@ class EtaVoiceAssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(EXTRA_SKIP_SESSION, false) == true) {
-            // 来自系统会话的二次兜底：会话进程 startService 被后台限制拦下时，
-            // 由 Activity 取得前台身份后再拉起浮窗，避免直接再请求一次会话造成递归。
+            // 来自电源键 Hook 或系统会话的二次兜底：会话进程 startService 被后台限制拦下时，
+            // 由 Activity 取得前台身份后再拉起入口服务；服务再按主应用是否可见决定应用内响应
+            // 还是展示浮窗，避免直接再请求一次会话造成递归。
             showOverlayOrReport()
         } else if (!EtaVoiceInteractionService.requestSession()) {
             // 系统会话拿不到时不能静默 finish：浮窗本身不依赖系统会话，直接走同一入口的
@@ -84,7 +85,7 @@ class EtaVoiceAssistActivity : Activity() {
     }
 
     internal companion object {
-        /** 跳过会话请求、直接从 Activity 拉起浮窗（供系统会话的后台启动限制兜底使用）。 */
+        /** 跳过会话请求、直接从 Activity 拉起入口服务（供电源键 Hook 与后台启动限制兜底使用）。 */
         const val EXTRA_SKIP_SESSION = ModuleConfig.ETA_ASSIST_SKIP_SESSION_EXTRA
     }
 }

@@ -729,7 +729,9 @@
   <string name="settings_assistant_wake_check_assistant_missing">預設助理未接管 · 長按電源鍵不會進入 Eta</string>
   <string name="settings_assistant_wake_check_overlay_missing">缺少懸浮窗權限 · 長按後不會顯示浮窗</string>
   <string name="settings_assistant_wake_check_both_missing">預設助理未接管 · 懸浮窗權限未授權</string>
+  <string name="settings_assistant_wake_check_xiaoai_hint">預設助理與懸浮窗已就緒 · 長按無反應時請開啟超級小愛的「長按電源鍵喚醒」</string>
   <string name="settings_open_overlay_permission_failed">無法開啟懸浮窗權限設定</string>
+  <string name="settings_open_xiaoai_settings_failed">無法開啟超級小愛設定</string>
   <string name="assistant_wake_channel_name">助手喚醒</string>
   <string name="assistant_wake_overlay_missing_title">無法顯示 Eta 助手</string>
   <string name="assistant_wake_overlay_missing_summary">Eta 作為系統助理喚起時需要懸浮窗權限才能顯示介面，點按前往授權。</string>

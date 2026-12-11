@@ -9,9 +9,11 @@ Eta 将 HyperOS 系统快捷动作和桌面导航手势分别放在 `hook/hypero
 - 拦截：返回 `boolean` 的 `triggerFunction(String, String, Bundle, boolean)` 与末尾增加 `String` 的五参数重载；安装时检查签名以及 `mContext` 的类型。
 - 触发条件：第一个参数为 `launch_voice_assistant`，第二个参数为 `long_press_power_key` 或 `imperceptible_press_power_key`。后者是部分系统版本的短时长电源键助手路径。
 - 终态出口：部分 ROM 会绕过 `triggerFunction` 的优化调用，直接走 `launchVoiceAssistant(String, Bundle)`。该出口在目标为 Eta / Gemini 时同样接管；目标为系统默认时放行原逻辑。
-- 执行：读取现有电源键目标。Eta 优先启动透明桥 Activity（跳过会话请求），由 Activity 取得前台身份后拉起入口浮窗；Gemini 仍通过 `AssistantManager.showAssistantSession` 请求数字助理会话。任一目标失败时再尝试 `ACTION_ASSIST` Activity 兜底，全部失败则交还原系统逻辑。
+- 执行：读取现有电源键目标。Eta 优先启动透明桥 Activity（跳过会话请求），由 Activity 取得前台身份后拉起入口服务；服务再按「主应用界面是否可见」分流——可见时在应用内响应（听写或聚焦聊天输入框），不可见时才展示入口浮窗。可见性按 `onStart/onStop` 记账，透明桥只会把主页面压到 `onPause`，不会误判成退到后台。Gemini 仍通过 `AssistantManager.showAssistantSession` 请求数字助理会话。任一目标失败时再尝试 `ACTION_ASSIST` Activity 兜底，全部失败则交还原系统逻辑。
 
-该入口在系统识别完按键动作后接管，不重写按键计时或触摸事件，也不修改系统电源键设置。关机菜单、SOS、双击相机、智能家居和非电源键助手动作不符合匹配条件，保持系统逻辑。当前用户需已启用电源键助手快捷方式，并将目标设为默认数字助理；沿用 Eta 的“自动设置默认助理”开关与已有恢复机制。Activity 兜底只负责把入口拉起，不会因为会话创建失败就把「未唤起」误判成已唤起。
+该入口在系统识别完按键动作后接管，不重写按键计时或触摸事件，也不修改系统电源键设置。关机菜单、SOS、双击相机、智能家居和非电源键助手动作不符合匹配条件，保持系统逻辑。当前用户需已启用电源键助手快捷方式，并将目标设为默认数字助理；沿用 Eta 的“自动设置默认助理”开关与已有恢复机制。
+
+**前置条件：超级小爱自身的「长按电源键唤醒」开关必须开启。** 该开关关闭时，电源键事件在 XiaoAI / SuperAssist 层就被拦掉，不会派发到 `ShortCutActionsUtils`，因此 Eta 的 Hook 收不到任何回调，系统默认助理设为 Eta 也一样无效（表现是长按完全无反应，小爱也不出现）。该开关存在小爱应用的私有存储里，Eta 读不到状态，只能在设置页提示用户自查；设置页「唤醒检查」在小米/HyperOS 设备上会给出这条提示并跳转小爱应用详情页。
 
 系统私有分发签名已有源码使用证据，助手功能名也与小爱读取的系统设置一致；尚无当前目标 ROM 的 framework / services APK，不能据此断言所有 HyperOS 版本的调用链、字段和按住松手时序相同。未知类、字段和签名通过安装报告诊断，不按模糊方法名拦截。
 

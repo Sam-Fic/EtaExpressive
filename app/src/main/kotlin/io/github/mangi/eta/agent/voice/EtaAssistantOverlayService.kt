@@ -150,6 +150,19 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
     private var conversationHistory = emptyList<AgentModelClient.ConversationMessage>()
 
     /**
+     * 最近一次纯本地取码的反馈素材（识别结果、OCR 原文、入口截图 data URL）。
+     *
+     * 只在内存里保留到「识别有误」被点击或面板关闭；不写盘，也不进会话历史。
+     */
+    private var pickupFeedback: EtaPickupFeedback? = null
+
+    /** 预填协程与清理之间的失效令牌：关窗/重新识别后迟到的结果不得再改输入框。 */
+    private var pickupFeedbackToken = 0
+
+    /** 下一次提交是否使用 `pickup_rule` 专用工具预设（预填的反馈提示词）。 */
+    private var pendingPickupFeedbackPreset = false
+
+    /**
      * 已提交、尚未并入 [conversationHistory] 的本轮用户消息。
      *
      * 正常完成时由终态一次性并入「用户消息 + transcript」；用户停止 / 失败时也必须并入，
@@ -391,11 +404,13 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             return
         }
         performWakeHaptic()
-        // 主应用已在前台：不再叠一层弹窗——直接在主应用内响应（语音识别 → 聊天输入区听写；
+        // 主应用界面可见：不再叠一层弹窗——直接在主应用内响应（语音识别 → 聊天输入区听写；
         // 键盘 → 聚焦聊天输入框）。先收起不可见的系统会话（存活会话会经 onBackPressed 吞
         // 主应用 BACK），浮窗若在屏（如应用外唤起后切回主应用）也一并收起——run 挂在
         // Runtime 的独立 runScope 上，继续推进不受影响。
-        if (MainActivity.isForeground) {
+        // 这里判「可见」而不是「resumed」：电源键链路会先拉起透明桥 Activity，它把主页压到
+        // pause（但仍可见），按 resumed 记账就会把主页唤醒误判成后台唤起而叠出弹窗。
+        if (MainActivity.isVisible) {
             EtaVoiceInteractionSession.requestHideForForegroundOperation(this)
             dismissAndStop()
             if (Prefs.assistantEntryMode() == AssistantEntryMode.VOICE && startVoiceEntry()) {
@@ -2312,6 +2327,8 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
     }
 
     private fun removeWindow(onComplete: ((Boolean) -> Unit)? = null) {
+        // 入口截图存在内存里：任何拆窗路径都先释放反馈素材，避免迟到的预填把图带回来。
+        clearPickupFeedback()
         // 浮窗是语音条唯一的可见承载：任何一条拆窗路径（用户关闭 dismissAndStop / 让位前台
         // 操作 hideForForegroundOperation / 重复唤起重整入口 showEntry / 服务销毁 onDestroy）
         // 都必须连带结束语音。否则浮窗不可见后麦克风继续被占用，且没有任何 UI 能停掉它——

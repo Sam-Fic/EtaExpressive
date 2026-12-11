@@ -47,9 +47,17 @@ class MainActivity : ComponentActivity() {
     private val refreshRateRequest = Runnable { applyPreferredRefreshRate() }
 
     internal companion object {
-        /** 主应用（本 Activity）是否在前台：助手唤醒据此决定应用内响应还是弹浮窗。 */
+        /**
+         * 主应用界面是否可见：助手唤醒据此决定应用内响应还是弹浮窗。
+         *
+         * 用 onStart/onStop 记账而不是 onResume/onPause：电源键唤起会先拉起透明桥
+         * [io.github.mangi.eta.agent.voice.EtaVoiceAssistActivity] 取得前台身份，
+         * 它把本 Activity 压到 onPause 但仍可见。按 onResume 记账会让浮窗服务把
+         * 「主页被自己的透明桥盖住」误判成「应用已在后台」，于是在主页上又叠一层
+         * 弹窗。真正退到后台时本 Activity 会 onStop，这里依旧会变回 false。
+         */
         @Volatile
-        var isForeground = false
+        var isVisible = false
             private set
 
         /** 主应用前台唤醒的听写请求令牌：聊天输入区交给听写会话直接开录。 */
@@ -141,9 +149,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // 可见性按 start/stop 记账：透明桥 Activity 只会让本页 pause，不会 stop。
+        isVisible = true
+    }
+
     override fun onResume() {
         super.onResume()
-        isForeground = true
         refreshRateWindowResumed = true
         applyPreferredRefreshRate()
         // Retry when the decor is attached; never leave a request queued after pause.
@@ -152,7 +165,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        isForeground = false
         refreshRateWindowResumed = false
         window.decorView.removeCallbacks(refreshRateRequest)
         val previous = previousPreferredRefreshRate
@@ -163,6 +175,12 @@ class MainActivity : ComponentActivity() {
         }
         previousPreferredRefreshRate = null
         requestedPreferredRefreshRate = null
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 只有真正离开可见状态（退到后台、锁屏）才置 false，供助手唤醒区分是否应用内响应。
+        isVisible = false
     }
 
     override fun onNewIntent(intent: Intent) {
