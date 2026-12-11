@@ -23,7 +23,26 @@ internal object SystemUiHooks {
     @Volatile
     private var vibrationHelperVibrateCustomizedMethod: Method? = null
 
+    /**
+     * SystemUI 两组互不依赖的 Hook：焦点通知白名单放行（超级岛）与 OCR 长按。
+     * 分开组合，OCR 类缺失时只跳过 OCR，不影响岛放行。
+     */
     fun install(
+        module: XposedModule,
+        rootLogger: ModuleLogger,
+        classLoader: ClassLoader
+    ): HookInstallation {
+        systemUiClassLoader = classLoader
+        return HookInstallation.combine(
+            group = "SystemUI",
+            installations = listOf(
+                SystemUiFocusHooks.install(module, rootLogger, classLoader),
+                installOcr(module, rootLogger, classLoader),
+            ),
+        )
+    }
+
+    private fun installOcr(
         module: XposedModule,
         rootLogger: ModuleLogger,
         classLoader: ClassLoader
@@ -31,7 +50,6 @@ internal object SystemUiHooks {
         val hooks = HookRegistrar(module, rootLogger, "SystemUI")
         val logger = hooks.logger
         return hooks.install {
-            systemUiClassLoader = classLoader
             val businessClass = HookSupport.findClassOrNull(classLoader, ModuleConfig.OCR_BUSINESS_CLASS)
             val onLongPressedMethod = businessClass?.let {
                 HookSupport.findMethod(it, "onLongPressed")

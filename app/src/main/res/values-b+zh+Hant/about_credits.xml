@@ -4,6 +4,8 @@
     <string name="credits_entry_eta_upstream">本專案基於的上游專案。</string>
     <string name="credits_entry_y248">參考倉庫，大量實用功能均來自此分支。</string>
     <string name="credits_entry_number444">參考分支，小米超級島的實作來源：焦點通知 param_v2 官方協議、雙通道島展開機制（新 id 首發才展開、8 秒自動撤銷）與真機全鏈路測定文件。</string>
+    <string name="credits_entry_subwayisland">SystemUI 焦點通知權限 / 白名單簽章校驗的定向放行與插件 ClassLoader 重裝實作參考（MIT）。</string>
+    <string name="credits_entry_dsha_island">canShowFocus / checkSignatures 放行點與「目標套件名 + 短時間窗」做法的參考（MIT）。</string>
     <string name="credits_entry_liyunkkk">參考分支，靈動島思維流的實作來源：思考/輸出串流預覽、工具語意化與通知卡呼吸計時。</string>
     <string name="credits_entry_natumragnag">參考分支，小米宿主橋接的實作來源：HyperOS 4 UIAgent 工具橋、內部 ToolsBridge 與 vision / 外部 Agent 服務。</string>
     <string name="credits_entry_yooma1">參考分支，米家直連的實作來源：mijia 雲用戶端（OAuth2 授權 / 裝置同步 / 屬性讀寫 / 動作）、MIoT 規格解析與中文語音比對核心零改造移植，mijia_control 工具目錄原樣引入；設定介面按本倉 M3 分段清單口徑重寫。</string>

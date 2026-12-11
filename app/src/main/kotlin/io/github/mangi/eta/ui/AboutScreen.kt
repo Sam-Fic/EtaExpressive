@@ -272,6 +272,16 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             url = "https://github.com/Number444/Eta",
         ),
         CreditEntry(
+            name = "baiyigrey/SubwayIsland",
+            summary = stringResource(R.string.credits_entry_subwayisland),
+            url = "https://github.com/baiyigrey/SubwayIsland",
+        ),
+        CreditEntry(
+            name = "Ralsei1337/dsha-island",
+            summary = stringResource(R.string.credits_entry_dsha_island),
+            url = "https://github.com/Ralsei1337/dsha-island",
+        ),
+        CreditEntry(
             name = "liyunkkk/Eta",
             summary = stringResource(R.string.credits_entry_liyunkkk),
             url = "https://github.com/liyunkkk/Eta",
