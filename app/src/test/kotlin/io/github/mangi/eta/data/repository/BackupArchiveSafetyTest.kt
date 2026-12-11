@@ -56,4 +56,25 @@ class BackupArchiveSafetyTest {
         }
         assertTrue(runCatching { BackupArchiveSafety.stageZip(archive, File(temporary.root, "ambiguous-stage")) }.isFailure)
     }
+
+    /** 导出把配方写成 recipes/<name>.json；暂存白名单必须认它，否则含配方的备份整包导入失败。 */
+    @Test fun stagesRecipeEntriesWrittenByExport() {
+        val archive = temporary.newFile("recipes.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("eta-backup.json")); zip.write("{}".toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("recipes/check_alarm_state.json")); zip.write("{}".toByteArray()); zip.closeEntry()
+        }
+        val staged = BackupArchiveSafety.stageZip(archive, File(temporary.root, "recipes-stage"))
+        assertTrue(staged.containsKey("recipes/check_alarm_state.json"))
+    }
+
+    /** 白名单只放行 .json 配方条目，其它形态仍按不支持的条目拒绝。 */
+    @Test fun rejectsRecipeEntriesThatAreNotJson() {
+        val archive = temporary.newFile("bad-recipes.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("eta-backup.json")); zip.write("{}".toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("recipes/evil.txt")); zip.write("x".toByteArray()); zip.closeEntry()
+        }
+        assertTrue(runCatching { BackupArchiveSafety.stageZip(archive, File(temporary.root, "bad-recipes-stage")) }.isFailure)
+    }
 }
