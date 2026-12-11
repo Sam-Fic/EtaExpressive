@@ -99,6 +99,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -347,6 +348,29 @@ private val ScreenContextPreviewImageSize =
 /** 内层图片圆角 = 卡片圆角 − 内边距，弧心与卡片圆角圆心重合。 */
 private val ScreenContextPreviewImageCorner =
     ScreenContextPreviewCardCorner - ScreenContextPreviewInset
+
+/**
+ * 取码反馈 chip 专属间距收敛量。
+ *
+ * 当前浮窗把这枚 suggestion chip 放在 composer 首行，卡片底 → chip 顶的间距由
+ * `ConversationComposerGap(14) + 消息列表 bottomInset(8) + 输入区 top padding(8)`
+ * 合成 30dp；项目内「建议芯片 → 上方正文」是 `TurnInnerEdge(2) + RowBaseHalf(8) = 10dp`。
+ * 差出的 20dp 只从这枚 chip 自身占位里吃掉：chip 上提 20dp、同时把占位高度减少 20dp，
+ * 后续输入区位置不变。全局 14dp 裁剪线、bottomInset 与 composer padding 都不动。
+ */
+private val PickupFeedbackGapCollapse = 20.dp
+
+/**
+ * 上提内容并等量缩短自身占位：后续兄弟节点仍紧贴内容底边，视觉上只吞掉顶部空隙。
+ * 量到 0 时自动让位（动画收起阶段 placeable 高度不足 20dp 时按实际高度收敛）。
+ */
+private fun Modifier.collapseTopGap(amount: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val collapse = amount.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - collapse) {
+        placeable.placeRelative(0, -collapse)
+    }
+}
 
 @Composable
 internal fun EtaVoicePanel(
@@ -993,9 +1017,16 @@ private fun AssistantComposer(
     val showPickupFeedback = state.pickupFeedbackCardId != null &&
         !hasDraftContent &&
         !processing
+    // 与 chip 自己的 expand/shrink 同步收敛，避免入场前几帧整块被抬出可视区。
+    val feedbackGapCollapse by animateDpAsState(
+        targetValue = if (showPickupFeedback) PickupFeedbackGapCollapse else 0.dp,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "pickup_feedback_gap",
+    )
     Column(modifier = modifier) {
         AnimatedVisibility(
             visible = showPickupFeedback,
+            modifier = Modifier.collapseTopGap(feedbackGapCollapse),
             enter = fadeIn(fadeEnterSpec) + expandVertically(shrinkTallSpec),
             exit = fadeOut(fadeExitSpec) + shrinkVertically(shrinkTallSpec),
         ) {
