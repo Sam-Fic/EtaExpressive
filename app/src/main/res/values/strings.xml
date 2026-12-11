@@ -3185,7 +3185,8 @@
 
   <string name="trace_args_chars">%1$s · %2$d characters</string>
   <string name="trace_approx_count">about %1$s</string>
-  <string name="trace_chars_wan">%2$sk characters</string>
+  <!-- 计数字符串统一只引用 %1$s：中/繁按「万」计、英文按「k」计，各自只接收其引用的那个数值。 -->
+  <string name="trace_chars_wan">%1$sk characters</string>
   <string name="trace_browser_title">“%1$s”</string>
   <string name="trace_browser_truncated">Truncated</string>
 

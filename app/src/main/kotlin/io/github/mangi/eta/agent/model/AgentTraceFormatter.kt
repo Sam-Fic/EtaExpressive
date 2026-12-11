@@ -21,6 +21,22 @@ internal class AgentTraceFormatter(
             AgentAppContext.resolve()?.resources?.getQuantityString(resId, quantity, value)
         }.getOrNull() ?: String.format(fallback, value)
 
+    /**
+     * 应用界面是否为中文，判据沿用 [EtaScreenInterfaceLocale]：取应用资源实际解析出的
+     * locale（per-app 语言优先），而不是系统语言。纯 JVM 单测无 Context 时回退到中文基准
+     * 文案（与 [localizedText] 的回退契约一致），故这里也判为中文。
+     */
+    private fun interfaceIsChinese(): Boolean {
+        val language = runCatching {
+            AgentAppContext.resolve()?.resources?.configuration?.locales
+                ?.takeIf { !it.isEmpty }
+                ?.get(0)
+                ?.language
+        }.getOrNull().orEmpty()
+        if (language.isEmpty()) return true
+        return language.startsWith("zh", ignoreCase = true)
+    }
+
     fun summarizeArguments(toolCall: AgentModelClient.ToolCall): String =
         when (toolCall.name) {
             BROWSER_TOOL_NAME -> summarizeBrowserArguments(toolCall.argumentsJson)
@@ -773,8 +789,10 @@ internal class AgentTraceFormatter(
         if (chars >= 10_000) {
             val wan = String.format(Locale.US, "%.1f", chars / 10_000f).trimEnd('0').trimEnd('.')
             val k = String.format(Locale.US, "%.0f", chars / 1000f)
-            // 中文按「万」计、英文按「k」计，两个数值随资源语言各取所需
-            localizedText(R.string.trace_chars_wan, "%1\$s 万字", wan, k)
+            // 中文按「万」计、英文按「k」计：三个 locale 的 trace_chars_wan 都只引用 %1$s，
+            // 按界面语言只传各自引用的那个数值，避免给任一语言多传未引用参数（lint StringFormatCount）。
+            val value = if (interfaceIsChinese()) wan else k
+            localizedText(R.string.trace_chars_wan, "%1\$s 万字", value)
         } else {
             localizedPlural(R.plurals.trace_chars, chars, "%d 字")
         }
