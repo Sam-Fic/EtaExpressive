@@ -145,6 +145,7 @@ Provider 层支持 OpenAI-compatible Chat Completions、Responses API 和 Anthro
 - [Number444/Eta](https://github.com/Number444/Eta)：参考分支，小米超级岛的实现来源：焦点通知 param_v2 官方协议、双通道岛展开机制（新 ID 首发才展开、8 秒自动撤销）与真机全链路测试文档。
 - [baiyigrey/SubwayIsland](https://github.com/baiyigrey/SubwayIsland)：SystemUI 焦点通知权限 / 白名单签名校验的定向放行与插件 ClassLoader 重装实现参考（MIT）。
 - [Ralsei1337/dsha-island](https://github.com/Ralsei1337/dsha-island)：`canShowFocus` / `checkSignatures` 放行点与「目标包名 + 短时间窗」做法的参考（MIT）。
+- [com_haooz_account/nexio_schedule](https://gitee.com/com_haooz_account/nexio_schedule)：以 Shizuku 短暂拦停小米服务框架联网、让焦点通知白名单走离线放行的机制参考（AGPL-3.0，未复制源码，独立实现见 `agent/live/XmsfFocusBypass.kt` 与 `docs/THIRD_PARTY_NOTICES.md`）。
 - [liyunkkk/Eta](https://github.com/liyunkkk/Eta)：参考分支，灵动岛思维流的实现来源：思考/输出流式预览、工具语义化与通知卡片呼吸动效计时。
 - [NatumRagnag/Eta](https://github.com/NatumRagnag/Eta)：参考分支，小米宿主桥接的实现来源：HyperOS 4 UIAgent 工具桥、内部 ToolsBridge 与 Vision / 外部 Agent 服务。
 - [yooma1/Eta666](https://github.com/yooma1/Eta666)：参考分支，米家直连的实现来源：mijia 云客户端（OAuth2 授权 / 设备同步 / 属性读写 / 动作）、MIoT 规格解析与中文语音匹配核心零改造移植，`mijia_control` 工具目录原样引入；设置界面按本仓 M3 分段列表口径重写。

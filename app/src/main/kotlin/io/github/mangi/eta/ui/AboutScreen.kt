@@ -282,6 +282,11 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             url = "https://github.com/Ralsei1337/dsha-island",
         ),
         CreditEntry(
+            name = "com_haooz_account/nexio_schedule",
+            summary = stringResource(R.string.credits_entry_nexio_schedule),
+            url = "https://gitee.com/com_haooz_account/nexio_schedule",
+        ),
+        CreditEntry(
             name = "liyunkkk/Eta",
             summary = stringResource(R.string.credits_entry_liyunkkk),
             url = "https://github.com/liyunkkk/Eta",

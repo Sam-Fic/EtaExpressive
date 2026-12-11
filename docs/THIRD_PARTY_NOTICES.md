@@ -231,3 +231,11 @@ Eta 的取餐码 / 取件码识别功能参考并移植自 badnng 的开源项�
 移植进 Eta 的源码遵循上游的文件头标注：`com.paddle.ocr` 包、规则引擎与 OCR 编排文件注明移植来源；内置规则集 `assets/rules/default_rules.json` 为原项目 `assets/default_rules.json` 的逐字副本（仅路径改名）；提醒通知/超级岛形态移植自 `SuperIslandHelper` / `NotificationHelper`（`agent/pickup/PickupCodeNotifier.kt` 与 `agent/live/MiuiIslandFocus.kt` 模板 16 段落头注明）；Shizuku 截屏后端（`agent/capture/AssistantScreenshotCapture.kt`，原取码私有后端已上收为助手级能力）参考原项目 `RootHelper` / `ShizukuScreenshotHelper`，Shizuku SDK（dev.rikka.shizuku）为 Apache-2.0。
 
 “澎湃记”“Hyper Note”及原项目 Logo 是官方项目的标识，Eta 不使用这些名称与标识，也不暗示获得官方背书。原项目 OOBE 中移植自 HyperCeiler 的视觉与动画内容不在本次移植范围，相关归属以其 [NOTICE](https://github.com/badnng/Hyper-pick-up-code/blob/main/NOTICE) 为准。
+
+## 小米焦点白名单 Shizuku 绕过（机制参考 NexioSchedule）
+
+`agent/live/XmsfFocusBypass.kt` 的绕过思路来自 com_haooz_account 的开源项目 [NexioSchedule](https://gitee.com/com_haooz_account/nexio_schedule)（`ShizukuManager.setXmsfNetworkingEnabled` / `IslandNotificationHelper.withShizukuBypass`），上游以 [GNU Affero General Public License v3.0（AGPL-3.0-only）](https://www.gnu.org/licenses/agpl-3.0.txt) 分发，版权归原作者所有。该思路最早由 星间晞（StarIs）在 coolapk 公开发帖提出，FeiNiuMusic / Capsulyric / HyperLyric 等岛类应用采用同法。
+
+Eta 未复制上游任何源码，本文件为按同一机制的独立实现（方法本身不受版权保护）：binder 从应用进程直接经 `ShizukuBinderWrapper` 包装，不引入上游的 Shizuku user service 与 AIDL；只在通知确实写入 `miui.focus.param` 的分支开窗；同批岛更新合并为一个待恢复任务；残留 DENY 规则落盘并在下次启动补放行。若后续从上游移植具体代码，须按 AGPL 专条保留 AGPL 全文随包并把合并整体按 GPL-3.0 分发。
+
+“NexioSchedule”名称与图标是上游项目的标识，Eta 不使用这些名称与标识，也不暗示获得官方背书。

@@ -6,6 +6,7 @@
     <string name="credits_entry_number444">参考分支，小米超级岛的实现来源：焦点通知 param_v2 官方协议、双通道岛展开机制（新 id 首发才展开、8 秒自动撤销）与真机全链路测定文档。</string>
     <string name="credits_entry_subwayisland">SystemUI 焦点通知权限 / 白名单签名校验的定向放行与插件 ClassLoader 重装实现参考（MIT）。</string>
     <string name="credits_entry_dsha_island">canShowFocus / checkSignatures 放行点与「目标包名 + 短时间窗」做法的参考（MIT）。</string>
+    <string name="credits_entry_nexio_schedule">以 Shizuku 短暂拦停小米服务框架联网、让焦点通知白名单走离线放行的机制参考（AGPL-3.0；思路首发为星间晞 StarIs，本仓为独立实现，未复制源码）。</string>
     <string name="credits_entry_liyunkkk">参考分支，灵动岛思维流的实现来源：思考/输出流式预览、工具语义化与通知卡呼吸计时。</string>
     <string name="credits_entry_natumragnag">参考分支，小米宿主桥接的实现来源：HyperOS 4 UIAgent 工具桥、内部 ToolsBridge 与 vision / 外部 Agent 服务。</string>
     <string name="credits_entry_yooma1">参考分支，米家直连的实现来源：mijia 云客户端（OAuth2 授权 / 设备同步 / 属性读写 / 动作）、MIoT 规格解析与中文语音匹配核心零改造移植，mijia_control 工具目录原样引入；设置界面按本仓 M3 分段列表口径重写。</string>
