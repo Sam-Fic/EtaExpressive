@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.model
 
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -310,5 +311,74 @@ class AgentToolSearchTest {
             setOf("read_file", "run_command"),
             AgentToolGroups.toolNamesFromToolCallsJson(listOf(calls, "", "bad json")),
         )
+    }
+
+    /** 中文关键词靠内置别名表命中：工具名与描述都是英文，不补这层就永远搜不到。 */
+    @Test fun chineseKeywordMatchesThroughStaticHint() {
+        val hits = AgentToolSearch.search(
+            "短信",
+            listOf(
+                candidate(
+                    "search_messages",
+                    "Search SMS messages",
+                    searchHint = AgentToolSearch.staticHint("search_messages"),
+                ),
+                candidate("read_file", "Read a file"),
+            ),
+        )
+        assertEquals(listOf("search_messages"), hits.map { it.name })
+    }
+
+    /** `\b` 只认 ASCII 词：描述里的中文必须按子串匹配，否则一个都命中不了。 */
+    @Test fun chineseTermsMatchInsideDescriptions() {
+        val hits = AgentToolSearch.search(
+            "取件码",
+            listOf(
+                candidate("pickup_code", "读取取件码并展示给用户"),
+                candidate("read_file", "Read a file"),
+            ),
+        )
+        assertEquals(listOf("pickup_code"), hits.map { it.name })
+    }
+
+    /** 全部词都命中才算命中（与写给模型的 schema 语义一致）。 */
+    @Test fun allTermsMustMatchBeforeFallingBack() {
+        val hits = AgentToolSearch.search(
+            "calendar reminder",
+            listOf(
+                candidate("create_event", "Create a calendar event"),
+                candidate("set_reminder", "Set a reminder"),
+                candidate("create_reminder_event", "Create a calendar event with a reminder"),
+            ),
+        )
+        assertEquals(listOf("create_reminder_event"), hits.map { it.name })
+    }
+
+    /** 一个词都收窄不出来时退回「任一命中」，避免模型多写一个词就彻底搜不到。 */
+    @Test fun fallsBackToAnyTermWhenNothingMatchesAll() {
+        val hits = AgentToolSearch.search(
+            "calendar quantum",
+            listOf(candidate("create_event", "Create a calendar event")),
+        )
+        assertEquals(listOf("create_event"), hits.map { it.name })
+    }
+
+    /** `+term` 是显式必含词：两趟里都必须命中，退回也不放宽。 */
+    @Test fun requiredTermStillFiltersInTheFallbackPass() {
+        val hits = AgentToolSearch.search(
+            "+quantum calendar",
+            listOf(candidate("create_event", "Create a calendar event")),
+        )
+        assertTrue(hits.isEmpty())
+    }
+
+    /** 文档预算：放得下的随回执下发，放不下的只留名字。 */
+    @Test fun docsBudgetKeepsSmallDocsAndListsOmittedNames() {
+        val small = JSONObject().put("name", "a").put("parameters", JSONObject())
+        val big = JSONObject().put("name", "b").put("parameters", JSONObject().put("pad", "x".repeat(200)))
+        val selection = AgentToolDocsBudget.select(listOf(small, big), budgetChars = 100)
+        assertEquals(1, selection.docs.length())
+        assertEquals("a", selection.docs.getJSONObject(0).getString("name"))
+        assertEquals(listOf("b"), selection.omitted)
     }
 }

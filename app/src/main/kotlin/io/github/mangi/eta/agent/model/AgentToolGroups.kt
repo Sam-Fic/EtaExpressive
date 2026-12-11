@@ -450,9 +450,10 @@ internal object AgentToolGroups {
                 append(
                     "None of these tools are in your tool list. Call tools_use_group with an id" +
                         searchClause +
-                        "The result lists the usable tool names but not their " +
-                        "parameters: read a tool's parameters with tools_use_group (same group plus `tool`) " +
-                        "before calling it with ${AgentToolGroupCatalog.CALL} ({name, arguments}). " +
+                        "The result lists the usable tool names and, when they fit, their parameters in " +
+                        "tool_docs; a tool listed in docs_omitted has no parameters there — read it with " +
+                        "tools_use_group (same group plus `tool`) before calling it with " +
+                        "${AgentToolGroupCatalog.CALL} ({name, arguments}). " +
                         "Never call a tool before its group is loaded, and do not open a group you do not need.",
                 )
             } else {
@@ -561,6 +562,45 @@ internal object AgentToolGroups {
         else -> null
     }
 
+    /**
+     * 关键词搜不到任何工具时的组级兜底：按组摘要、面向模型的组名与预开关键词匹配。
+     *
+     * 工具名与描述都是英文，中文关键词可能一个工具都命中不了；给出「可能相关的组」能让
+     * 模型改用 `tools_use_group` 打开整组，而不是直接放弃。只给建议，不解锁任何组。
+     */
+    fun suggestGroupIds(
+        query: String,
+        groupIds: Collection<String>,
+        extraGroups: List<AgentToolGroup> = emptyList(),
+    ): List<String> {
+        val text = query.lowercase().trim()
+        if (text.isEmpty() || groupIds.isEmpty()) return emptyList()
+        val terms = text.split(' ')
+            .filter { it.isNotEmpty() }
+            .map { it.removePrefix("+") }
+            .filter { it.isNotEmpty() }
+        return allGroups(extraGroups)
+            .filter { it.id in groupIds }
+            .filter { group ->
+                val haystack = buildString {
+                    append(group.summary.lowercase())
+                    append(' ')
+                    append(label(group.id, extraGroups).lowercase())
+                    PREFETCH_KEYWORDS[group.id]?.let { keywords ->
+                        append(' ')
+                        append(keywords.joinToString(" ").lowercase())
+                    }
+                }
+                terms.any { term -> haystack.contains(term) }
+            }
+            // 只给最靠前的几个：这是提示，不是候选清单，列太多反而把模型推向「打开整组」。
+            .take(MAX_SUGGESTED_GROUPS)
+            .map { it.id }
+    }
+
+    /** 组级建议的条数上限。 */
+    private const val MAX_SUGGESTED_GROUPS = 3
+
     /** 会话首个 run 最多预开多少个组：再多就抵掉了「按需加载」省下的 schema。 */
     const val MAX_PREDICTED_GROUPS = 3
 
@@ -644,6 +684,36 @@ internal data class AgentToolGroup(
     val label: String? = null,
 )
 
+/**
+ * 回执里附带参数文档的字符预算。
+ *
+ * 工具结果入历史有 8192 字符上限（AgentLoop 的 boundedToolResult），超了会被头尾截断——
+ * 截断的 schema 比没有更糟：模型会照着残缺参数发出必然失败的调用。所以按顺序累加，
+ * 放不下的工具只留名字（进 `docs_omitted`），让模型按需再取一次。
+ */
+internal object AgentToolDocsBudget {
+    const val MAX_CHARS = 6_000
+
+    /** [docs] 是随回执下发的文档，[omitted] 是因预算放不下、只留名字的工具。 */
+    data class Selection(val docs: JSONArray, val omitted: List<String>)
+
+    fun select(candidates: List<JSONObject>, budgetChars: Int = MAX_CHARS): Selection {
+        val docs = JSONArray()
+        val omitted = mutableListOf<String>()
+        var used = 0
+        for (doc in candidates) {
+            val cost = doc.toString().length + 1
+            if (used + cost > budgetChars) {
+                omitted += doc.optString("name")
+                continue
+            }
+            docs.put(doc)
+            used += cost
+        }
+        return Selection(docs, omitted)
+    }
+}
+
 /** `tools_use_group` 的 schema；单独一个文件方便与目录组装解耦。 */
 internal object AgentToolGroupCatalog {
     const val USE_GROUP = "tools_use_group"
@@ -671,8 +741,9 @@ internal object AgentToolGroupCatalog {
     fun toolCallEntry(recipesViaCall: Boolean = false): JSONObject = AgentToolSchema.function(
         name = CALL,
         description = "Call a tool from a loaded deferred group. `name` must be one listed by the " +
-            "most recent tools_use_group / tools_search result. Before calling it, read its parameters " +
-            "with tools_use_group (same group plus `tool`) and fill `arguments` from that `tool_docs`." +
+            "most recent tools_use_group / tools_search result, and `arguments` follows the parameters " +
+            "in that result's `tool_docs`; if the tool was listed in `docs_omitted`, read its parameters " +
+            "with tools_use_group (same group plus `tool`) first." +
             if (recipesViaCall) {
                 " Also calls your own recipes: `name` is the recipe_<name> given by eta_author_tool " +
                     "or eta_list_recipes, and `arguments` follows the parameters documented in that " +
@@ -733,20 +804,22 @@ internal object AgentToolGroupCatalog {
             .put("maxLength", 200)
             .put(
                 "description",
-                "Optional: return the full parameter documentation for this one tool of the group. " +
-                    "Use it after loading the group and before calling the tool through " +
-                    "`${AgentToolGroupCatalog.CALL}`; tool names come from the load receipt. " +
-                    "Passing it returns only that tool's docs, not the whole group.",
+                "Optional: return the full parameter documentation for one tool of the group " +
+                    "(or several, comma-separated). Use it after loading the group and before calling a " +
+                    "tool through `${AgentToolGroupCatalog.CALL}` whose parameters were not already in " +
+                    "the load receipt's tool_docs; tool names come from that receipt.",
             )
         tools.put(
             AgentToolSchema.function(
                 name = USE_GROUP,
-                description = "Load a deferred tool group so its tools become callable, or read one " +
-                    "tool's parameter documentation on demand. Use it only when the current task actually " +
+                description = "Load a deferred tool group so its tools become callable, or read " +
+                    "tool parameter documentation on demand. Use it only when the current task actually " +
                     "needs those tools; the group index in the system prompt lists what each one contains. " +
-                    "The load receipt lists usable tool names but not their parameters: before calling one " +
-                    "through `${AgentToolGroupCatalog.CALL}`, call this tool again with the same group plus " +
-                    "`tool`. Opening a group never grants permissions the device or settings would otherwise deny.",
+                    "The load receipt lists usable tool names and, when they fit, their parameters in " +
+                    "tool_docs; a tool listed in docs_omitted has no parameters there, so call this tool " +
+                    "again with the same group plus `tool` before calling it through " +
+                    "`${AgentToolGroupCatalog.CALL}`. Opening a group never grants permissions the device " +
+                    "or settings would otherwise deny.",
                 parameters = JSONObject()
                     .put("type", "object")
                     .put(
@@ -767,6 +840,9 @@ internal object AgentToolGroupCatalog {
      * [availableTools] 必须是**本设备此刻真的能下发**的子集，而不是整组声明名：
      * 目录在组开关之外还要经过 AgentToolRequirements / AgentToolCapabilities / 单工具禁用集过滤。
      * 若照抄整组名单，模型会照着清单去调用一批永远不会出现的工具，连续被拒后终止整轮。
+     *
+     * [docs] 是按预算挑出的参数文档：小组一次往返就能拿到全部参数，大组放不下的只留名字
+     * （列入 `docs_omitted`），模型按需再取——整组 schema 一次性下发会撞上工具结果上限被拦腰截断。
      */
     fun result(
         group: AgentToolGroup,
@@ -775,6 +851,8 @@ internal object AgentToolGroupCatalog {
         usage: String? = null,
         /** true = 该组工具不在 `tools` 里，必须经 [AgentToolGroupCatalog.CALL] 调用。 */
         requiresToolCall: Boolean = false,
+        /** 随回执下发的参数文档；null = 这次不带（原生语义下 schema 本来就在 `tools` 里）。 */
+        docs: AgentToolDocsBudget.Selection? = null,
     ): String = JSONObject().apply {
         put("ok", true)
         put("group", group.id)
@@ -782,6 +860,12 @@ internal object AgentToolGroupCatalog {
         usage?.takeIf { it.isNotBlank() }?.let { put("usage", it) }
         put("available", if (requiresToolCall) "now" else "next_turn")
         put("call_via", if (requiresToolCall) AgentToolGroupCatalog.CALL else "direct")
+        val included = docs?.docs
+        val withDocs = included != null && included.length() > 0
+        if (withDocs) {
+            put("tool_docs", included)
+            docs?.omitted?.takeIf { it.isNotEmpty() }?.let { put("docs_omitted", JSONArray(it)) }
+        }
         put(
             "message",
             when {
@@ -789,6 +873,12 @@ internal object AgentToolGroupCatalog {
                     "Group opened, but none of its tools can be used on this device right now " +
                         "(missing permission/root or disabled in settings). Do not call them; use another " +
                         "approach or tell the user what is missing."
+                requiresToolCall && withDocs ->
+                    "Group loaded. The listed tools are callable with `${AgentToolGroupCatalog.CALL}` " +
+                        "({name, arguments}) right now, and the parameters of the tools in tool_docs are " +
+                        "included: fill every key in parameters.required. Tools listed in docs_omitted have " +
+                        "no parameters here: read one with the same tool plus `tool` (group=${group.id}, " +
+                        "tool=<name>) before calling it. Call only the listed names."
                 requiresToolCall ->
                     "Group loaded. The listed tools are callable with `${AgentToolGroupCatalog.CALL}` " +
                         "({name, arguments}) right now, but their parameters are not in this receipt. " +
@@ -803,29 +893,41 @@ internal object AgentToolGroupCatalog {
     }.toString()
 
     /**
-     * 单个工具的参数文档回执。
+     * 按工具取参数文档的回执（`tool` 可给一个名字，也可逗号分隔多个）。
      *
-     * 组加载回执只列名字；模型按需逐个取文档，避免整组 schema 超过工具结果上限后被拦腰截断。
-     * 仍用 `tool_docs` 数组承载，让压缩标记 [AgentToolDocsMarker] 能原样保留。
+     * 组加载回执放不下全部 schema 时，模型按需取这批文档；仍用 `tool_docs` 数组承载，
+     * 让压缩标记 [AgentToolDocsMarker] 能原样保留。
      */
-    fun toolDocResult(group: AgentToolGroup, doc: JSONObject, requiresToolCall: Boolean): String =
-        JSONObject().apply {
-            val name = doc.optString("name")
-            put("ok", true)
-            put("group", group.id)
-            put("tool", name)
-            put("tool_docs", JSONArray().put(doc))
-            put("call_via", if (requiresToolCall) AgentToolGroupCatalog.CALL else "direct")
-            put(
-                "message",
-                if (requiresToolCall) {
-                    "Parameters for $name. Call it with `${AgentToolGroupCatalog.CALL}` " +
-                        "({name: \"$name\", arguments: {...}}) now; every key in parameters.required is mandatory."
-                } else {
-                    "Parameters for $name. It is available as a native tool from the next round onward."
-                },
-            )
-        }.toString()
+    fun toolDocResult(
+        group: AgentToolGroup,
+        docs: AgentToolDocsBudget.Selection,
+        requiresToolCall: Boolean,
+    ): String = JSONObject().apply {
+        val names = (0 until docs.docs.length()).map { docs.docs.getJSONObject(it).optString("name") }
+        // 全部放不下时 names 为空：回执仍要指名是哪几个工具，别让模型读到半句话。
+        val label = if (names.isNotEmpty()) names.joinToString(", ") else docs.omitted.joinToString(", ")
+        put("ok", true)
+        put("group", group.id)
+        put("tool", label)
+        put("tool_docs", docs.docs)
+        docs.omitted.takeIf { it.isNotEmpty() }?.let { put("docs_omitted", JSONArray(it)) }
+        put("call_via", if (requiresToolCall) AgentToolGroupCatalog.CALL else "direct")
+        val omittedClause = if (docs.omitted.isEmpty()) {
+            ""
+        } else {
+            " These are too large to include here and need a separate read: ${docs.omitted.joinToString(", ")}."
+        }
+        put(
+            "message",
+            if (requiresToolCall) {
+                "Parameters for $label. Call with `${AgentToolGroupCatalog.CALL}` " +
+                    "({name, arguments}) now; every key in parameters.required is mandatory.$omittedClause"
+            } else {
+                "Parameters for $label. " +
+                    "Available as a native tool from the next round onward.$omittedClause"
+            },
+        )
+    }.toString()
 
     fun unknownTool(group: AgentToolGroup, requested: String, availableTools: List<String>): String =
         JSONObject()

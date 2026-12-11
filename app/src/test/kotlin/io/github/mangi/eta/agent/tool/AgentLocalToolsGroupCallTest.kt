@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy
 import io.github.mangi.eta.agent.model.AgentToolGroup
 import io.github.mangi.eta.agent.model.AgentToolGroupCatalog
+import io.github.mangi.eta.agent.model.AgentToolDocsBudget
 import io.github.mangi.eta.agent.model.AgentToolGroups
 import io.github.mangi.eta.agent.model.AgentToolSearchCatalog
 import io.github.mangi.eta.config.Prefs
@@ -213,7 +214,7 @@ class AgentLocalToolsGroupCallTest {
         }
     }
 
-    @Test fun groupLoadReceiptListsNamesThenDocsAreFetchedOnDemand() {
+    @Test fun groupLoadReceiptCarriesDocsWithinBudgetAndFetchesTheRestOnDemand() {
         val tools = tools()
         try {
             val receipt = open(tools, AgentToolGroups.TERMINAL_GROUP.id)
@@ -224,12 +225,29 @@ class AgentLocalToolsGroupCallTest {
                 AgentToolGroups.groupUsage(AgentToolGroups.TERMINAL_GROUP.id),
                 receipt.getString("usage"),
             )
-            // 组回执只列名字：整组 schema 会超过工具结果入历史上限，必须按工具单独取。
-            assertFalse("组回执不再一次性携带整组文档", receipt.has("tool_docs"))
-            assertTrue("回执必须提示如何取参数", receipt.getString("message").contains("tool="))
             val usable = (0 until receipt.getJSONArray("tools").length())
                 .map { receipt.getJSONArray("tools").getString(it) }
             assertTrue("stat_file 应可经转发调用", "stat_file" in usable)
+
+            // 组回执按预算带参数文档：放得下就一次给全，放不下的只留名字（docs_omitted）。
+            // 任何情况下都不得超预算——超了会被工具结果上限拦腰截断，截断的 schema 比没有更糟。
+            val receiptDocs = receipt.optJSONArray("tool_docs")
+            val documented = receiptDocs?.let { array ->
+                (0 until array.length()).map { array.getJSONObject(it).getString("name") }
+            }.orEmpty()
+            val omitted = receipt.optJSONArray("docs_omitted")?.let { array ->
+                (0 until array.length()).map { array.getString(it) }
+            }.orEmpty()
+            assertTrue(
+                "回执里的每个可用工具要么带文档，要么列进 docs_omitted",
+                usable.all { it in documented || it in omitted },
+            )
+            if (receiptDocs != null) {
+                assertTrue(
+                    "随回执下发的文档不得超预算",
+                    receiptDocs.toString().length <= AgentToolDocsBudget.MAX_CHARS,
+                )
+            }
 
             // 按工具取到的必须是真实 schema，且只含这一条，转发入口靠它校验 arguments。
             val docReceipt = doc(tools, AgentToolGroups.TERMINAL_GROUP.id, "stat_file")
@@ -241,6 +259,32 @@ class AgentLocalToolsGroupCallTest {
             assertTrue(statFile.getString("description").isNotEmpty())
             val required = statFile.getJSONObject("parameters").getJSONArray("required")
             assertTrue((0 until required.length()).any { required.getString(it) == "path" })
+        } finally {
+            tools.close()
+        }
+    }
+
+    @Test fun severalToolsCanBeDocumentedInOneCall() {
+        // `tool` 支持逗号分隔：一次往返取多个工具的参数，省掉逐个取文档的轮次。
+        val tools = tools()
+        try {
+            assertTrue(open(tools, AgentToolGroups.TERMINAL_GROUP.id).getBoolean("ok"))
+            val receipt = JSONObject(
+                tools.execute(
+                    AgentModelClient.ToolCall(
+                        "doc-many",
+                        AgentToolGroupCatalog.USE_GROUP,
+                        JSONObject()
+                            .put("group", AgentToolGroups.TERMINAL_GROUP.id)
+                            .put("tool", "stat_file,read_file")
+                            .toString(),
+                    ),
+                ).content,
+            )
+            assertTrue(receipt.getBoolean("ok"))
+            val names = (0 until receipt.getJSONArray("tool_docs").length())
+                .map { receipt.getJSONArray("tool_docs").getJSONObject(it).getString("name") }
+            assertEquals(listOf("stat_file", "read_file"), names)
         } finally {
             tools.close()
         }
@@ -349,7 +393,11 @@ class AgentLocalToolsGroupCallTest {
             assertTrue(receipt.getBoolean("ok"))
             assertEquals("打开 server 不再改写前缀，本轮即可调用", "now", receipt.getString("available"))
             assertEquals(AgentToolGroupCatalog.CALL, receipt.getString("call_via"))
-            assertFalse("组回执只列名字", receipt.has("tool_docs"))
+            // 单工具的小组放得下预算：参数随组回执一次给全，省掉再取一次文档的往返。
+            val inlineDocs = receipt.getJSONArray("tool_docs")
+            assertEquals(1, inlineDocs.length())
+            assertEquals("demo_tool", inlineDocs.getJSONObject(0).getString("name"))
+            assertTrue("随回执下发的必须带参数说明", inlineDocs.getJSONObject(0).has("parameters"))
             val docs = doc(tools, server.id, "demo_tool").getJSONArray("tool_docs")
             assertEquals(1, docs.length())
             assertEquals("demo_tool", docs.getJSONObject(0).getString("name"))
