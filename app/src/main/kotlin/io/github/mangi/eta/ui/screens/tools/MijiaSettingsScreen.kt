@@ -393,16 +393,20 @@ private fun MijiaSettingsScreenContent(
             }
         }
 
-        item(key = "status_lines") {
-            Column(
-                modifier = Modifier.padding(bottom = EtaSegmentedGroupSpacing),
-                verticalArrangement = Arrangement.spacedBy(EtaDimens.SpaceSm),
-            ) {
-                statusMessage?.let {
-                    MijiaStatusLine(it, EtaStatus.Success)
-                }
-                errorMessage?.let {
-                    MijiaStatusLine(it, EtaStatus.Failed)
+        // 仅在有状态要显示时才进列表：空占位会多算一份组间距（bottom=13dp），
+        // 导致开关卡与房间卡之间出现 26dp 双倍空白。
+        if (statusMessage != null || errorMessage != null) {
+            item(key = "status_lines") {
+                Column(
+                    modifier = Modifier.padding(bottom = EtaSegmentedGroupSpacing),
+                    verticalArrangement = Arrangement.spacedBy(EtaDimens.SpaceSm),
+                ) {
+                    statusMessage?.let {
+                        MijiaStatusLine(it, EtaStatus.Success)
+                    }
+                    errorMessage?.let {
+                        MijiaStatusLine(it, EtaStatus.Failed)
+                    }
                 }
             }
         }
