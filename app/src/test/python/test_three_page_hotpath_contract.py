@@ -59,7 +59,9 @@ class ThreePageHotpathContract(unittest.TestCase):
         s = (MAIN / 'ui/screens/chat/ManageChatsScreen.kt').read_text()
         # 批量删除在确认对话框里执行；对话框存活期间父级回调可能重建，因此确认时
         # 必须取最新的一份（单条菜单删除改走宿主共享确认弹窗，不经本页回调）。
-        self.assertIn('item(key = conversation.id, visible = sectionExpanded)', s)
+        # 会话行仍是折叠卡内的 visible 条目，但只在卡片展开过之后才挂载（见
+        # test_chat_manage_multiselect_contract 的懒挂载断言）。
+        self.assertIn('item(key = conversation.id, visible = membersVisible)', s)
         self.assertIn('remember(nextOrder, byId)', s)
         self.assertIn('val currentOnDelete by rememberUpdatedState(onDeleteConversation)', s)
         self.assertIn('byId[id]?.let(currentOnDelete)', s)

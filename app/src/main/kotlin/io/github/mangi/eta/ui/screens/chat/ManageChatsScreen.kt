@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -155,6 +157,8 @@ private data class ManageChatSection(
  *   父行整行点击展开/收起（[EtaExpandChevron] 连续旋转 + `EtaSegmentedColumn` 的
  *   `item(visible = …)` spring 显隐），行尾三点菜单（重命名 / 删除）；展开后组内是会话行，
  *   组内排序「置顶优先 + 最后活动倒序」，页面打开期间按 [stableManageChatOrder] 钉住；
+ *   成员行首次展开前不挂载——收起卡只组合父行，会话再多首帧也只是一次父行组合
+ *   （收起态的 `visible = false` 条目同样会被组合，不能靠它省成本）；
  * - 「无分类」折叠卡：未归入任何分类的会话，无成员时整卡隐藏；
  * - 远程设备摘要行：整行跳转设置中的远程智能体管理页（多选态隐藏）；
  * - 新建分类：右下角 [EtaExtendedFab]（多选态隐藏）。
@@ -407,11 +411,38 @@ internal fun ManageChatsScreen(
                     }
                 }
                 // 每分类一张折叠卡 + 「无分类」卡：组内会话行随 visible 参与 spring 显隐。
+                // 成员行懒挂载：`EtaSegmentedColumn` 对 `visible = false` 的条目同样会组合并测量，
+                // 而本页打开时每张卡都会在首帧把全部成员行挂进组合——会话多时这一帧要同步
+                // 组合几百行，导航转场会被整段拖掉（进页卡一下，入场动画看起来直接消失）。
+                // 因此首次展开前不挂成员行；首次展开先以 0 高度挂载、下一帧再放开弹簧，
+                // 展开仍有高度动画；收起只把 visible 置 false，行留在组合里，收缩动画完整。
                 sections.forEach { section ->
                     item(key = section.key, contentType = "folder-card") {
                         val sectionExpanded = section.key in expandedSectionKeys
                         // 组勾选的作用域：本卡全部会话（与折叠态无关，收起组同样计入）。
                         val sectionMemberIds = section.members.map { it.id }
+                        var membersMounted by remember(section.key) {
+                            mutableStateOf(sectionExpanded)
+                        }
+                        var membersVisible by remember(section.key) {
+                            mutableStateOf(sectionExpanded)
+                        }
+                        LaunchedEffect(sectionExpanded) {
+                            if (!sectionExpanded) membersVisible = false
+                            else if (!membersMounted) membersMounted = true
+                        }
+                        if (membersMounted) {
+                            // 挂载帧按 `membersVisible = false` 组合（高度 0）；等一帧让 0 高度
+                            // 落定后再放开，`animateFloatAsState` 才会从 0 起跑，而不是直接
+                            // 以当前位置为初值瞬间撑开。恢复态（`rememberSaveable` 里本就展开）
+                            // 已按展开渲染，这里补动画。
+                            LaunchedEffect(Unit) {
+                                if (!membersVisible) {
+                                    withFrameNanos { }
+                                    membersVisible = true
+                                }
+                            }
+                        }
                         EtaSegmentedColumn(modifier = groupModifier) {
                             item(key = "${section.key}-header") {
                                 ManageFolderHeaderRow(
@@ -437,35 +468,37 @@ internal fun ManageChatsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            section.members.forEach { conversation ->
-                                item(key = conversation.id, visible = sectionExpanded) {
-                                    ManageChatRow(
-                                        conversation = conversation,
-                                        selectionMode = selectionMode,
-                                        checked = conversation.id in selectedIds,
-                                        // 卡片内都是可选会话（调度台不在分组里），勾选框恒可用。
-                                        checkEnabled = true,
-                                        menuEnabled = !selectionMode,
-                                        onClick = {
-                                            if (selectionMode) {
-                                                toggleChatSelection(conversation)
-                                            } else {
-                                                onOpenConversation(conversation.id)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!selectionMode) {
-                                                enterSelection(setOf(conversation.id))
-                                            }
-                                        },
-                                        onTogglePin = { onTogglePin(conversation.id) },
-                                        onDeleteRequest = { onRequestDeleteConversation(conversation) },
-                                        onRename = { onRenameConversation(conversation) },
-                                        onExport = { onExportConversation(conversation) },
-                                        onExportAnalysis = { onExportConversationAnalysis(conversation) },
-                                        onMoveToFolder = { onMoveConversationToFolder(conversation) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                            if (membersMounted) {
+                                section.members.forEach { conversation ->
+                                    item(key = conversation.id, visible = membersVisible) {
+                                        ManageChatRow(
+                                            conversation = conversation,
+                                            selectionMode = selectionMode,
+                                            checked = conversation.id in selectedIds,
+                                            // 卡片内都是可选会话（调度台不在分组里），勾选框恒可用。
+                                            checkEnabled = true,
+                                            menuEnabled = !selectionMode,
+                                            onClick = {
+                                                if (selectionMode) {
+                                                    toggleChatSelection(conversation)
+                                                } else {
+                                                    onOpenConversation(conversation.id)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!selectionMode) {
+                                                    enterSelection(setOf(conversation.id))
+                                                }
+                                            },
+                                            onTogglePin = { onTogglePin(conversation.id) },
+                                            onDeleteRequest = { onRequestDeleteConversation(conversation) },
+                                            onRename = { onRenameConversation(conversation) },
+                                            onExport = { onExportConversation(conversation) },
+                                            onExportAnalysis = { onExportConversationAnalysis(conversation) },
+                                            onMoveToFolder = { onMoveConversationToFolder(conversation) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         }

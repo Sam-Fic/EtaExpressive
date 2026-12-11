@@ -112,7 +112,12 @@ class ChatManageMultiselectContractTest(unittest.TestCase):
         self.assertIn('conversations.firstOrNull { it.isDispatchConsole }', self.chats)
         # 折叠态：EtaExpandChevron 连续旋转 + item(visible) spring 显隐 + rememberSaveable 记住。
         self.assertIn('EtaExpandChevron(expanded = expanded)', self.chats)
-        self.assertIn('item(key = conversation.id, visible = sectionExpanded)', self.chats)
+        # 成员行首次展开前不挂载：visible=false 的条目同样会被组合和测量，会话多时
+        # 打开页面首帧就要同步组合全部行，导航转场会被整段拖掉。展开后才挂载并
+        # 走 spring 显隐（挂载帧先按 0 高度，下一帧放开，展开动画不丢）。
+        self.assertIn('var membersMounted by remember(section.key)', self.chats)
+        self.assertIn('if (membersMounted) {', self.chats)
+        self.assertIn('item(key = conversation.id, visible = membersVisible)', self.chats)
         self.assertIn('expandedSectionKeys by rememberSaveable { mutableStateOf(setOf<String>()) }', self.chats)
         # 归属已删分类的会话落进「未分类」折叠卡（与抽屉胶囊同术语）。
         self.assertIn('manage_page_group_uncategorized', self.chats)
