@@ -81,13 +81,13 @@ class FocusWhitelistPolicyTest {
 
     @Test
     fun `ignores empty and unsupported arguments`() {
-        assertFalse(FocusWhitelistPolicy.mentionsPackage(emptyList(), eta))
+        assertFalse(FocusWhitelistPolicy.mentionsPackage(emptyList<Any>(), eta))
         assertFalse(FocusWhitelistPolicy.mentionsPackage(listOf(null, 1, true), eta))
     }
 
     @Test
     fun `package argument detection gates the signature fallback window`() {
-        assertFalse(FocusWhitelistPolicy.hasPackageArgument(emptyList()))
+        assertFalse(FocusWhitelistPolicy.hasPackageArgument(emptyList<Any>()))
         assertFalse(FocusWhitelistPolicy.hasPackageArgument(listOf(null, 1, true)))
         assertTrue(FocusWhitelistPolicy.hasPackageArgument(listOf("any.channel")))
         assertTrue(FocusWhitelistPolicy.hasPackageArgument(listOf(arrayOf("a", "b"))))
