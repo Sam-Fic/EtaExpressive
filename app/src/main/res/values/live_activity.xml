@@ -16,6 +16,11 @@
     <string name="live_completion_enable_summary">Alerts when a task completes, fails, or waits for your answer; shown on the island when supported, otherwise as a banner</string>
     <string name="live_suppress_enable_title">Hide the running card in app</string>
     <string name="live_suppress_enable_summary">While Eta is on screen, remove the persistent running card; it returns when you leave</string>
+    <string name="live_activity_group_island_title">Xiaomi Super Island</string>
+    <string name="live_activity_shizuku_grant_title">Grant Shizuku permission</string>
+    <string name="live_activity_shizuku_grant_summary">The whitelist bypass runs as shell through Shizuku; without it the switch does nothing</string>
+    <string name="live_activity_xmsf_bypass_title">Bypass the focus notification whitelist</string>
+    <string name="live_activity_xmsf_bypass_summary">Briefly blocks Xiaomi Service Framework from the network before each island update so the online whitelist check passes; MiPush may be delayed</string>
     <string name="live_completion_done">Task completed</string>
     <string name="live_completion_failed">Task failed</string>
     <string name="live_completion_stopped">Task stopped</string>

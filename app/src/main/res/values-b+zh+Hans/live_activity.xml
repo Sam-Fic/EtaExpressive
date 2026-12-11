@@ -16,6 +16,11 @@
     <string name="live_completion_enable_summary">任务完成、失败或在等回答时提醒，优先上岛，岛不可用时发横幅</string>
     <string name="live_suppress_enable_title">前台收起运行卡</string>
     <string name="live_suppress_enable_summary">Eta 界面可见时撤下常驻的运行卡，回到后台自动恢复</string>
+    <string name="live_activity_group_island_title">小米超级岛</string>
+    <string name="live_activity_shizuku_grant_title">授权 Shizuku</string>
+    <string name="live_activity_shizuku_grant_summary">白名单绕过要靠 Shizuku 以 shell 身份执行，未授权时开关不起作用</string>
+    <string name="live_activity_xmsf_bypass_title">绕过焦点通知白名单</string>
+    <string name="live_activity_xmsf_bypass_summary">每次上岛前短暂断开小米服务框架联网，让系统在线校验按放行处理；期间小米推送可能延迟</string>
     <string name="live_completion_done">任务已完成</string>
     <string name="live_completion_failed">任务失败</string>
     <string name="live_completion_stopped">任务已停止</string>

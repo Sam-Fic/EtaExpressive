@@ -44,6 +44,12 @@ internal object Prefs {
          */
         const val LIVE_ACTIVITY_STYLE = "live_activity_style"
         /**
+         * Shizuku 绕过小米焦点通知白名单：发带 `miui.focus` 参数的通知前，用 shell 身份短暂
+         * 拦截 `com.xiaomi.xmsf` 联网，让系统侧的在线白名单校验走离线放行（消费方
+         * [io.github.mangi.eta.agent.live.XmsfFocusBypass]）。只作用于超级岛档，默认开。
+         */
+        const val ISLAND_XMSF_BYPASS = "island_xmsf_bypass"
+        /**
          * 系统助手屏幕识别的截图后端（无障碍取不到帧时的兜底方式），
          * 见 [io.github.mangi.eta.agent.capture.AssistantScreenshotBackend]。
          */
@@ -440,6 +446,9 @@ internal object Prefs {
             LIVE_ACTIVITY_COMPLETION_BANNER to true,
             // 前台收起常驻运行卡改变了现有视觉基线，默认关。
             LIVE_ACTIVITY_FOREGROUND_SUPPRESS to false,
+            // 默认开：只在小米机型 + 超级岛档 + Shizuku 已授权时才真正生效，
+            // 未装 Shizuku 的用户完全不受影响（授权 Shizuku 本身就是一次显式同意）。
+            ISLAND_XMSF_BYPASS to true,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -478,6 +487,7 @@ internal object Prefs {
             LIVE_ACTIVITY_ENABLE,
             LIVE_ACTIVITY_COMPLETION_BANNER,
             LIVE_ACTIVITY_FOREGROUND_SUPPRESS,
+            ISLAND_XMSF_BYPASS,
         )
     }
 

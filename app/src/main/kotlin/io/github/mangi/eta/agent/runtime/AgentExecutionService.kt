@@ -19,6 +19,7 @@ import io.github.mangi.eta.agent.live.AgentCompletionNotifier
 import io.github.mangi.eta.agent.live.AgentRunStreamTracker
 import io.github.mangi.eta.agent.live.IslandPalette
 import io.github.mangi.eta.agent.live.MiuiIslandFocus
+import io.github.mangi.eta.agent.live.XmsfFocusBypass
 import io.github.mangi.eta.agent.overlay.AgentOverlayStatus
 import io.github.mangi.eta.agent.overlay.localizedText
 import io.github.mangi.eta.config.LiveActivityStyle
@@ -240,6 +241,9 @@ internal class AgentExecutionService : Service() {
                         palette = palette,
                     ),
                 )
+                // 焦点参数写完即开 XMSF 断网窗口：本函数返回后调用方紧接着 startForeground / notify，
+                // 系统侧的在线白名单校验落在这段窗口里，取不到网络即按放行处理（详见 XmsfFocusBypass）。
+                XmsfFocusBypass.openWindow(this)
             }
         }
         builder.addAction(Notification.Action.Builder(null, getString(R.string.execution_stop), stop).build())

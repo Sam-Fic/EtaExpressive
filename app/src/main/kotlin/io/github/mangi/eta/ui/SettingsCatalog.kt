@@ -615,7 +615,7 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 key = SettingsKeys.LIVE_ACTIVITY,
                 title = stringResource(R.string.live_activity_settings_title),
                 summary = null,
-                keywords = "live activity island 灵动岛 流体云 超级岛 实时活动 状态栏 通知 完成横幅",
+                keywords = "live activity island 灵动岛 流体云 超级岛 实时活动 状态栏 通知 完成横幅 Shizuku 焦点通知 白名单 绕过 小米服务框架",
                 icon = SettingsIcons.of(SettingsKeys.LIVE_ACTIVITY),
                 group = groupRuntimeEnvironment,
                 destination = SettingsDestination.Route(AppRoute.LiveActivitySettings),

@@ -83,6 +83,9 @@
         <intent>
             <action android:name="android.alarm.action.SHOW_ALARMS" />
         </intent>
+        <!-- 小米服务框架：超级岛焦点白名单绕过要按包名解析它的 uid（Android 11+ 的包可见性
+             限制下，不声明就查不到，见 agent/live/XmsfFocusBypass.kt）。 -->
+        <package android:name="com.xiaomi.xmsf" />
     </queries>
 
     <application

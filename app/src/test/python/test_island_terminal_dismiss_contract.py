@@ -159,8 +159,8 @@ class IslandTerminalDismissContractTest(unittest.TestCase):
         """
         screen = SETTINGS.read_text()
         groups = screen.split("EtaSegmentedColumn(")[1:]
-        self.assertEqual(2, len(groups), "运行中与提醒应各自成组")
-        running, alerts = groups
+        self.assertEqual(3, len(groups), "运行中、提醒、小米超级岛应各自成组")
+        running, alerts, island = groups
         self.assertIn("live_activity_group_running_title", running)
         self.assertIn("live_activity_enable_title", running)
         self.assertIn("live_suppress_enable_title", running)
@@ -168,9 +168,13 @@ class IslandTerminalDismissContractTest(unittest.TestCase):
         self.assertIn("live_activity_group_alerts_title", alerts)
         self.assertIn("live_completion_enable_title", alerts)
         self.assertIn("live_activity_notify_style_title", alerts)
-        # 两个 EtaSegmentedColumn 摊进同一个 LazyColumn，条目 key 重复会直接崩。
+        # 白名单绕过是小米专属能力，既不属于「运行中」也不属于「提醒」，单独成组。
+        self.assertIn("live_activity_group_island_title", island)
+        self.assertIn("live_activity_xmsf_bypass_title", island)
+        self.assertIn("live_activity_shizuku_grant_title", island)
+        # 多个 EtaSegmentedColumn 摊进同一个 LazyColumn，条目 key 重复会直接崩。
         keys = [part.split('"', 1)[0] for part in screen.split('item(key = "')[1:]]
-        self.assertEqual(6, len(keys), "6 = 2 个组容器条目 + 4 行设置项")
+        self.assertEqual(9, len(keys), "9 = 3 个组容器条目 + 6 行设置项")
         self.assertEqual(len(keys), len(set(keys)), f"设置项 key 重复：{keys}")
         for locale, keyword in (
             ("values", "running card"),
