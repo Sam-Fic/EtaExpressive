@@ -28,6 +28,7 @@ import io.github.mangi.eta.agent.voice.doubao.DoubaoVoiceConfig
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.agent.delegation.ConversationSubAgentPreferences
 import io.github.mangi.eta.core.AndroidAgentLogger
+import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.data.datastore.EtaSettingsBackup
 import io.github.mangi.eta.data.datastore.SettingsDataStore
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -320,6 +321,13 @@ internal data class EtaBackupSummary(
      * 带密钥的备份与旧备份为 0。OAuth 模式的提供商不算——它们本来就走登录。
      */
     val providersNeedingKey: Int = 0,
+    /**
+     * 导入时被跳过、其余数据照常生效的大件及其原因（如「Linux 环境：需要 Root」）。
+     *
+     * 只有 Linux 环境与已下载模型这两类「可重建缓存」允许跳过：它们不是用户积累的唯一数据，
+     * 为它们回滚整包会把已成功的对话/提供商/助手一起丢掉，得不偿失。核心应用数据仍保持原子。
+     */
+    val skippedEntries: List<String> = emptyList(),
 )
 
 internal data class EtaBackupExportOptions(
@@ -646,6 +654,7 @@ internal object EtaBackupRepository {
                         val linuxTars = mutableListOf<Triple<String, String, File>>()
                         val modelEntries = linkedMapOf<String, File>()
                         val recipeTargets = linkedSetOf<File>()
+                        val skipped = mutableListOf<String>()
                         var mediaRecordsFile: File? = null
                         files.forEach { (name, source) ->
                             val target = when {
@@ -691,6 +700,14 @@ internal object EtaBackupRepository {
                                 BackupArchiveSafety.LINUX_ENVIRONMENT_TAR.matches(name) -> {
                                     val parts = name.removePrefix("linux/environments/").removeSuffix(".tar").split('/')
                                     require(parts.size == 2) { "Linux 环境归档路径无效" }
+                                    // 归档里的后端/发行版名属于「元数据完整性」：写错就是坏包，必须致命，
+                                    // 不能当成可跳过的环境限制。缺 Root / 解包失败才是可跳过的（见 restoreLinuxTar）。
+                                    require(LinuxExecutionBackend.entries.any { it.wireName == parts[0] }) {
+                                        "备份中的 Linux 后端无效：${parts[0]}"
+                                    }
+                                    require(LinuxDistribution.entries.any { it.wireName == parts[1] }) {
+                                        "备份中的 Linux 发行版无效：${parts[1]}"
+                                    }
                                     linuxTars += Triple(parts[0], parts[1], source)
                                     null
                                 }
@@ -745,8 +762,15 @@ internal object EtaBackupRepository {
                         }
                         // 模型是可重建缓存：在全部校验完成后、任何元数据写入前恢复；
                         // 这样数据导入失败回滚时不会留下半份模型，也无需把大文件纳入恢复日志。
+                        // 恢复失败不再回滚整包——模型可重新下载，跳过并上报即可。
                         if (modelDocument != null) {
-                            EtaModelBackup.install(appContext, modelEntries, modelDocument)
+                            try {
+                                EtaModelBackup.install(appContext, modelEntries, modelDocument)
+                            } catch (failure: Throwable) {
+                                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                skipped += "模型：${skipReason(failure)}"
+                                AndroidAgentLogger.warn("backup import: model restore skipped: ${failure.safeLogType()}")
+                            }
                         }
                         val previousPayloads = File(operation, "previous-conversations")
                         previousPayloads.deleteRecursively()
@@ -779,9 +803,17 @@ internal object EtaBackupRepository {
                             if (recipeTargets.isNotEmpty()) {
                                 restoreRecipes(appContext, recipeTargets)
                             }
+                            // Linux 环境是可重建缓存（可重装 rootfs）。它缺 Root / 解包失败时不再拖垮整包：
+                            // journal 已把核心文件与元数据 commit，只跳过这一步并上报原因。
                             if (document?.includeLinuxEnvironment == true) {
                                 linuxTars.forEach { (backend, distribution, archive) ->
-                                    archive.inputStream().use { restoreLinuxTar(appContext, it, backend, distribution) }
+                                    try {
+                                        archive.inputStream().use { restoreLinuxTar(appContext, it, backend, distribution) }
+                                    } catch (failure: Throwable) {
+                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        skipped += "Linux 环境（$distribution/$backend）：${skipReason(failure)}"
+                                        AndroidAgentLogger.warn("backup import: linux env skipped: ${failure.safeLogType()}")
+                                    }
                                 }
                             }
                         } catch (failure: Throwable) {
@@ -803,7 +835,11 @@ internal object EtaBackupRepository {
                         // publishing a marker which startup could legitimately interpret as committed.
                         journal.commit()
                         mayRetire = true
-                        if (document != null) document.toBackupSummary() else requireNotNull(conversation).toConversationSummary()
+                        if (document != null) {
+                            document.toBackupSummary().copy(skippedEntries = skipped.toList())
+                        } else {
+                            requireNotNull(conversation).toConversationSummary().copy(skippedEntries = skipped.toList())
+                        }
                     } finally {
                         if (mayRetire || !BackupRestoreJournal.hasJournal(operation)) {
                             BackupDurability.retire(operation).deleteRecursively()
@@ -1938,12 +1974,24 @@ private fun restoreLinuxTar(
         ?: throw EtaBackupException("备份中的 Linux 发行版无效：$distributionName")
     val destination = LinuxEnvironmentPaths.environmentDir(context, distribution, backend)
     destination.parentFile?.mkdirs()
+    // 写失败时清掉半解包的环境：导入现在会跳过失败的 Linux 环境并报成功，
+    // 不能留下一个「看起来存在、实际不可用」的 rootfs 让用户误以为环境已恢复。
+    fun cleanupPartial() {
+        runCatching {
+            if (destination.exists() && !destination.deleteRecursively()) deleteTreeAsRoot(destination)
+        }
+    }
     if (canWrite(destination.parentFile ?: destination) && (backend == LinuxExecutionBackend.PROOT || canWalk(destination))) {
         if (destination.exists() && !destination.deleteRecursively()) {
             deleteTreeAsRoot(destination)
         }
         destination.mkdirs()
-        extractTarStream(input, destination)
+        try {
+            extractTarStream(input, destination)
+        } catch (failure: Throwable) {
+            cleanupPartial()
+            throw failure
+        }
         return
     }
     if (!RootAccess.isGranted) {
@@ -1958,6 +2006,9 @@ private fun restoreLinuxTar(
         if (!extractTarFileAsRoot(tarFile, destination)) {
             throw EtaBackupException("无法把 Linux 环境安装到 ${destination.absolutePath}")
         }
+    } catch (failure: Throwable) {
+        cleanupPartial()
+        throw failure
     } finally {
         tarFile.delete()
     }
@@ -1966,6 +2017,12 @@ private fun restoreLinuxTar(
 private fun skipLinuxPath(relative: String): Boolean {
     val parts = relative.split('/')
     return parts.size >= 2 && parts[0] == "rootfs" && parts[1] in LINUX_TAR_SKIP
+}
+
+/** 把可跳过项的失败原因压成一句用户能看懂的话：取具体业务消息，退回到异常类型。 */
+private fun skipReason(failure: Throwable): String {
+    val message = failure.message?.takeIf { it.isNotBlank() } ?: return failure.safeLogType()
+    return message.take(80)
 }
 
 private fun writeTar(source: File, output: java.io.OutputStream) {

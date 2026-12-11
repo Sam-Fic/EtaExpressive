@@ -2191,6 +2191,8 @@
   <string name="backup_models_downloaded">%1$d models downloaded, about %2$s</string>
   <string name="data_backup_exported_models">Also exported %1$d models</string>
   <string name="data_backup_imported_models">Also restored %1$d models</string>
+  <string name="data_backup_import_skipped_title">Skipped optional items</string>
+  <string name="data_backup_import_skipped_item">• %1$s</string>
   <string name="conversation_export">Export conversation</string>
   <string name="conversation_export_title">Export conversation</string>
   <string name="conversation_export_summary">Exports this chat\'s messages and attachments. Provider settings, memory, skills, and the workspace are not included. The archive is unencrypted; importing creates a new chat</string>

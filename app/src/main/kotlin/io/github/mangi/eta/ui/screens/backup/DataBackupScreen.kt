@@ -483,17 +483,33 @@ internal fun DataBackupScreen(
                                     )
                                     // 脱敏过的备份要明确告诉用户少了什么，否则会以为导入不完整。
                                     val needsKeys = summary.providersNeedingKey > 0
+                                    val keysBlock = if (needsKeys) {
+                                        context.getString(
+                                            R.string.data_backup_import_needs_keys,
+                                            summary.providersNeedingKey,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    // 可重建大件（Linux 环境 / 模型）失败时只跳过，不拖垮整包；
+                                    // 这里明确列出被跳过的项和原因，免得用户以为全都恢复了。
+                                    val skippedBlock = if (summary.skippedEntries.isEmpty()) {
+                                        null
+                                    } else {
+                                        buildString {
+                                            append(context.getString(R.string.data_backup_import_skipped_title))
+                                            summary.skippedEntries.forEach { entry ->
+                                                append('\n')
+                                                append(context.getString(R.string.data_backup_import_skipped_item, entry))
+                                            }
+                                        }
+                                    }
+                                    val message = listOfNotNull(base, keysBlock, skippedBlock).joinToString("\n")
+                                    val longToast = needsKeys || skippedBlock != null
                                     Toast.makeText(
                                         context,
-                                        if (needsKeys) {
-                                            "$base\n" + context.getString(
-                                                R.string.data_backup_import_needs_keys,
-                                                summary.providersNeedingKey,
-                                            )
-                                        } else {
-                                            base
-                                        },
-                                        if (needsKeys) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                                        message,
+                                        if (longToast) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             } catch (throwable: Throwable) {

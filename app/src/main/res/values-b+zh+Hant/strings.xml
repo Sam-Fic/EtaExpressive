@@ -2311,6 +2311,8 @@
   <string name="backup_models_downloaded">已下載 %1$d 個模型，約 %2$s</string>
   <string name="data_backup_exported_models">另已匯出 %1$d 個模型</string>
   <string name="data_backup_imported_models">另已還原 %1$d 個模型</string>
+  <string name="data_backup_import_skipped_title">已略過以下可選項目</string>
+  <string name="data_backup_import_skipped_item">• %1$s</string>
   <string name="conversation_export">匯出對話</string>
   <string name="conversation_export_title">匯出對話</string>
   <string name="conversation_export_summary">會匯出此對話的訊息和附件。不含提供商、記憶、技能和工作區。封存未加密，匯入時會建立新對話</string>
