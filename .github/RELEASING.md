@@ -38,7 +38,7 @@ gh secret set ETA_RELEASE_KEY_PASSWORD
 
 1. `Lint 与单元测试`：跑 `:app:lintDebug` 与 `:app:testDebugUnitTest`，**不通过则整条发版链路中止**。
 2. `构建 Debug 与 Release APK`：构建并用 `apksigner` 校验签名后的 Release APK，作为 Artifact 保存 14 天。
-3. `创建 Release 草稿`：仅在标签推送时运行，下载 Release APK 并创建 **草稿** Release（附 `app-release.apk`，标题为标签名，说明自动生成）。
+3. `创建 Release 草稿`：仅在标签推送时运行，下载 Release APK 并创建 **草稿** Release（附件重命名为 `EtaExpressive-<标签名>-universal.apk`，标题为标签名，说明自动生成）。
 
 草稿不会出现在 `releases/latest`，App 内的更新检查要等草稿正式发布后才可见。
 
@@ -63,7 +63,7 @@ git push origin v5.3.12
 标签推送后等待 `Eta Build` 工作流跑完，然后：
 
 1. 打开草稿 Release，把自动生成的说明替换成正式 Release Notes。
-2. 确认附件是 `app-release.apk`，标题与标签一致。
+2. 确认附件是 `EtaExpressive-<标签名>-universal.apk`，标题与标签一致。
 3. 由维护者手动发布（`gh release edit v5.3.12 --draft=false`）。
 
 发布后可用 `gh release view v5.3.12` 复核标签、说明与附件。

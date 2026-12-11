@@ -167,11 +167,14 @@ jobs:
       - name: 创建 Release 草稿
         env:
           GH_TOKEN: ${{ github.token }}
-          APK_PATH: ${{ runner.temp }}/release/app-release.apk
-        run: >-
-          gh release create "$GITHUB_REF_NAME" "$APK_PATH"
-          --repo "$GITHUB_REPOSITORY"
-          --draft
-          --verify-tag
-          --title "$GITHUB_REF_NAME"
-          --generate-notes
+        run: |
+          # 附件用规范名（EtaExpressive-<tag>-universal.apk），只改发布附件名，不动构建产物名。
+          # universal：当前只出单个 universal 包，预留该段便于以后按架构分包。
+          RELEASE_APK="${RUNNER_TEMP}/release/EtaExpressive-${GITHUB_REF_NAME}-universal.apk"
+          mv "${RUNNER_TEMP}/release/app-release.apk" "$RELEASE_APK"
+          gh release create "$GITHUB_REF_NAME" "$RELEASE_APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
