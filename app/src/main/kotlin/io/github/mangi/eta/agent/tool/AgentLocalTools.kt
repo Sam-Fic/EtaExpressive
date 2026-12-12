@@ -1302,6 +1302,7 @@ internal class AgentLocalTools(
             if (AssistantRepository.isReady() && AssistantRepository.currentProfile(memoryAssistantId) == null) {
                 terminalController.interruptAll()
                 terminalController.stopOwnedDaemons()
+                shellJobHost.killAll()
                 return@runCatching textResult(errorResult("ASSISTANT_DELETED", "任务所属助手已删除，工具未执行"))
             }
             val args = JSONObject(toolCall.argumentsJson.ifBlank { "{}" })
@@ -1323,7 +1324,6 @@ internal class AgentLocalTools(
                     "start_virtual_session" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.start(context,browserRunId).toString())
                     "keep_virtual_result" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.keep(browserRunId,args).toString())
                     "finish_virtual_session" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.finish(browserRunId, context).toString())
-                shellJobHost.killAll()
                     else -> io.github.mangi.eta.agent.device.VirtualDisplaySession.executeGui(context,browserRunId,toolCall.name,args,screenshotExcludedPackages())
                 }
             }

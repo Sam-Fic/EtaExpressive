@@ -2160,9 +2160,9 @@ internal class AgentAppState(
         assistant: io.github.mangi.eta.data.model.AssistantProfile,
         owner: SubAgentConfigKey,
         providers: List<io.github.mangi.eta.data.model.ProviderSetting>,
-    ): Int {
         /** 纯对话会话的固定开销只剩人格与纯对话约束，估算必须与真实请求同源。 */
         pureChat: Boolean,
+    ): Int {
         val enabledSkillIds = assistant.enabledSkillIds.toSet()
         val skillContext = SkillContext(
             installedSkills = SkillRuntime.createIndexService(appContext)
@@ -2193,8 +2193,8 @@ internal class AgentAppState(
             memoryContext = memoryContext,
             capabilities = AgentToolCapabilities.capture(appContext),
             additionalTools = additionalTools,
-        ) + AgentContextBudget.countTokens(childPrompt)
             pureChat = pureChat,
+        ) + AgentContextBudget.countTokens(childPrompt)
     }
 
     private fun syncBilledOverhead(

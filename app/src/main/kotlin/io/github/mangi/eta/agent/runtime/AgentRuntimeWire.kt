@@ -853,18 +853,18 @@ internal object AgentRuntimeWire {
     private fun RunResult.toBundle(
         compactForDrain: Boolean,
         transcriptDescriptor: ParcelFileDescriptor? = null,
+        headersOnly: Boolean = false,
     ): Bundle = Bundle().apply {
         putString(KEY_RUN_ID, runId)
         putBoolean(KEY_OK, ok)
         putBoolean(KEY_VIRTUAL_DELIVERY_COMPLETED, virtualDeliveryCompleted)
-        headersOnly: Boolean = false,
+        // 只要结果头的调用方（遗留结果清理）不读正文：省掉正文、推理与 transcript，
+        // 让一页 8 条结果稳住 Binder 事务预算，长会话也不会把清理请求顶爆。
+        if (headersOnly) return@apply
         putString(
             KEY_CONTENT,
             content.boundedText(
                 if (compactForDrain) MAX_DRAIN_CONTENT_CHARS else MAX_RESULT_CONTENT_CHARS
-        // 只要结果头的调用方（遗留结果清理）不读正文：省掉正文、推理与 transcript，
-        // 让一页 8 条结果稳住 Binder 事务预算，长会话也不会把清理请求顶爆。
-        if (headersOnly) return@apply
             ),
         )
         putString(
