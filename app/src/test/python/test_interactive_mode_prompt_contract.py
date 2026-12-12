@@ -131,7 +131,7 @@ class InteractiveModePromptContractTest(unittest.TestCase):
         # 首次取目录改为 `var initialTools = toolsFor(initialCapabilities, ...)`（预设退档重建
         # 后 `val tools = initialTools`），切片仍止于第一次真正调用 toolsFor 之前。
         client_tools = self.client.split('fun toolsFor(', 1)[1].split('var initialTools = toolsFor(initialCapabilities', 1)[0]
-        overhead_tools = self.overhead.split('val tools = AgentToolCatalog.build(', 1)[1].split(
+        overhead_tools = self.overhead.split('AgentToolCatalog.build(', 1)[1].split(
             'AgentPromptBuilder.buildSystemMessages', 1)[0]
         for tool_assembly in (client_tools, overhead_tools):
             self.assertNotIn('interactiveModeEnabled', code_mask(tool_assembly))
@@ -152,9 +152,14 @@ class InteractiveModePromptContractTest(unittest.TestCase):
             self.assertNotIn('AgentTaskSurface.save', text)
             self.assertNotIn('Prefs.putBoolean', text)
         self.assertEqual(1, self.builder.count('interactiveModePromptClause(interactiveModeEnabled, ::named)'))
-        # The clause closes the base guidance message: screen/terminal guidance now lives in
-        # group-conditional blocks, so the tail before it is the conditional's `else ""`.
-        self.assertIn('} else "") +\n                    interactiveModePromptClause(interactiveModeEnabled, ::named)', self.builder)
+        # The clause closes the base guidance message. 屏幕指引已从常驻段拆成 screen_strategy，
+        # 基础指引因此收在 report_strategy 末尾：交互澄清策略仍只挂在一条常驻消息的尾部，
+        # 且开关本身依旧只改提示、不进目录。
+        self.assertIn(
+            '不要为了显得结构化而滥用格式。" +\n'
+            '            "\\n" + interactiveModePromptClause(interactiveModeEnabled, ::named),',
+            self.builder,
+        )
 
 
 if __name__ == '__main__':

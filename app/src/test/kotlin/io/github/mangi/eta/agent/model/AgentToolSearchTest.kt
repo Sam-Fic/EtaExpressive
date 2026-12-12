@@ -381,4 +381,127 @@ class AgentToolSearchTest {
         assertEquals("a", selection.docs.getJSONObject(0).getString("name"))
         assertEquals(listOf("b"), selection.omitted)
     }
+
+    /**
+     * 预算要按**整份回执**算：塞不下的名字仍要占 `docs_omitted` 的体积，
+     * 只约束 tool_docs 会让回执整体超过工具结果入历史上限被拦腰截断。
+     */
+    @Test fun docsBudgetLeavesRoomForNamesThatDidNotFit() {
+        val candidates = (1..60).map { index ->
+            JSONObject()
+                .put("name", "mcp_srv_tool_%04d".format(index))
+                .put("description", "x".repeat(200))
+        }
+        val baseChars = 4_000
+        val budget = AgentToolDocsBudget.roomFor(baseChars, candidates)
+        val selection = AgentToolDocsBudget.select(candidates, budget)
+        assertTrue("长名单必须把文档预算压到 MAX_CHARS 以下", budget < AgentToolDocsBudget.MAX_CHARS)
+        assertTrue("本用例要真的挤掉一些工具，否则是空跑", selection.omitted.isNotEmpty())
+        val docsChars = if (selection.docs.length() == 0) 0 else selection.docs.toString().length + 14
+        val omittedChars = if (selection.omitted.isEmpty()) 0 else JSONArray(selection.omitted).toString().length + 16
+        assertTrue(
+            "整份回执 ${baseChars + docsChars + omittedChars} 不得超过历史上限",
+            baseChars + docsChars + omittedChars <= AgentToolDocsBudget.HISTORY_CAP,
+        )
+    }
+
+    /**
+     * 组加载回执是**全有或全无**：整组装得下才随回执带文档，装不下就整段不附——
+     * 只给目录序前几条等于赌命中率，命不中要白付几千字符还得再取一轮。
+     */
+    @Test fun groupLoadReceiptAttachesDocsOnlyWhenTheWholeGroupFits() {
+        fun group(id: String, count: Int, pad: Int) = AgentToolGroup(
+            id = id,
+            summary = "probe",
+            toolNames = (1..count).map { "%s_tool_%04d".format(id, it) }.toSet(),
+        ).let { g ->
+            g to g.toolNames.toList().map { name ->
+                JSONObject().put("name", name).put("description", "x".repeat(pad))
+            }
+        }
+
+        val small = group("small", 3, 300)
+        val smallNames = small.second.map { it.getString("name") }
+        val smallBase = AgentToolGroupCatalog.receiptCharsWithoutDocs(
+            small.first, smallNames, requiresToolCall = true,
+        )
+        val fitted = checkNotNull(AgentToolDocsBudget.groupSelection(smallBase, small.second)) {
+            "小组应整组附上文档（base=$smallBase）"
+        }
+        assertEquals(small.second.size, fitted.docs.length())
+        assertTrue(fitted.omitted.isEmpty())
+        val fittedReceipt = AgentToolGroupCatalog.result(
+            group = small.first,
+            availableTools = smallNames,
+            requiresToolCall = true,
+            docs = fitted,
+        )
+        assertTrue(
+            "整份组回执 ${fittedReceipt.length} 超过历史上限",
+            fittedReceipt.length <= AgentToolDocsBudget.HISTORY_CAP,
+        )
+
+        val big = group("mcp_probe_server", 60, 300)
+        val bigNames = big.second.map { it.getString("name") }
+        val bigBase = AgentToolGroupCatalog.receiptCharsWithoutDocs(
+            big.first, bigNames, requiresToolCall = true,
+        )
+        assertNull(
+            "大组必须整段不附，而不是给目录序前几条",
+            AgentToolDocsBudget.groupSelection(bigBase, big.second),
+        )
+        val declined = JSONObject(
+            AgentToolGroupCatalog.result(
+                group = big.first,
+                availableTools = bigNames,
+                requiresToolCall = true,
+                docs = AgentToolDocsBudget.groupSelection(bigBase, big.second),
+            ),
+        )
+        assertFalse("不附文档的回执不能出现 tool_docs", declined.has("tool_docs"))
+        assertFalse("不附文档就不该有 docs_omitted", declined.has("docs_omitted"))
+        assertTrue(
+            "文案要告诉模型可以一次批量取多个名字",
+            declined.getString("message").contains("tool=name1,name2"),
+        )
+    }
+
+    /** 命中回执（max_results 可到 20）按同一条预算装配，整体也要留在历史上限之内。 */
+    @Test fun searchReceiptStaysWithinHistoryCap() {
+        val hits = (1..20).map { index ->
+            AgentToolSearch.Hit("mcp_srv_probe_tool_%04d".format(index), "g", 10)
+        }
+        val labels = mapOf("g" to "探针组")
+        val docs = hits.map { JSONObject().put("name", it.name).put("description", "x".repeat(400)) }
+        val baseChars = AgentToolSearchCatalog.receiptCharsWithoutDocs(
+            hits, labels, setOf("g"), emptyMap(), requiresToolCall = true,
+        )
+        val receipt = AgentToolSearchCatalog.result(
+            hits = hits,
+            labels = labels,
+            unlockedGroups = setOf("g"),
+            unavailableGroups = emptyMap(),
+            requiresToolCall = true,
+            docs = AgentToolDocsBudget.select(docs, AgentToolDocsBudget.roomFor(baseChars, docs)),
+        )
+        assertTrue("整份命中回执 ${receipt.length} 超过历史上限", receipt.length <= AgentToolDocsBudget.HISTORY_CAP)
+    }
+
+    /** 一条文档都没装上时，回执不能谎称「Parameters for X」——模型会凭猜测直接调用。 */
+    @Test fun emptyDocSelectionSaysNoParametersWereReturned() {
+        val group = AgentToolGroup(id = "probe", summary = "probe", toolNames = setOf("fat_a", "fat_b"))
+        val docs = listOf(
+            JSONObject().put("name", "fat_a").put("description", "x".repeat(9_000)),
+            JSONObject().put("name", "fat_b").put("description", "y".repeat(9_000)),
+        )
+        val receipt = JSONObject(
+            AgentToolGroupCatalog.toolDocResult(
+                group = group,
+                docs = AgentToolDocsBudget.select(docs, budgetChars = 100),
+                requiresToolCall = true,
+            ),
+        )
+        assertEquals(0, receipt.getJSONArray("tool_docs").length())
+        assertTrue(receipt.getString("message").startsWith("No parameters fit in this receipt"))
+    }
 }

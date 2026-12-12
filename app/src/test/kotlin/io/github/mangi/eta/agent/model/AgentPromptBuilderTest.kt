@@ -172,7 +172,13 @@ class AgentPromptBuilderTest {
         )
 
         assertEquals(
-            listOf("system", "system", "system", "system", "system", "system", "user", "assistant", "user"),
+            // 常驻前缀已拆成独立段（core / report / screen / compaction 各一条），
+            // 段数随「屏幕组是否打开」变化，这里锁死全开档的 9 条。
+            listOf(
+                "system", "system", "system", "system", "system",
+                "system", "system", "system", "system",
+                "user", "assistant", "user",
+            ),
             messages.roles(),
         )
         assertEquals("自定义系统约束", messages.getJSONObject(0).getString("content"))
@@ -209,18 +215,18 @@ class AgentPromptBuilderTest {
         assertTrue(messages.systemContents().any { it.contains("表格前后留空行") })
         assertTrue(messages.systemContents().any { it.contains("只给出文件名、路径文字或用表格列出文件都不算展示") })
         assertTrue(messages.systemContents().any { it.contains("同样用 Markdown 链接语法 [文件名](绝对路径) 给出") })
-        assertTrue(messages.getJSONObject(2).getString("content").contains("open_and_exec"))
-        assertTrue(messages.getJSONObject(2).getString("content").contains("同一轮模型回复最多调用一次 read_image"))
-        assertTrue(messages.getJSONObject(2).getString("content").contains("调用 read_image 只是让你自己看到画面"))
-        assertTrue(messages.getJSONObject(2).getString("content").contains("read_image 可直接读取 Linux 的 /workspace"))
-        assertTrue(messages.getJSONObject(2).getString("content").contains("再在下一轮调用下一张"))
+        assertTrue(messages.systemContents().any { it.contains("open_and_exec") })
+        assertTrue(messages.systemContents().any { it.contains("同一轮模型回复最多调用一次 read_image") })
+        assertTrue(messages.systemContents().any { it.contains("调用 read_image 只是让你自己看到画面") })
+        assertTrue(messages.systemContents().any { it.contains("read_image 可直接读取 Linux 的 /workspace") })
+        assertTrue(messages.systemContents().any { it.contains("再在下一轮调用下一张") })
         assertFalse(messages.systemContents().any { it.contains("网页浏览、读取") })
         assertTrue(messages.systemContents().any { it.contains("持久记忆已关闭") })
         assertTrue(messages.systemContents().any { it.contains("当前助手未开启 Skills") })
-        assertEquals("旧问题", messages.getJSONObject(6).getString("content"))
-        assertEquals("旧回答", messages.getJSONObject(7).getString("content"))
+        assertEquals("旧问题", messages.getJSONObject(9).getString("content"))
+        assertEquals("旧回答", messages.getJSONObject(10).getString("content"))
 
-        val currentContent = messages.getJSONObject(8).getJSONArray("content")
+        val currentContent = messages.getJSONObject(11).getJSONArray("content")
         assertEquals("当前问题", currentContent.getJSONObject(0).getString("text"))
         assertEquals(
             image.reference,
@@ -267,16 +273,21 @@ class AgentPromptBuilderTest {
         assertFalse(serialized.contains("device_actions"))
         assertFalse(serialized.contains("turn on the flashlight"))
         assertEquals(
-            listOf("system", "system", "system", "system", "user", "assistant", "tool", "assistant", "user"),
+            // 屏幕组未打开：常驻前缀为 persona 之外的 core / report / compaction 三条 +
+            // 组索引 / 关闭说明等条件段，共 6 条（与拆分前相比多 2 条）。
+            listOf(
+                "system", "system", "system", "system", "system", "system",
+                "user", "assistant", "tool", "assistant", "user",
+            ),
             messages.roles(),
         )
-        val remainingCalls = messages.getJSONObject(5).getJSONArray("tool_calls")
+        val remainingCalls = messages.getJSONObject(7).getJSONArray("tool_calls")
         assertEquals(1, remainingCalls.length())
         assertEquals(
             "set_alarm",
             remainingCalls.getJSONObject(0).getJSONObject("function").getString("name"),
         )
-        assertEquals("call_alarm", messages.getJSONObject(6).getString("tool_call_id"))
+        assertEquals("call_alarm", messages.getJSONObject(8).getString("tool_call_id"))
     }
 
     @Test
@@ -308,10 +319,11 @@ class AgentPromptBuilderTest {
 
         assertFalse(messages.toString().contains("device_actions"))
         assertEquals(
-            listOf("system", "system", "system", "system", "user", "assistant", "user"),
+            // 屏幕组未打开：常驻前缀多出 core / report / compaction 三条独立段，共 6 条。
+            listOf("system", "system", "system", "system", "system", "system", "user", "assistant", "user"),
             messages.roles(),
         )
-        assertEquals("已打开", messages.getJSONObject(5).getString("content"))
+        assertEquals("已打开", messages.getJSONObject(7).getString("content"))
     }
 
     @Test
@@ -558,6 +570,42 @@ class AgentPromptBuilderTest {
         "completed 仅表示子任务执行结束",
         "SUB_AGENT_PROVIDER_UNAVAILABLE",
     )
+
+    /**
+     * 纯对话只发「人格 + 一条纯对话约束」。
+     *
+     * 这里锁三件事：段数为 2；多出来的那条不再宣传任何能力（组索引、终端、记忆都不许出现）；
+     * 关掉模式后常驻段照常回来——否则「纯对话」要么泄漏工具说明，要么把普通会话也削成闲聊。
+     */
+    @Test
+    fun pureChatKeepsOnlyThePersonaAndTheConversationRule() {
+        val pure = AgentPromptBuilder.buildInitialMessages(
+            config = modelConfig("你是测试助手。", terminalTools = true, browserTools = true),
+            prompt = "你好",
+            images = emptyList(),
+            history = emptyList(),
+            skillContext = SkillContext.EMPTY,
+            pureChatMode = true,
+        ).systemContents()
+
+        assertEquals(2, pure.size)
+        assertEquals("你是测试助手。", pure.first())
+        val rule = pure.last()
+        assertTrue(rule.contains("纯对话"))
+        assertTrue(rule.contains("没有向模型公开任何工具"))
+        assertFalse(rule.contains("tools_use_group"))
+        assertFalse(rule.contains("terminal"))
+        assertFalse(rule.contains("Markdown"))
+
+        val normal = AgentPromptBuilder.buildInitialMessages(
+            config = modelConfig("你是测试助手。", terminalTools = true, browserTools = true),
+            prompt = "你好",
+            images = emptyList(),
+            history = emptyList(),
+            skillContext = SkillContext.EMPTY,
+        ).systemContents()
+        assertTrue(normal.size > pure.size)
+    }
 
     private fun modelConfig(
         systemPrompt: String,

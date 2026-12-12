@@ -150,7 +150,7 @@ class AgentToolSuffixModeTest {
         }
     }
 
-    @Test fun predictHitsStrongKeywordsOnly() {
+    @Test fun predictHitsStrongKeywordsOnOneMention() {
         assertEquals(
             setOf(AgentToolGroups.SCREEN_GROUP.id),
             AgentToolGroups.predictFromText("帮我截图") { true },
@@ -162,9 +162,28 @@ class AgentToolSuffixModeTest {
         assertEquals(emptySet<String>(), AgentToolGroups.predictFromText("你好") { true })
     }
 
+    @Test fun predictNeedsTwoWeakKeywordsToOpenTheTerminalGroup() {
+        // 弱词是任何话题里都会顺带出现的泛名词：光凭一个「文件」就下发整组 10 份 schema，
+        // 是 2026-12-12 取证到的那次白付（1271 字里出现一次，工具调用 0 次）。
+        assertEquals(
+            emptySet<String>(),
+            AgentToolGroups.predictFromText("这个文件里的文字是什么意思") { true },
+        )
+        // 两个弱词同现，意图才明确。
+        assertEquals(
+            setOf(AgentToolGroups.TERMINAL_GROUP.id),
+            AgentToolGroups.predictFromText("把这个目录里的代码整理一下") { true },
+        )
+        // 强词不受这条限制。
+        assertEquals(
+            setOf(AgentToolGroups.TERMINAL_GROUP.id),
+            AgentToolGroups.predictFromText("在终端里看一眼") { true },
+        )
+    }
+
     @Test fun predictIsCappedAndFollowsDeclarationOrder() {
         // 四组都命中，但只预开前三个：再多就抵掉了按需加载省下的 schema。
-        val predicted = AgentToolGroups.predictFromText("先截图，再打开网页，把文件里的闹钟改一下") { true }
+        val predicted = AgentToolGroups.predictFromText("先截图，再打开网页，用终端跑一下，设个闹钟") { true }
         assertEquals(AgentToolGroups.MAX_PREDICTED_GROUPS, predicted.size)
         assertEquals(
             listOf(

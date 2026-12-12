@@ -459,13 +459,14 @@ internal object AgentToolSearchCatalog {
                         "Matched tools listed above; their groups are now loaded. Parameters for the " +
                             "tools in tool_docs are included: call them with `${AgentToolGroupCatalog.CALL}` " +
                             "({name, arguments}) right now, filling every key in parameters.required. " +
-                            "Tools listed in docs_omitted have no parameters here: read one with " +
-                            "tools_use_group (same group plus `tool`) before calling it. Call only the listed names."
+                            "Tools listed in docs_omitted have no parameters here: read them with " +
+                            "tools_use_group (same group plus `tool`, names comma-separated) before " +
+                            "calling. Call only the listed names."
                     requiresToolCall ->
                         "Matched tools listed above; their groups are now loaded. Their parameters are not " +
-                            "in this receipt: read one with tools_use_group (same group plus `tool`), then " +
-                            "call it with `${AgentToolGroupCatalog.CALL}` ({name, arguments}). " +
-                            "Call only the listed names."
+                            "in this receipt: read the ones you need with tools_use_group (same group plus " +
+                            "`tool`, names comma-separated), then call them with " +
+                            "`${AgentToolGroupCatalog.CALL}` ({name, arguments}). Call only the listed names."
                     else ->
                         "Matched tools listed above. Their groups are now opened; the tools are available " +
                             "from the next round onward and are not part of the request you are answering " +
@@ -487,6 +488,20 @@ internal object AgentToolSearchCatalog {
         }
         return payload.toString()
     }
+
+    /**
+     * 命中回执不含文档时的体积，供 [AgentToolDocsBudget.roomFor] 反推文档预算。
+     *
+     * 复用 [result] 是为了形状只有这一份真相。`max_results` 允许到 20 条命中，
+     * 光 matches 数组就能占上千字符，只按文档自身预算计会连回执一起撞上历史上限被截断。
+     */
+    fun receiptCharsWithoutDocs(
+        hits: List<AgentToolSearch.Hit>,
+        labels: Map<String, String>,
+        unlockedGroups: Set<String>,
+        unavailableGroups: Map<String, String>,
+        requiresToolCall: Boolean = false,
+    ): Int = result(hits, labels, unlockedGroups, unavailableGroups, requiresToolCall).length
 
     fun noMatches(
         query: String,

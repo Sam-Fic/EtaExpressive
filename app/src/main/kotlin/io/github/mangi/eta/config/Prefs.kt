@@ -325,6 +325,17 @@ internal object Prefs {
          */
         const val AGENT_DECISION_EMPTY_GROUP_RESCUE = "agent_decision_empty_group_rescue"
 
+        /**
+         * 闲聊态精简目录：判断模型判 chatOnly 时折叠技能读取、派发、朗读/翻译三族 schema。
+         *
+         * 默认开：闲聊首轮实测省约 2K token，折叠对象都是"误判也不至于说谎"的可降级能力
+         * （模型自己回答，而不是声称没有工具）。设备动作能力（search_apps / launch_app /
+         * get_current_context / ask_user）不参与折叠，见 AgentToolCatalog.chatPilotCatalog。
+         *
+         * 出问题时关掉即回到「闲聊只裁提示文本、不动目录」的旧行为。
+         */
+        const val AGENT_CHAT_PILOT_CATALOG = "agent_chat_pilot_catalog"
+
         // 取值常量：设置页与运行时共用，避免两处硬编码字符串漂移。
         const val AGENT_DECISION_PROTOCOL_SYSTEMONE = "systemone"
         const val AGENT_DECISION_MODE_CONTROL = "control"
@@ -428,6 +439,8 @@ internal object Prefs {
             AGENT_DECISION_ESCALATION_ENABLED to false,
             // 默认开：control 漏选时保留 tools_use_group，让模型拿到解释性错误而不是死胡同。
             AGENT_DECISION_EMPTY_GROUP_RESCUE to true,
+            // 默认开：闲聊轮折叠技能/派发/朗读三族 schema；关掉即回到只裁提示文本。
+            AGENT_CHAT_PILOT_CATALOG to true,
             AGENT_TTS_AUTO_READ to false,
             AGENT_TTS_STREAM_SYNTH to true,
             // 默认停止：与改动前的实际行为一致（进入后台即停止自动朗读）。
@@ -471,6 +484,7 @@ internal object Prefs {
             AGENT_DECISION_SHADOW,
             AGENT_DECISION_ESCALATION_ENABLED,
             AGENT_DECISION_EMPTY_GROUP_RESCUE,
+            AGENT_CHAT_PILOT_CATALOG,
             AGENT_TTS_AUTO_READ,
             AGENT_TTS_STREAM_SYNTH,
             AGENT_TTS_AUTO_READ_BACKGROUND,
