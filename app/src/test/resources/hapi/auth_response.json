@@ -1,0 +1,7 @@
+{
+  "token": "<jwt>",
+  "user": {
+    "id": "USER_ID",
+    "firstName": "Web User"
+  }
+}

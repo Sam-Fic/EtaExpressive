@@ -93,11 +93,13 @@ internal fun RemoteAgentEditorScreen(
     val scope = rememberCoroutineScope()
     val servers = coordinator.servers
 
-    // 新建模式开局即视为已灌值（默认端口 8800）；编辑模式等镜像列表回放到位后灌一次。
+    // 新建模式开局即视为已灌值（端口按协议默认值，见 RemoteProtocols）；编辑模式等镜像列表回放到位后灌一次。
     var seeded by rememberSaveable { mutableStateOf(serverId == null) }
     var name by rememberSaveable { mutableStateOf("") }
     var host by rememberSaveable { mutableStateOf("") }
-    var port by rememberSaveable { mutableStateOf("8800") }
+    var port by rememberSaveable {
+        mutableStateOf(RemoteProtocols.defaultPortOf(RemoteProtocols.DEFAULT_ID).toString())
+    }
     var token by rememberSaveable { mutableStateOf("") }
     // 协议（远程智能体类型）：存在配置里的是稳定 id，不是界面上的名字。
     var selectedProtocolId by rememberSaveable { mutableStateOf(RemoteProtocols.DEFAULT_ID) }
@@ -413,16 +415,24 @@ internal fun RemoteAgentEditorScreen(
                             onItemSelected = { index ->
                                 val option = protocolOptions.getOrNull(index)
                                     ?: return@EtaSegmentedDropdownRow
+                                // 端口跟着协议走，但**只在用户没改过时**：当前值等于上一个
+                                // 协议的默认端口，说明这是预填值而不是用户填的。否则会把
+                                // 用户特意写的端口改掉，而且他还没点保存。
+                                if (port.trim() == RemoteProtocols.defaultPortOf(selectedProtocolId).toString()) {
+                                    port = RemoteProtocols.defaultPortOf(option.id).toString()
+                                }
                                 selectedProtocolId = option.id
                                 formError = null
                                 probe = ProbeUiState.Idle
                             },
-                            // pi 不是开箱可连的：电脑端要先装 pi-remote 插件，
+                            // pi 与 HAPI 都不是开箱可连的：电脑端各要先做一步，
                             // 这一行让用户在「选协议」这一刻就知道少了哪一步。
-                            summary = if (selectedProtocolId == RemoteProtocols.PI_ID) {
-                                stringResource(R.string.remote_agents_hint_pi_summary)
-                            } else {
-                                null
+                            summary = when (selectedProtocolId) {
+                                RemoteProtocols.PI_ID ->
+                                    stringResource(R.string.remote_agents_hint_pi_summary)
+                                RemoteProtocols.HAPI_ID ->
+                                    stringResource(R.string.remote_agents_hint_hapi_summary)
+                                else -> null
                             },
                         )
                     }
@@ -438,10 +448,18 @@ internal fun RemoteAgentEditorScreen(
                 }
             }
             // 协议说明跟在选择之后（而不是夹在表单和协议之间），读起来是「选了谁 → 它要什么」。
-            if (selectedProtocolId == RemoteProtocols.OPENCODE_ID) {
+            if (selectedProtocolId == RemoteProtocols.OPENCODE_ID ||
+                selectedProtocolId == RemoteProtocols.HAPI_ID
+            ) {
                 item(key = "protocol-hint") {
                     EtaText(
-                        text = stringResource(R.string.remote_agents_hint_opencode),
+                        text = stringResource(
+                            if (selectedProtocolId == RemoteProtocols.HAPI_ID) {
+                                R.string.remote_agents_hint_hapi
+                            } else {
+                                R.string.remote_agents_hint_opencode
+                            },
+                        ),
                         style = EtaTextStyle.Footnote,
                         modifier = Modifier.padding(
                             start = EtaGroupHorizontalPadding,
@@ -885,8 +903,9 @@ private fun probeGatewayText(report: RemoteConnectionProbe.Report): String {
  * 展示最终会连的地址，让用户确认「我填的确实被理解成了这个」。
  * 令牌只显示占位符——真正的值在令牌输入框里已经能看见。
  *
- * 两种协议的入口不一样：pi 是 WebSocket 端点 `/ws`（令牌走查询参数），
- * OpenCode 是 REST 基址 `/api`（密码走 HTTP Basic，地址上看不到）。
+ * 三种协议的入口不一样：pi 是 WebSocket 端点 `/ws`（令牌走查询参数），
+ * OpenCode 是 REST 基址 `/api`（密码走 HTTP Basic，地址上看不到），
+ * HAPI 是事件流 `/api/events`（JWT 走请求头，地址上同样看不到）。
  */
 private fun endpointPreview(
     protocolId: String,
@@ -899,6 +918,7 @@ private fun endpointPreview(
     val host = if (parsed.host.contains(':')) "[${parsed.host}]" else parsed.host
     return when (protocolId) {
         RemoteProtocols.OPENCODE_ID -> "http://$host:$portNumber/api"
+        RemoteProtocols.HAPI_ID -> "http://$host:$portNumber/api/events"
         else -> {
             val suffix = if (token.trim().isNotEmpty()) "?token=****" else ""
             "ws://$host:$portNumber/ws$suffix"

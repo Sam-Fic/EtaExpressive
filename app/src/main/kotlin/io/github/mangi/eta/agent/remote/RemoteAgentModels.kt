@@ -56,6 +56,14 @@ data class RemoteCapabilities(
     val supportsAttachments: Boolean,
     val supportsInterrupt: Boolean,
     val supportsHistoryPaging: Boolean,
+    /**
+     * 能否在手机上**新建**远程会话。
+     *
+     * 与 [supportsSessions]（能否列出/切换已有会话）分开：HAPI 建会话要挑机器、目录和
+     * agent，属于另一种能力；能看会话列表不等于能凭空造一个。没这一位时，
+     * 「+」只能落到「发送失败」上，而那是一条与事实不符的错误提示。
+     */
+    val supportsNewSession: Boolean,
 )
 
 // ─── Normalized content ──────────────────────────────────────────────────────

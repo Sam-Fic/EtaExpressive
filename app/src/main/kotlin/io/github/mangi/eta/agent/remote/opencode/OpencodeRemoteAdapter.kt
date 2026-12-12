@@ -24,6 +24,7 @@ internal class OpencodeRemoteAdapter : RemoteAgentProtocolAdapter {
         supportsAttachments = true,
         supportsInterrupt = true,
         supportsHistoryPaging = true,
+        supportsNewSession = true,
     )
 
     override fun open(

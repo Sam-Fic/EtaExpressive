@@ -1999,6 +1999,8 @@
   <string name="remote_agents_resolved_endpoint">Will connect to: %1$s</string>
   <string name="remote_agents_hint_opencode">On the computer run: OPENCODE_PASSWORD=&lt;password&gt; opencode serve --hostname 0.0.0.0 (default port 4096). Enter the password as the access token. If OPENCODE_PASSWORD is unset, the server generates one and prints it at startup — copy that. Leave it empty only when the server has no auth.</string>
   <string name="remote_agents_hint_pi_summary">The computer needs the pi-remote extension</string>
+  <string name="remote_agents_hint_hapi_summary">The computer needs HAPI hub listening on the LAN</string>
+  <string name="remote_agents_hint_hapi">On the computer run: npx @twsxtd/hapi hub (default port 3006). By default it listens on 127.0.0.1 only, so the phone cannot reach it — start it with HAPI_LISTEN_HOST=0.0.0.0. Enter the access token from the hub (its settings page, or cliApiToken in ~/.hapi/settings.json). Plain HTTP inside your own Wi-Fi only; the token is readable by anyone on the same network.</string>
   <string name="remote_agents_install_help">Install steps</string>
   <string name="remote_agents_install_title">Install pi-remote on the computer</string>
   <string name="remote_agents_install_step_1">1. The computer needs pi 0.80 or newer.</string>
@@ -2036,6 +2038,7 @@
   <string name="remote_switch_confirm">Switch</string>
   <string name="remote_attach_failed">Couldn\'t read or upload that image.</string>
   <string name="remote_attach_unsupported">Remote agents accept image attachments only for now.</string>
+  <string name="remote_new_session_unsupported">This protocol cannot create sessions from the phone.</string>
   <string name="action_refresh">Refresh</string>
   <string name="action_ok">OK</string>
   <string name="recipe_page_summary">A recipe is a tool written by the model in a fixed declarative form. It runs only while it is enabled, and the model can only call it from the request after it is saved</string>
@@ -3661,6 +3664,7 @@
   <string name="remote_failure_cleartext">Plaintext HTTP is blocked by the system network policy.</string>
   <string name="remote_failure_unauthorized">Access token rejected (HTTP %1$s). Check the token in settings.</string>
   <string name="remote_failure_not_found">The server has no such path (HTTP %1$s).</string>
+  <string name="remote_failure_protocol_mismatch">Incompatible protocol version (%1$s). ETA and the remote agent need matching versions.</string>
   <string name="remote_failure_unsupported_protocol">Unknown protocol: %1$s</string>
   <string name="remote_failure_bind_failed">This check never ran: the socket could not be bound to the Wi-Fi network</string>
   <string name="remote_failure_local_network_blocked">The system is blocking this app\'s local network access (Android 16+ \"Local network access\"), so retrying will not help — allow it in system settings</string>

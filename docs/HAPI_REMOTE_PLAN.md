@@ -1,0 +1,234 @@
+# HAPI 远程协议接入方案（同局域网）
+
+> 状态：待评审 · 范围：**仅同局域网**，不做公网中继
+> 上游项目：https://github.com/tiann/hapi （AGPL-3.0）
+
+## 1. 结论
+
+在 ETA 现有远程协议扩展点里新增第三个适配器（继 pi、opencode 之后），把 HAPI hub 当作一个局域网内的 agent 服务端接入。**不新写一个壳，不 fork HAPI，不搬运其 Kotlin 代码。**
+
+范围收窄到局域网后，工作量比公网方案下降约 40%：不碰 relay、不碰 tunnel、不碰证书、不碰推送。
+
+## 2. 已核实的技术事实
+
+以下均来自上游文档与源码，不是推测。
+
+| 事项 | 事实 | 来源 |
+|---|---|---|
+| 默认监听 | `127.0.0.1:3006`，`HAPI_LISTEN_HOST` 默认 `127.0.0.1` | `docs/guide/configuration.md` |
+| 局域网访问 | 必须 `HAPI_LISTEN_HOST=0.0.0.0 hapi hub`，然后访问 `http://<局域网IP>:3006` | `docs/guide/deployment.md` |
+| 传输层 | 本地端点就是**明文 HTTP**，hub 无 TLS、无 301 跳 HTTPS、无 HSTS | `hub/src/web/server.ts`（`Bun.serve` 未传 `tls`） |
+| 探测锚点 | `GET /health` 免鉴权，返回 `{ status, protocolVersion, hubId?, capabilities }` | `hub/src/web/server.ts` |
+| 鉴权 | access token（`cliApiToken`）→ `POST /api/auth` 换 JWT（HS256，4 小时）→ `Authorization: Bearer` | `docs/guide/authentication.md` |
+| 鉴权边界 | `/api/auth/*`、`/api/bind/*`、`/cli/*` 挂在 JWT 中间件**之前**；其余 `/api/*` 需 JWT | `hub/src/web/server.ts` |
+| CORS | 仅 `hono/cors` 浏览器侧中间件，覆盖 `/health`、`/api/*`、`/cli/*`；**不是访问控制**，无 Origin 的请求照常处理 | 同上 |
+| Host 头校验 | **不存在**。无 DNS rebinding 防护、无 trusted proxy 逻辑 | 同上 |
+| 空闲超时 | `Bun.serve({ idleTimeout: Math.max(30, ...) })` —— 秒级，即**空闲约 30 秒会断流** | 同上 |
+| SSE 压缩 | `/api/events` 排除在 `hono/compress` 之外，改由 `compressSseResponse` 逐帧 flush；仍会回 `Vary: Accept-Encoding` | 同上 |
+| 官方 App 限制 | Android 客户端**拒绝一切明文 URL**（手动输入、二维码、deeplink、已存状态，含 debug 包） | `docs/guide/native-apps.md` |
+
+最后一条对 ETA **不适用**：ETA 自己写客户端，且 `app/src/main/res/xml/network_security_config.xml` 已 `cleartextTrafficPermitted="true"`。所以「局域网 http 直连」这条路 ETA 能走，官方 App 不能。
+
+## 3. 上轮判断的修正
+
+上一轮按公网 HTTPS 假设给了两条硬结论，收到局域网约束后**两条都要撤回**：
+
+1. ~~「`RemoteHttpClient` 不能复用，必须新建公网 OkHttp 实例」~~
+   → 局域网下 `Proxy.NO_PROXY` 恰好是对的（避免 VPN/系统代理把内网流量劫走）。仍不能**直接**复用，但原因变了：只剩**读超时必须改成 0**（30 秒会掐断 SSE），以及要发 `Accept-Encoding: identity`。改动量约 20 行，不是新建一套。
+2. ~~「`RemoteConnectionProbe` 全是局域网思路，必须绕开」~~
+   → 局域网下这套 777 行探测**正好是对味的**，而且是 ETA 相对官方 App 的现成优势。它已经按协议分支（`probeHttp` / `probeStream` / `probeSse` / `probeWebSocket` 都吃 `protocolId` 参数），HAPI 只要加一个分支，不用新写。
+
+同时砍掉的整块工作量：relay、Cloudflare Tunnel、Tailscale、自签证书信任、`HAPI_PUBLIC_URL` HTTPS 规范化、passkey（及其 `HAPI_PASSKEY_NATIVE_ORIGINS`）、**全部推送**（FCM/APNs/加密信封/push relay）。
+
+## 4. 接入点
+
+改动集中在四处，其余地方一律走既有 `adapterFor()`，不新增协议判断：
+
+| 位置 | 改动 |
+|---|---|
+| `agent/remote/hapi/`（新建包） | `HapiRemoteAdapter` 实现 `RemoteAgentProtocolAdapter`；`HapiAuth`（token↔JWT 单飞刷新）；`HapiHttp`；`HapiEventStream`（双 SSE supervisor）；`HapiDecode`（内容解码树） |
+| `RemoteProtocols.kt` | `descriptors` 加一行 `RemoteProtocolDescriptor(id = "hapi", displayName = "HAPI")` |
+| `RemoteConnectionProbe.kt` | `probeHttp` 加 hapi 分支（打 `/health`，比较 `protocolVersion`）；`probeStream` 复用现有 `probeSse`，目标 `/api/events` |
+| `RemoteAgentEditorScreen.kt` | 协议下拉自动带出（走 `descriptors`，无需改）；**需要新增一段局域网引导文案**，见 §6 |
+
+`RemoteSessionStateHolder` 不用改：它同时吃 `Snapshot` 全量重建与 delta 增量，两种都能喂。
+
+## 5. 阶段计划
+
+### S0 · 取证（必须先做，0.5–1 天）
+
+在**一台真实运行的 hub** 上抓原始响应。没有这一步，解码树只能照文档猜，写出来必然返工。清单见 §8。
+
+### S1 · 协议内核（2–3 天）
+
+- 地址归一化：接受 `192.168.1.20`、`192.168.1.20:3006`、`http://192.168.1.20:3006`，统一成 origin；**拒绝 https 自签**（不引入 CA 信任逻辑），也**不静默升 https**。
+- 鉴权：`POST /api/auth` 换 JWT；到期前 10 分钟主动换；401 走单飞刷新（并发只刷一次）。
+- HTTP：复用 `RemoteHttpClient` 的拦截器思路，`readTimeout = 0`、`Accept-Encoding: identity`、`Proxy.NO_PROXY`。
+- SSE：全局 `/api/events?all=true` + 会话级两条；心跳 30 秒；**90 秒无帧判陈旧**；退避 1s→30s；无 `id` 的帧不重置游标（粘性）；`Last-Event-ID` 断点续传。
+- 注册进 `RemoteProtocols`。
+
+> 注意 §2 的 `idleTimeout≈30s`。**长连不可假设常驻**：手机锁屏十几分钟回来，连接必然已断。恢复路径必须是「`Last-Event-ID` 补齐 + `latest`/tail-sync 兜底」，而不是等流自己接着发。
+
+### S2 · 会话列表与消息读取（4–6 天，主要工作量）
+
+- `/api/sessions` → `SessionsUpdated`；`pendingRequestsCount` 作徽标。
+- `latest` 首页 → tail-sync → `message-received` 增量 → `RemoteTurn` / `RemotePart`。
+- 解码树：优先覆盖 `codex` 与 `output`（Claude transcript 透传）两族；**未知内容一律字符串化兜底**，不允许抛异常（上游文档明确要求，否则新版本一加字段就白屏）。
+- **按 `id` 幂等 upsert，不 append**。实测（§10）pi 的 33 条消息每条只推一帧，**没有逐字 token 流**，所以早期设想的前缀 diff 可以砍掉 —— 但仍必须 upsert：同 id 再次到达要整条替换原位，不能新增一行。
+- `seq` 会跳号（实测 1,3,2,5,6,7,8,10…），排序键是 `(invokedAt ?? createdAt, seq)`，**不能信数组返回顺序**。
+
+### S3 · 发送与中断（2–3 天）
+
+- 乐观行 + `localId` 对账；`messages-consumed` 重排；排队态**如实显示**，不能假装已发出。
+- 中断走 `/abort`。
+- `409 session_inactive` → 引导 `resume`；`resume`/`reopen` 可能返回**不同 sessionId**，必须迁移导航。
+
+### S4 · 审批（2–3 天）
+
+- 审批不在消息流里，在 `session.agentState.requests` → 映射成 `RemotePrompt`，三个动作（批准 / 本会话批准 / 拒绝）。
+- 提交一律用 `requestId`。`toolCallId` 只能用于关联展示，**不能用来提交** —— 这是上游文档点名的常见错误。
+
+### S5 · 可选迭代（不阻塞首版）
+
+附件（base64，注意 `Bun.serve` 请求体上限 68 MB，比声明的 512 MiB 更早撞墙）、新建会话（需加能力位 + 带参 spawn，只做加法，pi/opencode 一行不改）、文件与 Git 只读（全新界面，成本高于协议层任何一段）。
+
+**首版建议交付 S0–S4**：能连、能看、能发、能批，这才是可用闭环。
+
+## 6. 局域网特有的坑（产品层面，非代码）
+
+1. **默认只听 127.0.0.1。** 用户不改 `HAPI_LISTEN_HOST=0.0.0.0` 就永远连不上，而报错是「连接超时」——他一定会认为是 ETA 的 bug。配对页必须给出可直接复制的启动命令，并且在探测失败时明确说「hub 可能只监听了本地回环」。
+2. **明文传 token。** 同一 Wi-Fi 下可嗅探。不在代码里拦（拦了就不可用），但在配对页写清一次。不要用弹窗反复骚扰。
+3. **IP 会变。** DHCP 续租后配置里的 host 失效。现有探针的网段判断可以用来提示「你的 hub 可能换了地址」，但别做自动改写配置。
+4. **不用做 mDNS**，除非 S0 实测发现 hub 已广播（未核实，不作为前提）。
+
+## 7. 红线
+
+- 不搬 AGPL 源码（`android/core:protocol` 是照 web 管道移植的），按文档独立实现。ETA 是 GPL-3.0，掺进 AGPL 会把「网络交互也需提供源码」的解释引进来。
+- 不搬它的 golden fixture。
+- 不依赖 OkHttp 内置自动重连（不遵守退避、后台推迟、连接超时）。
+- 不为迁就 HAPI 改 pi/opencode 的既有语义，一律新增能力位。
+- 不把「排队 / 结果未定」抹成「已发送」。
+
+## 8. S0 取证清单
+
+前提：一台机器跑 `HAPI_LISTEN_HOST=0.0.0.0 hapi hub`，且有至少一个能跑起来的 Claude Code / Codex 会话。
+
+```bash
+HUB=http://192.168.1.20:3006      # 换成实际局域网 IP
+TOKEN=$(grep -o '"cliApiToken":"[^"]*"' ~/.hapi/settings.json | cut -d'"' -f4)
+
+# 1. 免鉴权探测 + protocolVersion
+curl -s $HUB/health | tee health.json
+
+# 2. token -> JWT。字段名必须是 accessToken，写 token 会 400 Invalid body
+curl -s -X POST $HUB/api/auth -H 'content-type: application/json' \
+  -d "{\"accessToken\":\"$TOKEN\"}" | tee auth.json
+
+# 3. 会话列表（记录 pendingRequestsCount 等字段）
+curl -s $HUB/api/sessions -H "authorization: Bearer $JWT" | tee sessions.json
+
+# 4. 消息分页 + 游标格式
+curl -s "$HUB/api/sessions/$SID/messages?limit=5" -H "authorization: Bearer $JWT" | tee messages.json
+
+# 5. SSE 原始帧（重点：事件名、id 格式、心跳帧形态、是否被压缩）
+curl -sN "$HUB/api/events?all=true" -H "authorization: Bearer $JWT" \
+  -H 'accept-encoding: identity' | head -c 20000 | tee events.txt
+
+# 6. 空闲断流实测（关键：多久断、断时是什么现象）
+timeout 120 curl -sN "$HUB/api/events?all=true" -H "authorization: Bearer $JWT" | ts | tail -20
+```
+
+必须记录并落成 fixture（`app/src/test/resources/hapi/`）的：
+
+- `/health` 的 `protocolVersion` 具体值（ETA 要做版本兼容判断）
+- JWT 响应里过期字段的名字与单位
+- 消息 `content` 里 `codex` / `output` / `event` 三族的实际 JSON 形状，各取一条完整样本
+- 审批请求在 `agentState.requests` 里的字段名（`requestId` vs `toolCallId`）
+- 分页游标的实际编码（是否 base64、是否含 epoch）
+- **空闲多少秒断流**，以及断流是 FIN 还是超时静默
+
+## 9. 待决策
+
+1. ~~S0 环境~~ 已解决：本机 hub + pi 会话已跑通，实测结果见 §10。
+2. S5 是否纳入首版。倾向**不纳入**：S0–S4 已经是可用闭环，S5 的「文件浏览」成本比整个协议层还高。
+3. 是否支持 `claude` / `codex` 的 `output` 内容族。本机只有 `pi` 与 `opencode` 可用，`output` 族没有真实样本 —— 建议先只实现 `codex` + `event` + `text`，`output` 留兜底字符串化，等有样本再补。
+
+## 10. S0 实测结果（已完成）
+
+环境：hub `0.37.3`，`0.0.0.0:3006`，明文 HTTP；会话 `flavor: pi`，workspace `/home/sam/WorkBuddy/Claw`。
+fixture 落在 `app/src/test/resources/hapi/`（已脱敏：路径、IP、host、sessionId、token 全部替换）。
+
+### 10.1 端点
+
+| 端点 | 实测 |
+|---|---|
+| `GET /health` | `{"status":"ok","protocolVersion":1,"hubId":"…","capabilities":{"workGraph":true,"titleSuggestion":false}}` |
+| `POST /api/auth` | body **必须是** `{"accessToken":"…"}`。写 `token` 直接 `400 {"error":"Invalid body"}` |
+| ↑ 响应 | `{"token":"<jwt>","user":{"id":693267431,"firstName":"Web User"}}` —— **没有** `expiresAt`、**没有** `namespace` |
+| JWT payload | `{"uid":…,"ns":"default","iat":…,"exp":…}`，TTL 精确 **4.0 小时**。过期只能解码 payload 自己算 |
+| `GET /api/sessions` | `{"sessions":[…]}`，单条 27 个字段，含 `pendingRequestsCount` / `pendingRequestKinds` / `pendingRequests` / `agentStateVersion` / `metadataVersion` |
+| `GET /api/sessions/:id/messages?limit=20` | `{"messages":[…],"page":{direction,limit,epoch,reset,nextBeforeSeq,nextBeforeAt,nextAfterSeq,nextAfterAt,snapshotHeadSeq,snapshotHeadAt,hasMore,readThroughRevision}}` |
+| `POST /api/sessions/:id/messages` | `{"text","localId"}` → `{"ok":true}`，**不回消息体** |
+| `POST /api/machines/:id/spawn` | `{"directory","agent"}` → `{"type":"success","sessionId":"…"}`。**失败也是 HTTP 200**，必须读 `type` |
+
+### 10.2 消息模型
+
+```
+{ id, seq, localId, content, createdAt, invokedAt, scheduledAt }
+content = { role: "user"|"agent", content: {...}, meta?: { sentFrom, deliveryMode } }
+```
+
+`content.content.type` 实测只出现三种：
+
+| type | 形状 | 说明 |
+|---|---|---|
+| `text` | `{type,text}` | 用户输入 |
+| `event` | `{type,data:{type:"message",message:"[Pi info] …"}}` | agent 侧系统提示，**不是聊天内容**，要单独处理或折叠 |
+| `codex` | `{type,data:{type: …}}` | pi 也走这一族，`data.type` ∈ `reasoning` / `tool-call` / `tool-call-result` / `token_count` |
+
+- `tool-call` 带 `name` / `callId` / `input` / `status:"in_progress"`；`tool-call-result` 带 `callId` / `output` / `is_error`。
+- `token_count` 是**独立消息条目**，不代表任何对话内容 —— ETA 必须过滤掉，否则每条回合会多出好几个空气泡。
+- `meta.sentFrom`：客户端发的是 `webapp`，agent 产出的是 `cli`（服务端打戳，请求体里没有这个字段）。
+- `localId` 服务端会原样保留并回传 —— 乐观对账不用猜，直接按 `localId` 匹配。
+- **`seq` 会跳号**（实测 1,3,2,5,6,7,8,10,11,…），且数组顺序不等于 seq 顺序。排序键必须是 `(invokedAt ?? createdAt, seq)`。
+
+### 10.3 SSE 帧
+
+```
+data: {"type":"…", …}
+id: 10d883db:39:938e76aa
+                       ← 空行结束
+```
+
+- **`id:` 在 `data:` 之后**。按 SSE 规范同块内合法，但任何自写解析器若"读到 data 就 dispatch、忽略后续 id"会丢掉游标。用 OkHttp `okhttp-sse` 则不受影响。
+- 帧类型实测 8 种：`connection-changed`、`session-added`、`session-updated`、`session-ended`、`machine-updated`、`message-received`、`messages-consumed`、`heartbeat`。
+- **payload 位置不统一**，这是最容易踩的一处：
+  - `session-updated` / `session-added` / `machine-updated` / `connection-changed` → 数据在 `data`
+  - `message-received` → 消息体在**顶层** `message`
+  - `messages-consumed` → **顶层** `localIds`
+- `session-updated` 是**字段级 patch**（30 帧覆盖 28 个不同字段，如 `{active,activeAt,thinking}`、`{agentState,updatedAt}`、`{metadata,updatedAt}`），必须 merge 而非替换；`agentStateVersion` / `metadataVersion` 用于丢弃乱序旧帧。
+- `session-ended` 的 `data` 是 `null`。
+- `messages-consumed` 只有 `localIds` + `invokedAt`，没有 `messageId`。
+- `connection-changed` 形如 `{status:"connected",subscriptionId:"…",resume:"gap"}` —— `resume:"gap"` 表示有缺口，必须补拉，不能等流自己接上。
+
+### 10.4 心跳与连接寿命
+
+- `heartbeat` 是**正常 data 事件**，不是 `:` 注释行。实测间隔 **精确 30.00 秒**（120 秒内 4 次，误差 0）。
+- 120 秒内最长静默 **20 秒**（machine health 帧填补）。
+- `Bun.serve` 的 `idleTimeout` 是 30 秒 —— 心跳正好卡在边界。**一个心跳丢包就可能被服务端掐断**，所以客户端不能把"重连"当异常，重连路径必须是常态路径。
+- `Accept-Encoding: identity` 生效：响应 `Transfer-Encoding: chunked`、无 gzip。客户端固定发这个头最省事。
+
+### 10.5 状态机坑
+
+- 会话 `lifecycleState: archived` 时发送消息返回 `409 {"error":"Session is inactive","code":"session_inactive"}`。
+- `POST /api/sessions/:id/resume` 即使返回 `{"type":"success"}`，若底层 agent 进程起不来，会话**仍然是 inactive** —— 不能只看 resume 的返回值，要回读 `active` / `lifecycleState`。
+- 本机实测：`pi` 需要 `node`，而 `node` 只在 WorkBuddy 内置路径下，不在 PATH → pi 进程 `code=127` 直接退出、会话被归档。修复方式是按 pi 自己的约定补 `~/.local/share/pi-node/current`（pi 脚本第 35 行就会读它）。
+
+### 10.6 由实测推翻/修正的设计
+
+| 原计划 | 实测结论 | 处置 |
+|---|---|---|
+| 覆盖式整条消息做前缀 diff 生成 `TextDelta` | 33 条消息 = 33 帧，每条只推一次，无逐字流 | **砍掉 diff**，改为按 `id` 幂等 upsert |
+| 心跳按 90 秒无帧判陈旧 | hub 每 30 秒必有 `heartbeat` 事件 | 阈值改为「75 秒无任何帧」，且 `heartbeat` 要参与计时 |
+| 把 `heartbeat` 当未知类型忽略 | 它是唯一可靠的活性信号 | 必须显式识别 |
+| `token_count` 视作普通消息 | 它是独立条目，无对话语义 | 解码阶段过滤 |

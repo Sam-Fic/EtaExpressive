@@ -299,6 +299,16 @@ internal class RemoteCoordinator(
      */
     fun requestNewSession(serverId: String) {
         val connection = connections[serverId] ?: return
+        // 协议不支持「在手机上新建」（HAPI 建会话要先挑机器、目录和 agent）：
+        // 明确说一句。不拦的话会落到下面那句「连接不可用」上——那是另一回事，
+        // 而且会把用户支去查网络。
+        if (capabilitiesOf(serverId)?.supportsNewSession == false) {
+            connection.holder.notice(
+                appContext.getString(R.string.remote_new_session_unsupported),
+                isError = true,
+            )
+            return
+        }
         newSessionRequest = NewSessionRequest(serverId, sessionsById[serverId]?.current)
         scope.launch {
             val delivered = runCatching { connection.session.newSession() }.getOrDefault(false)

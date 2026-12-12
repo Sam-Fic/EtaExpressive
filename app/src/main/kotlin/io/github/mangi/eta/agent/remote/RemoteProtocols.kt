@@ -1,5 +1,6 @@
 package io.github.mangi.eta.agent.remote
 
+import io.github.mangi.eta.agent.remote.hapi.HapiRemoteAdapter
 import io.github.mangi.eta.agent.remote.opencode.OpencodeRemoteAdapter
 import io.github.mangi.eta.agent.remote.pi.PiRemoteAdapter
 
@@ -16,6 +17,13 @@ import io.github.mangi.eta.agent.remote.pi.PiRemoteAdapter
 internal data class RemoteProtocolDescriptor(
     val id: String,
     val displayName: String,
+    /**
+     * 新建配置时预填的端口。
+     *
+     * 放在目录里而不是适配器里：它只影响「表单初始值」，与实际连接的协议实现无关。
+     * 用户改了端口就按用户填的走，这里不做任何猜测或回退。
+     */
+    val defaultPort: Int,
 )
 
 /**
@@ -35,15 +43,39 @@ internal object RemoteProtocols {
     /** OpenCode 协议 id；设置页按协议定制提示文案时用，别在界面里散写字面量。 */
     const val OPENCODE_ID: String = OpencodeRemoteAdapter.PROTOCOL_ID
 
+    /** HAPI 协议 id；设置页按协议定制提示文案时用，别在界面里散写字面量。 */
+    const val HAPI_ID: String = HapiRemoteAdapter.PROTOCOL_ID
+
     private val descriptors: List<RemoteProtocolDescriptor> = listOf(
-        RemoteProtocolDescriptor(id = PiRemoteAdapter.PROTOCOL_ID, displayName = "Pi Agent"),
-        RemoteProtocolDescriptor(id = OpencodeRemoteAdapter.PROTOCOL_ID, displayName = "OpenCode"),
+        RemoteProtocolDescriptor(
+            id = PiRemoteAdapter.PROTOCOL_ID,
+            displayName = "Pi Agent",
+            defaultPort = 8800,
+        ),
+        RemoteProtocolDescriptor(
+            id = OpencodeRemoteAdapter.PROTOCOL_ID,
+            displayName = "OpenCode",
+            defaultPort = 4096,
+        ),
+        RemoteProtocolDescriptor(
+            id = HapiRemoteAdapter.PROTOCOL_ID,
+            displayName = "HAPI",
+            defaultPort = HapiRemoteAdapter.DEFAULT_PORT,
+        ),
     )
 
     fun all(): List<RemoteProtocolDescriptor> = descriptors
 
     fun descriptor(id: String): RemoteProtocolDescriptor? =
         descriptors.firstOrNull { it.id == id }
+
+    /**
+     * 该协议的默认端口；未知协议退回 8800（pi 的历史默认值）。
+     *
+     * 未知协议时不能返回 0 或 null：新建表单会因此出现一个空端口框，
+     * 而用户此时还没做错任何事。
+     */
+    fun defaultPortOf(id: String): Int = descriptor(id)?.defaultPort ?: 8800
 
     /**
      * 界面可选项：只列真能被 [RemoteProtocolRegistry] 打开的那些。
@@ -72,6 +104,7 @@ internal object RemoteProtocolRegistry {
     private val adapters: Map<String, RemoteAgentProtocolAdapter> = listOf(
         PiRemoteAdapter(),
         OpencodeRemoteAdapter(),
+        HapiRemoteAdapter(),
     ).associateBy { it.protocolId }
 
     fun has(id: String): Boolean = adapters.containsKey(id)
