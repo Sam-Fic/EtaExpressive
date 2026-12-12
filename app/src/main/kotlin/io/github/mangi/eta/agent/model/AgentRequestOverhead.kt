@@ -21,6 +21,11 @@ internal object AgentRequestOverhead {
         additionalTools: JSONArray = JSONArray(),
         // Display-only projection; the returned legacy budget is intentionally unchanged.
         onProtocolPreview: ((Int) -> Unit)? = null,
+        /**
+         * 会话级纯对话：固定开销只剩人格 + 一条纯对话约束，工具目录为空。
+         * 不参与估算就会把整份工具 schema 记到纯对话会话的圆环上，显示必然虚高。
+         */
+        pureChat: Boolean = false,
         interactiveModeEnabled: Boolean = InteractiveModePreference.read(),
     ): Int {
         // 估算必须与真实请求同源：域索引、目录与「已关闭能力」说明都按同一套开关计算，
@@ -28,7 +33,7 @@ internal object AgentRequestOverhead {
         val disabledCapabilities =
             AgentModelClient.ToolCapabilitySwitches.capture().toDisabledState()
         // 目录先算：提示只点名目录里真实存在的工具，两边必须同源。
-        val tools = AgentToolCatalog.build(
+        val tools = if (pureChat) JSONArray() else AgentToolCatalog.build(
             basicTools = Prefs.isEnabled(Prefs.Keys.AGENT_BASIC_TOOLS),
             terminalTools = config.terminalTools,
             browserTools = config.browserTools,
@@ -47,17 +52,20 @@ internal object AgentRequestOverhead {
                 shellTools = Prefs.isEnabled(Prefs.Keys.AGENT_SHELL_TOOLS),
             ),
         )
-        for (index in 0 until additionalTools.length()) {
-            additionalTools.opt(index)?.let(tools::put)
+        if (!pureChat) {
+            for (index in 0 until additionalTools.length()) {
+                additionalTools.opt(index)?.let(tools::put)
+            }
         }
         val systemMessages = AgentPromptBuilder.buildSystemMessages(
             config = config,
             skillContext = skillContext,
             memoryContext = memoryContext,
             rootAvailable = capabilities.rootAvailable,
-            delegationAvailable = AgentPromptBuilder.delegationToolsAvailable(additionalTools),
+            delegationAvailable = !pureChat && AgentPromptBuilder.delegationToolsAvailable(additionalTools),
             shellTools = capabilities.shellTools,
             interactiveModeEnabled = interactiveModeEnabled,
+            pureChatMode = pureChat,
             disabledCapabilities = disabledCapabilities,
             callableTools = AgentToolCatalog.toolNames(tools),
         )

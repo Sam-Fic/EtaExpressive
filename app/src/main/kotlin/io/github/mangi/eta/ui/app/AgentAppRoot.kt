@@ -320,6 +320,8 @@ fun AgentAppRoot(
                 providerId = state.providerId,
                 modelId = state.modelId,
                 assistantId = state.assistantId,
+                // 会话级纯对话模式：顶栏「Agent 能力」开关与输入区占位文案都读这里。
+                pureChat = state.pureChat,
                 pendingConversationMentions = state.pendingConversationMentions,
                 tokenUsage = shellTokenUsage.project(state.messages),
                 // 只投影布尔量与运行 id：逐条流式增量不会改变这三个值，派生状态相等即不触发重组。
@@ -1043,6 +1045,9 @@ fun AgentAppRoot(
             else shellHomeState.childContexts.any { it.taskId == shellHomeState.selectedContextTaskId &&
                 (it.isCompacting || it.manualCompactionState == "pending") },
             onToggleAutoCompress = { agentState.updateAutoCompressEnabled(it) },
+            // 纯对话模式是会话级状态：远程会话的能力由服务器决定，菜单恒按 Agent 展示。
+            pureChat = if (remoteTarget != null) false else shellHomeState.pureChat,
+            onTogglePureChat = { agentState.setCurrentConversationPureChat(it) },
             // 溢出菜单「压缩会话」：立即压缩当前会话，与原设置页底部按钮共用同一段压缩逻辑
             // （模型与端点取压缩设置页里配置的同一份偏好）；进行中的反馈由聊天流指示器与 Toast 承担。
             onCompressConversation = { agentState.compressCurrentConversation { } },
@@ -2508,6 +2513,8 @@ private data class ShellHomeState(
     val providerId: String,
     val modelId: String,
     val assistantId: String,
+    /** 会话级纯对话模式；顶栏菜单与输入区文案都只读这一个布尔。 */
+    val pureChat: Boolean,
     val pendingConversationMentions: List<io.github.mangi.eta.ui.model.PendingConversationMentionUi>,
     val tokenUsage: io.github.mangi.eta.ui.model.ConversationTokenUsageUi,
     val hasMessages: Boolean,

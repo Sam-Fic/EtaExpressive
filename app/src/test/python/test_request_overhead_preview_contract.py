@@ -44,7 +44,11 @@ class RequestOverheadPreviewContractTest(unittest.TestCase):
         app = self.text('ui/app/AgentAppState.kt')
         run = app.split('private fun launchConversationRun(', 1)[1].split('private fun ', 1)[0]
         self.assertNotIn('val runOverhead = requestOverheadTokens', run)
-        self.assertIn('estimateRequestOverhead(config, runAssistant, SubAgentConfigKey.Conversation(conversationId), runProviders)', run)
+        # 纯对话会话的固定开销与真实请求同源：模式跟着本轮冻结的 state 一起传进去。
+        self.assertIn(
+            'estimateRequestOverhead(config, runAssistant, SubAgentConfigKey.Conversation(conversationId), runProviders, state.pureChat)',
+            run,
+        )
         self.assertRegex(run, r'withContext\(Dispatchers.Main\)\s*\{\s*if \(runOverhead != null[^\n]*\)\s*\{\s*runOverheadTokens\[runId\] = runOverhead')
         self.assertIn('val estimatedTokens = runOverhead?.let { overhead ->', run)
         self.assertIn('runOverhead != null && state.cloudHistoryTokens != null', run)

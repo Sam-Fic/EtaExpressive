@@ -206,6 +206,8 @@ internal fun AgentChatInputBar(
     isEditingMessage: Boolean,
     collaborationConversationId: String? = null,
     assistantId: String = "",
+    /** 当前会话是否纯对话：输入区占位文案随之切换（「和 X 聊聊」）。 */
+    pureChat: Boolean = false,
     voiceState: VoiceModeState = VoiceModeState(),
     onStartVoiceMode: (VoiceEntryMode) -> Unit = {},
     onStopVoiceMode: () -> Unit = {},
@@ -514,6 +516,7 @@ internal fun AgentChatInputBar(
             conversationId = collaborationConversationId,
             assistantId = assistantId,
             assistantName = composerAssistantName,
+            pureChat = pureChat,
             modelPickerState = modelPickerState,
             reasoningEffort = reasoningEffort,
             availableReasoningEfforts = availableReasoningEfforts,

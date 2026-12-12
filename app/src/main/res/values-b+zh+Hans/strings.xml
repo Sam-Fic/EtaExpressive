@@ -39,6 +39,7 @@
   <string name="action_open_browser">打开浏览器</string>
   <string name="action_search_history">搜索记录</string>
   <string name="action_interactive_mode">更多询问</string>
+  <string name="action_agent_capability">Agent 能力</string>
   <string name="action_voice_settings">语音设置</string>
   <string name="search_history_hint">搜索标题与消息</string>
   <string name="search_history_empty">输入关键词搜索对话</string>
@@ -1814,6 +1815,8 @@
   <string name="chat_stop">停止</string>
   <string name="chat_send">发送</string>
   <string name="chat_queue_steer_now">立即发送</string>
+  <string name="chat_input_hint_pure">随便聊聊</string>
+  <string name="chat_input_hint_pure_named">和 %1$s 聊聊</string>
   <string name="chat_queue_remove">移除排队消息</string>
   <string name="tool_web_search">搜索网页</string>
   <string name="tool_translate">翻译</string>

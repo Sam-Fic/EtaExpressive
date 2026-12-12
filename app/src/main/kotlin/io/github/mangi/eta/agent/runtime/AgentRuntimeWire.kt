@@ -296,6 +296,8 @@ internal object AgentRuntimeWire {
     private const val KEY_ALLOW_UNMEASURED_CONTEXT_SEND = "allow_unmeasured_context_send"
     private const val KEY_ENTRY_TOOLS = "entry_tools"
     private const val KEY_TOOL_PRESET = "tool_preset"
+    /** 会话级「纯对话模式」：true 时 Runtime 不下发任何工具、系统提示只留人格与纯对话约束。 */
+    private const val KEY_PURE_CHAT = "pure_chat"
     /** 唤醒时已采集、但前置判断未加进消息的屏幕截图（本地缓存文件路径）。 */
     private const val KEY_ENTRY_SCREEN_IMAGE_PATH = "entry_screen_image_path"
     private const val KEY_CREATED_AT = "created_at"
@@ -375,6 +377,13 @@ internal object AgentRuntimeWire {
          * 前置判断漏掉时，模型仍能取回这张「已经备好」的截图，而不必重新截屏。
          */
         val entryScreenImagePath: String = "",
+        /**
+         * 会话级「纯对话模式」：该会话只对话，不下发任何工具。
+         *
+         * 只由主页面的会话开关置位；语音浮窗、超级小爱、调度台等入口不置位，
+         * 因此它们的语义与行为完全不变。
+         */
+        val pureChat: Boolean = false,
     ) {
         val effectiveTurnId: String get() = turnId.ifBlank { runId }
         // 旧入口沿用会话 handoff；无持久会话的入口以首个 run 为会话起点。
@@ -537,6 +546,7 @@ internal object AgentRuntimeWire {
         request.calibratedInputTokens?.takeIf { it > 0 }?.let { putInt(KEY_CALIBRATED_INPUT_TOKENS, it) }
         putBoolean(KEY_ALLOW_UNMEASURED_CONTEXT_SEND, request.allowUnmeasuredContextSend)
         putString(KEY_TOOL_PRESET, request.toolPreset.trim())
+        putBoolean(KEY_PURE_CHAT, request.pureChat)
         putString(KEY_ENTRY_SCREEN_IMAGE_PATH, request.entryScreenImagePath.trim())
         putStringArrayList(
             KEY_ENTRY_TOOLS,
@@ -728,6 +738,7 @@ internal object AgentRuntimeWire {
             ),
             hostCapabilities = bundle.getStringArrayList(KEY_HOST_CAPABILITIES).orEmpty().toSet(),
             toolPreset = bundle.getString(KEY_TOOL_PRESET).orEmpty().trim(),
+            pureChat = bundle.getBoolean(KEY_PURE_CHAT, false),
             entryScreenImagePath = bundle.getString(KEY_ENTRY_SCREEN_IMAGE_PATH).orEmpty().trim(),
         )
 

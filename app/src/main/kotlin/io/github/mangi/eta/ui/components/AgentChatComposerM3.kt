@@ -269,6 +269,8 @@ internal fun Material3ComposerBody(
      * （例如语音浮层不关心助手），此时退回不带名字的通用文案。
      */
     assistantName: String = "",
+    /** 当前会话是否纯对话：空输入框提示语随之从「交给 X 去完成」变成「和 X 聊聊」。 */
+    pureChat: Boolean = false,
     modelPickerState: AgentModelPickerUiState,
     reasoningEffort: ReasoningEffort,
     availableReasoningEfforts: List<ReasoningEffort>,
@@ -848,6 +850,7 @@ internal fun Material3ComposerBody(
                             // 失败旁路下加载圆钮立即让位，占位一并收回。
                             reserveLeadingSlot = (showMorphLoading && !morphLoadingFailVisible) || isEditingMessage,
                             assistantName = assistantName,
+                            pureChat = pureChat,
                         )
                     }
                 }
@@ -1521,12 +1524,17 @@ private fun composerHintText(
     isStreaming: Boolean,
     remoteAgentName: String?,
     assistantName: String,
+    /** 纯对话会话：提示语从「交给 X 去完成」改成「和 X 聊聊」。 */
+    pureChat: Boolean = false,
 ): String {
     val displayName = (remoteAgentName ?: assistantName).trim()
     return when {
         isStreaming && displayName.isNotEmpty() ->
             stringResource(R.string.chat_eta_working_named, displayName)
         isStreaming -> stringResource(R.string.chat_eta_working)
+        pureChat && displayName.isNotEmpty() ->
+            stringResource(R.string.chat_input_hint_pure_named, displayName)
+        pureChat -> stringResource(R.string.chat_input_hint_pure)
         displayName.isNotEmpty() -> stringResource(R.string.chat_input_hint_named, displayName)
         else -> stringResource(R.string.chat_input_hint)
     }
@@ -1552,6 +1560,8 @@ private fun M3ComposerTextField(
     reserveLeadingSlot: Boolean,
     /** 本机会话当前助手的名字；远程会话由 `LocalRemoteAgentName` 覆盖它。 */
     assistantName: String,
+    /** 纯对话会话：空输入框提示语走「和 X 聊聊」，不再承诺「交给 X 去完成」。 */
+    pureChat: Boolean = false,
 ) {
     TextField(
         state = textFieldState,
@@ -1565,6 +1575,7 @@ private fun M3ComposerTextField(
                     isStreaming = isStreaming,
                     remoteAgentName = io.github.mangi.eta.ui.remote.LocalRemoteAgentName.current,
                     assistantName = assistantName,
+                    pureChat = pureChat,
                 ),
                 style = etaTextStyle(EtaType.Body),
                 maxLines = 1,

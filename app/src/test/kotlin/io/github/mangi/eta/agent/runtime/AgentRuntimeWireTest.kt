@@ -121,6 +121,26 @@ class AgentRuntimeWireTest {
         assertEquals("run-session", AgentRuntimeWire.runRequestFromBundle(bundle).effectiveModelSessionId)
     }
 
+    @Test
+    fun pureChatSurvivesIpcAndLegacyRequestsStayInAgentMode() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "run-pure", prompt = "聊两句",
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://example.invalid/v1", apiKey = "test-key",
+                model = "test-model", systemPrompt = "", reasoningEffort = ReasoningEffort.OFF,
+            ),
+            images = emptyList(),
+            pureChat = true,
+        )
+        val bundle = AgentRuntimeWire.toLegacyBundle(request, emptyHistoryDescriptor())
+        bundle.remove(AgentRuntimeWire.KEY_HISTORY_FD)
+        bundle.putParcelableArrayList(AgentRuntimeWire.KEY_HISTORY, java.util.ArrayList())
+        assertTrue(AgentRuntimeWire.runRequestFromBundle(bundle).pureChat)
+        // 老版本发布的请求没有这个键：必须读成 Agent 模式，不能因为缺键把工具全关掉。
+        bundle.remove("pure_chat")
+        assertFalse(AgentRuntimeWire.runRequestFromBundle(bundle).pureChat)
+    }
+
     @Test fun reconnectPolicyAndEventsSurviveWireAndDurableReplay() {
         val config = AgentModelClient.ModelConfig(baseUrl = "https://example.invalid", apiKey = "test",
             model = "test", systemPrompt = "", errorReconnectPolicy = "continuous")

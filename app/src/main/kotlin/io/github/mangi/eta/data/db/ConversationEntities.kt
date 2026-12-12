@@ -26,6 +26,12 @@ internal data class ConversationEntity(
     val isPinned: Boolean = false,
     @ColumnInfo(name = "has_completion_marker", defaultValue = "0")
     val hasCompletionMarker: Boolean = false,
+    /**
+     * 纯对话模式：true 表示该会话不下发任何工具，系统提示只留人格与纯对话约束。
+     * 默认 false（Agent 模式），老数据与调度台/子代理会话行为不变。
+     */
+    @ColumnInfo(name = "pure_chat", defaultValue = "0")
+    val pureChat: Boolean = false,
     @ColumnInfo(name = "provider_id", defaultValue = "''")
     val providerId: String = "",
     @ColumnInfo(name = "model_id", defaultValue = "''")
@@ -57,6 +63,7 @@ internal data class ConversationMetadata(
     @ColumnInfo(name = "folder_id") val folderId: String = "",
     @ColumnInfo(name = "is_pinned") val isPinned: Boolean = false,
     @ColumnInfo(name = "has_completion_marker") val hasCompletionMarker: Boolean = false,
+    @ColumnInfo(name = "pure_chat") val pureChat: Boolean = false,
     @ColumnInfo(name = "provider_id") val providerId: String = "",
     @ColumnInfo(name = "model_id") val modelId: String = "",
     @ColumnInfo(name = "assistant_id") val assistantId: String = "",

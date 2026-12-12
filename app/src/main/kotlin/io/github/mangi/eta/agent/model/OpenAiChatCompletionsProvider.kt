@@ -103,9 +103,14 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
             .put("model", config.model)
             .put("stream", true)
             .put("messages", OpenAiRequestMessages.forChatCompletions(messages))
-            .put("tools", tools)
-            .put("tool_choice", "auto")
             .also { request ->
+                // 空目录一律不写：部分 OpenAI 兼容网关对 `"tools": []` 直接 400，且
+                // `tool_choice` 在没有 tools 时本身不合法。Responses / Anthropic 早已是
+                // 省略语义，这里对齐，纯对话与「工具全关」两种情况都走同一条干净请求。
+                if (tools.length() > 0) {
+                    request.put("tools", tools)
+                    request.put("tool_choice", "auto")
+                }
                 // 官方 OpenAI 固定写 prompt_cache_key；第三方网关走用户在供应商详情里配置的
                 // 会话粘滞规则（模型/路径正则 + 字段名）才写，避免未配置的网关因未知字段 400。
                 // Responses 与 Chat Completions 共用同一套规则，否则中转网关只配了路径正则也

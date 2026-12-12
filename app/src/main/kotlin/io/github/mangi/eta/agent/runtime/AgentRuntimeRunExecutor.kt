@@ -249,10 +249,12 @@ internal class AgentRuntimeRunExecutor(
             // 日程任务预热：运行建立阶段按本轮指令做确定性判定，所有入口同一条链路。
             // 显式快捷功能预设优先；命中关键词时要求个人数据开关开着，且日历读写权限或 root
             // 至少有一个可用，否则不预热（避免绕过开关/权限，也避免下发空目录）。
-            val voicePreset = AgentVoiceToolPresets.resolve(request.toolPreset)
+            // 会话级纯对话模式压过一切预设：预设是「这次跑哪几条工具」，纯对话是「一条都不给」。
+            val pureChatRun = request.pureChat
+            val voicePreset = if (pureChatRun) null else AgentVoiceToolPresets.resolve(request.toolPreset)
             // 课表 MCP / 文件 / 网页等跨源任务不走日程预设：预设只下发日程读写工具，
             // 会把模型需要的其它工具整块裁掉（真实日志里模型只能拿截图猜日期）。
-            val calendarIntentHit = voicePreset == null &&
+            val calendarIntentHit = !pureChatRun && voicePreset == null &&
                 AgentCalendarIntent.matches(request.prompt) &&
                 !AgentCalendarIntent.requiresExternalTools(request.prompt)
             val calendarGroupUsable = calendarIntentHit && allowPersonal && runCatching {
@@ -263,17 +265,23 @@ internal class AgentRuntimeRunExecutor(
             // 前置要求个人数据开关真的开着：否则目录会被投影清空、complete 退化回普通对话，
             // 而这里已经压低了思考档，就会出现「完整常驻提示 + 关思考」的错配。
             val calendarToolsEnabled = allowPersonal && request.config.personalTools
-            val calendarFastTask = calendarToolsEnabled && (
+            val calendarFastTask = !pureChatRun && calendarToolsEnabled && (
                 voicePreset?.fastPath == true ||
                     (calendarGroupUsable && AgentCalendarIntent.writeIntent(request.prompt))
             )
             val presetToolNames: Set<String>? = when {
+                // 纯对话 = 零工具：目录层拿到空集合即收口，且跳过渐进加载与判断模型。
+                pureChatRun -> emptySet()
                 calendarFastTask -> AgentVoiceToolPresets.calendarFastToolNames
                 else -> voicePreset?.toolNames
                     ?: AgentCalendarIntent.toolNames.takeIf { calendarGroupUsable }
             }
-            val presetOpenedGroups: Set<String>? = voicePreset?.openedGroups
-                ?: AgentCalendarIntent.openedGroups.takeIf { calendarGroupUsable }
+            val presetOpenedGroups: Set<String>? = if (pureChatRun) {
+                emptySet()
+            } else {
+                voicePreset?.openedGroups
+                    ?: AgentCalendarIntent.openedGroups.takeIf { calendarGroupUsable }
+            }
             val presetRun = presetToolNames != null
             // 日程相关预设（含关键词命中）在请求发起这一刻取真实系统时间，跨轮复用同一份，
             // 让模型直接换算「明天下午三点」，不必先调取时工具。
@@ -939,6 +947,8 @@ internal class AgentRuntimeRunExecutor(
                 // 助手级收窄必须同时作用于目录与执行：只收窄执行会让模型看到一批
                 // 调用后必然被拒的工具，白付 schema token 还误导规划。
                 config = effectiveConfig,
+                // 会话级纯对话：目录与提示都不含任何工具（见 AgentModelClient.complete）。
+                pureChat = pureChatRun,
                 // 决策 overlay：收窄 allowed / 预开组 / 闲聊关段都在 complete 内部读取。
                 decision = decisionPlan,
                 // 日程预设：非 null 时目录只保留这些工具（空集 = 零工具纯对话）；

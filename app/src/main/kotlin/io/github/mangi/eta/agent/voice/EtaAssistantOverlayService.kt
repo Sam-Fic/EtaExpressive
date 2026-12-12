@@ -107,6 +107,7 @@ import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
+import io.github.mangi.eta.ui.model.isResumeAfterCompress
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
@@ -403,13 +404,13 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             stopSelf()
             return
         }
-        performWakeHaptic()
         // 安全锁屏兜底：若绕过上游漏斗直接进了本服务（少见），改由状态气泡 Activity 承载——
         // 不在锁屏弹完整浮窗、不截屏、不重复震动。route 内部已判安全锁屏，非安全锁屏照常浮窗。
         if (AssistantKeyguardGate.route(this)) {
             stopSelf()
             return
         }
+        performWakeHaptic()
         // 主应用界面可见：不再叠一层弹窗——直接在主应用内响应（语音识别 → 聊天输入区听写；
         // 键盘 → 聚焦聊天输入框）。先收起不可见的系统会话（存活会话会经 onBackPressed 吞
         // 主应用 BACK），浮窗若在屏（如应用外唤起后切回主应用）也一并收起——run 挂在
@@ -1852,7 +1853,8 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         history: List<AgentModelClient.ConversationMessage>,
     ): List<AgentModelClient.ConversationMessage> {
         val supplements = uiState.messages.filterIsInstance<UserMessageUi>()
-            .filter { it.id.startsWith("user-$runId-supplement-") }
+            // 与 AgentAppState 同一条约束：只补真正的 steer，占位类气泡（resume）入历史时没有被包裹。
+            .filter { it.id.startsWith("user-$runId-supplement-") && !it.isResumeAfterCompress() }
         if (supplements.isEmpty()) return emptyList()
         val known = history
             .filter { it.role.equals("user", ignoreCase = true) && it.turnId == runId }

@@ -92,6 +92,7 @@ internal fun AgentHomeScreen(
             onRemoveQueuedMessage = onRemoveQueuedMessage,
             messageEdit = state.messageEdit,
             assistantId = state.assistantId,
+            pureChat = state.pureChat,
             onReasoningEffortChange = { onAction(AgentHomeAction.ReasoningEffortChanged(it)) },
             onModelSelected = { providerId, modelId -> onAction(AgentHomeAction.ModelSelected(modelId, providerId)) },
             onSubmit = { text -> onAction(AgentHomeAction.SubmitMessage(text)) },

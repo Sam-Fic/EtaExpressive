@@ -176,6 +176,7 @@ internal object AgentConversationStore {
                         folderId = folderIds[id].orEmpty(),
                         isPinned = id in pinnedIds,
                         hasCompletionMarker = id in completionMarkerIds,
+                        pureChat = state.pureChat,
                         providerId = state.providerId,
                         modelId = state.modelId,
                         assistantId = state.assistantId,
@@ -203,8 +204,8 @@ internal object AgentConversationStore {
                     dao.updateConversationMetadata(metadata.map { row ->
                         ConversationMetadata(row.id, row.title, row.thinkingEnabled, row.reasoningEffort,
                             row.appliedRuntimeRunIdsJson, row.createdAt, row.updatedAt, row.folderId,
-                            row.isPinned, row.hasCompletionMarker, row.providerId, row.modelId, row.assistantId,
-                            row.deletedAt)
+                            row.isPinned, row.hasCompletionMarker, row.pureChat, row.providerId, row.modelId,
+                            row.assistantId, row.deletedAt)
                     })
                     dao.deleteState()
                     for ((conversationId, state) in sorted) {
@@ -501,6 +502,7 @@ internal object AgentConversationStore {
             providerId = if (conversation.providerId.isBlank() && conversation.modelId.isBlank()) fallbackProviderId else conversation.providerId,
             modelId = if (conversation.providerId.isBlank() && conversation.modelId.isBlank()) fallbackModelId else conversation.modelId,
             assistantId = conversation.assistantId,
+            pureChat = conversation.pureChat,
             livePromptTokens = receipt?.inputTokens,
             contextBudgetReceiptTokens = receipt?.takeIf {
                 io.github.mangi.eta.ui.model.RequestOverheadCalibration.hasUsableBaseline(

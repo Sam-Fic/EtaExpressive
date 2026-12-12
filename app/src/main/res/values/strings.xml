@@ -40,6 +40,7 @@
   <string name="action_open_browser">Open browser</string>
   <string name="action_search_history">Search history</string>
   <string name="action_interactive_mode">Ask more questions</string>
+  <string name="action_agent_capability">Agent capabilities</string>
   <string name="action_voice_settings">Voice settings</string>
   <string name="search_history_hint">Search titles and messages</string>
   <string name="search_history_empty">Enter a keyword to search conversations</string>
@@ -1803,6 +1804,8 @@
   <string name="chat_stop">Stop</string>
   <string name="chat_send">Send</string>
   <string name="chat_queue_steer_now">Send now</string>
+  <string name="chat_input_hint_pure">Just chat</string>
+  <string name="chat_input_hint_pure_named">Chat with %1$s</string>
   <string name="chat_queue_remove">Remove from queue</string>
   <string name="tool_web_search">Search the web</string>
   <string name="tool_translate">Translate</string>

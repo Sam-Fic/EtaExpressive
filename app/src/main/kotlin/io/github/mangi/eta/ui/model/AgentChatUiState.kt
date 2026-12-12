@@ -31,6 +31,11 @@ internal data class AgentChatUiState(
     val providerId: String = "",
     val modelId: String = "",
     val assistantId: String = "",
+    /**
+     * 纯对话模式：该会话不下发任何工具，系统提示只留人格与纯对话约束。
+     * 会话级持久化到 `conversations.pure_chat`；新会话默认 false（Agent 模式）。
+     */
+    val pureChat: Boolean = false,
     val availableReasoningEfforts: List<ReasoningEffort> = emptyList(),
     val pendingImages: List<PendingImageUi> = emptyList(),
     val pendingFileReferences: List<PendingFileReferenceUi> = emptyList(),
@@ -379,7 +384,8 @@ internal class ConversationTokenUsageProjection {
     }
 
     private fun sameUsageContribution(old: AgentChatMessageUi, new: AgentChatMessageUi): Boolean = when (old) {
-        is AgentMessageUi -> new is AgentMessageUi && old.usage == new.usage
+        is AgentMessageUi -> new is AgentMessageUi && old.usage == new.usage &&
+            old.usageDiagnostics == new.usageDiagnostics
         is ContextCompactedMessageUi -> new is ContextCompactedMessageUi && old.preservedUsage == new.preservedUsage
         else -> new !is AgentMessageUi && new !is ContextCompactedMessageUi
     }

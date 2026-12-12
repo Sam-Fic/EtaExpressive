@@ -116,6 +116,7 @@ import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.model.AgentChatHomeUiState
 import io.github.mangi.eta.ui.model.QueuedMessageUi
 import io.github.mangi.eta.ui.model.isSteerSupplement
+import io.github.mangi.eta.ui.model.isResumeAfterCompress
 import io.github.mangi.eta.ui.model.hasPartialAssistantAfterLastUser
 import io.github.mangi.eta.ui.model.canContinueDisconnectedRun
 import io.github.mangi.eta.ui.model.MessageSearchHit
@@ -2138,7 +2139,7 @@ internal class AgentAppState(
                         deviceTools = agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_TOOLS),
                         personalTools = agentBooleanForUi(Prefs.Keys.AGENT_PERSONAL_TOOLS),
                     )
-                    estimateRequestOverhead(config, assistant, owner, providers)
+                    estimateRequestOverhead(config, assistant, owner, providers, state.pureChat)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2160,6 +2161,8 @@ internal class AgentAppState(
         owner: SubAgentConfigKey,
         providers: List<io.github.mangi.eta.data.model.ProviderSetting>,
     ): Int {
+        /** 纯对话会话的固定开销只剩人格与纯对话约束，估算必须与真实请求同源。 */
+        pureChat: Boolean,
         val enabledSkillIds = assistant.enabledSkillIds.toSet()
         val skillContext = SkillContext(
             installedSkills = SkillRuntime.createIndexService(appContext)
@@ -2191,6 +2194,7 @@ internal class AgentAppState(
             capabilities = AgentToolCapabilities.capture(appContext),
             additionalTools = additionalTools,
         ) + AgentContextBudget.countTokens(childPrompt)
+            pureChat = pureChat,
     }
 
     private fun syncBilledOverhead(
@@ -5612,7 +5616,7 @@ internal class AgentAppState(
             // both so compression and the context ring see this turn's overhead.
             val overheadDeferred = if (mediaController == null) async(Dispatchers.IO) {
                 try {
-                    estimateRequestOverhead(config, runAssistant, SubAgentConfigKey.Conversation(conversationId), runProviders)
+                    estimateRequestOverhead(config, runAssistant, SubAgentConfigKey.Conversation(conversationId), runProviders, state.pureChat)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -5801,6 +5805,8 @@ internal class AgentAppState(
                         prompt = prompt,
                         config = config,
                         images = modelImages,
+                        // 会话级模式在发送时冻结：运行中切换只影响下一轮。
+                        pureChat = state.pureChat,
                         history = historyToSend,
                         // UI owns context via auto-compress / 99% send block; Runtime must not trimHistory.
                         historyAlreadyCompacted = true,
@@ -5968,9 +5974,10 @@ internal class AgentAppState(
                 persistConversations()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Throwable) {
                 // Title requests are optional: preserve the local title and the chat run.
-                AndroidAgentLogger.warn("标题生成失败，保留本地标题")
+                // 必须兜到 Throwable：NoClassDefFoundError 这类 Error 不是 Exception，漏出去会让整个进程闪退。
+                AndroidAgentLogger.warn("标题生成失败，保留本地标题（${error::class.simpleName}）")
             }
         }
     }
@@ -8886,7 +8893,10 @@ internal class AgentAppState(
         val id = conversationId ?: conversationIdForRun(runId) ?: return false
         val state = conversationState(id) ?: return false
         val supplements = state.messages.filterIsInstance<UserMessageUi>()
-            .filter { it.id.startsWith("user-$runId-supplement-") }
+            // 「继续」占位气泡也用 supplement 前缀，但它入历史的是未包裹的原始 prompt
+            // （launchConversationRun 的 userHistoryMessage），同文比对永远不命中；
+            // 按 steer 补写会给同一轮多塞一条「用户补充指令：从被打断的位置直接接着做」。
+            .filter { it.id.startsWith("user-$runId-supplement-") && !it.isResumeAfterCompress() }
         if (supplements.isEmpty()) return false
         val known = state.history
             .filter { it.role.equals("user", ignoreCase = true) && it.turnId == runId }
@@ -9672,6 +9682,24 @@ internal class AgentAppState(
         ownerContext(capturedOwnerId).select(capturedOwnerId, taskId)
         publishOwnerContext(capturedOwnerId)
     }
+    /**
+     * 开关当前会话的「Agent 能力」：关掉即纯对话。
+     *
+     * 只改会话元数据，不打断在飞 run——[AgentRuntimeWire.RunRequest] 在发送时已冻结模式，
+     * 本轮仍是发起时的模式，下一轮才生效。调度台会话只能派发任务，不允许切纯对话。
+     * 草稿态（尚未落库的新会话）只改 [homeState]，首条发送时整份状态写进新会话。
+     */
+    fun setCurrentConversationPureChat(enabled: Boolean) {
+        if (currentIsDispatchConsole) return
+        if (homeState.pureChat == enabled) return
+        if (rejectConversationArchiveMutation(protectStoppingRun = false)) return
+        updateCurrentConversation(homeState.copy(pureChat = enabled))
+        // updateConversation 只改内存与摘要，不落盘；模式属于会话元数据，必须显式持久化。
+        if (selectedConversationId != null) persistConversations()
+        // 固定开销（系统提示 + 工具 schema）随模式变化，圆环必须重新估算。
+        refreshRequestOverhead()
+    }
+
 
     /** Capture the selected task at click time; later selection changes cannot retarget this request. */
     fun compressCurrentConversation(
