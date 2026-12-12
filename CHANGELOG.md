@@ -4,6 +4,29 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 <!-- Ordered newest-first; generated from git tag history. -->
 
+## [Unreleased]
+
+### Fixed
+
+- fix(agent): 外部入口（如第三方小爱中转器）只发任务、不带模型凭证时，Agent Runtime 改用本进程保存的
+  模型/提示词/推理档位接手，不再因空配置一路走到模型请求才失败；入口声明的工具组仍只做收紧。
+  判据为 `AgentRuntimeRequestConfigResolver.requiresSavedRuntimeConfig`（`baseUrl` 或 `model` 为空）
+
+- fix(agent): 兼容旧入口的 `device_direct_tools`／`device_sensitive_read_tools` 键，现代键缺席时兜底读取，
+  避免入口声明的「关闭终端和敏感工具」被静默忽略、运行时按用户默认值放行敏感工具
+
+- fix(agent): 遗留结果清理请求 `complete_result_refs` 真正生效——只回结果头（runId／ok／handoff），
+  不再为已展示的结果整包回传正文、推理与 transcript，降低 Binder 事务超限风险
+
+### Added
+
+- test(agent): 新增 `AgentRuntimeExternalEntryInteropTest` 照抄外部入口的请求体逐字段解码，
+  并加源码守卫 `app/src/test/python/test_external_entry_wire_contract.py`，钉住旧工具键兜底、
+  空配置接手与 headers-only 清理三点
+
+- docs(agent): 新增 `docs/XIAOAI_TAKEOVER.md`，记录超级小爱两条接管链路（模块自身 Hook／第三方中继）、
+  开关事实源、身份硬闸门对照与协议契约速查
+
 ## [v5.8.0] - 2026-12-11
 
 **⚠️ 包名变更（Breaking Change）** — 本版起应用包名从 `io.github.mangi.eta` 改为 `io.github.samfic.etaexpressive`，
