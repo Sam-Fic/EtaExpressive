@@ -127,6 +127,9 @@ internal class AgentLoop(
     private val delegationArgumentRepair = AgentDelegationArgumentRepair()
     private val invalidToolArgumentsGuard = AgentInvalidToolArgumentsGuard()
     private val repeatedToolFailureGuard = AgentRepeatedToolFailureGuard()
+    /** 同类检索调用过多的软护栏：只在结果里附 loop_notice，不阻断执行。 */
+    private val toolCallConvergence = AgentToolCallConvergence()
+
     /**
      * 本轮请求是否写入了会话粘滞键（official / rule / none）；非 OpenAI 兼容协议为 null。
      *
@@ -291,7 +294,7 @@ internal class AgentLoop(
     private var lastPrefixDigests: PrefixDigests? = null
 
     /**
-     * 请求前缀的短指纹，按 tools / system / history 三段分别计算。
+     * 请求前缀的短指纹，按 tools / system / 消息序列三段分别计算。
      *
      * provider 的前缀缓存按「前缀 → 块」命中：tools 在 system 与历史之前，
      * 所以 tools 变一段就整段失效；只有分段比较才能把 `cache=0` 归因到具体是哪一段。
@@ -302,7 +305,7 @@ internal class AgentLoop(
      * 摘要基于 [requestMessages]（已按媒体策略过滤、与真正发出的正文一致），
      * 避免「本地认为没变、上游字节已变」的误判。
      */
-    private fun requestPrefixDigests(roundTools: JSONArray): PrefixDigests {
+    private fun requestPrefixDigests(roundTools: JSONArray, requestMessages: JSONArray): PrefixDigests {
         fun digestOf(build: java.security.MessageDigest.() -> Unit): String =
             java.security.MessageDigest.getInstance("SHA-256").apply(build)
                 .digest().take(4).joinToString("") { "%02x".format(it) }
@@ -338,7 +341,7 @@ internal class AgentLoop(
         // 两个预算锚点都在同一个边界上前进，避免显示与静默口径互相污染。
         silentBudget.requestStarted(requestLocal)
         requestBudget.requestStarted()
-        val digests = requestPrefixDigests(roundTools)
+        val digests = requestPrefixDigests(roundTools, filteredMessages)
         val previous = lastPrefixDigests
         fun stateOf(current: String, last: String?): String = when {
             last == null -> "first"
@@ -1747,20 +1750,36 @@ internal class AgentLoop(
         if (shellFailureStopMessage == null) shellFailureStopMessage = shellDecision.stopMessage
         if (shellDecision.stopMessage != null) shellFailuresInBatch++
         val result = shellDecision.result
-        result.replyMarkdown.split("\n\n").filter { it.isNotBlank() }.forEach { replyMediaMarkdown.add(it) }
+        // 同一个检索工具本轮调用过多时，给结果附一条收敛提示（不改写结果本身，也不阻断调用）。
+        val convergedResult = toolCallConvergence.note(toolCall.name)
+            ?.let { notice -> result.withLoopNotice(notice) }
+            ?: result
+        convergedResult.replyMarkdown.split("\n\n").filter { it.isNotBlank() }.forEach { replyMediaMarkdown.add(it) }
         // 只记录真正执行过的结果：参数校验/占位/熔断拒绝都走 rejectedToolOutcome，不参与计数。
         if (toolCall.name != AgentDelegationArgumentRepair.TOOL) {
-            repeatedToolFailureGuard.observe(displayToolName(toolCall), toolCall.argumentsJson, result)
+            repeatedToolFailureGuard.observe(displayToolName(toolCall), toolCall.argumentsJson, convergedResult)
         }
         // Record what the model actually receives, plus the pre-guard code for comparison.
-        toolDiagnosticAttempt?.result(toolCall, result, toolIndex, rawResult)
-        if (result.sensitive || AgentSensitiveToolPolicy.isSensitive(toolCall.name, toolCall.argumentsJson)) {
+        toolDiagnosticAttempt?.result(toolCall, convergedResult, toolIndex, rawResult)
+        if (convergedResult.sensitive || AgentSensitiveToolPolicy.isSensitive(toolCall.name, toolCall.argumentsJson)) {
             sensitiveToolCallIds += toolCall.id
         }
 
         // Once returned, this result remains evidence even if stop arrived concurrently.
-        emitToolFinished(round, toolCall, result, events)
-        return ToolOutcome(toolCall, result)
+        emitToolFinished(round, toolCall, convergedResult, events)
+        return ToolOutcome(toolCall, convergedResult)
+    }
+
+    /**
+     * 给 JSON 结果追加一个提示字段；非 JSON 或失败结果保持原样。
+     *
+     * 失败结果不追加：错误文案本身已有收口语义，混进检索提示会让模型误判错误类型。
+     */
+    private fun AgentModelClient.ToolResult.withLoopNotice(notice: String): AgentModelClient.ToolResult {
+        val payload = runCatching { JSONObject(content) }.getOrNull() ?: return this
+        if (payload.has("ok") && !payload.optBoolean("ok", true)) return this
+        payload.put("loop_notice", notice)
+        return copy(content = payload.toString())
     }
 
     private fun rejectedToolOutcome(
