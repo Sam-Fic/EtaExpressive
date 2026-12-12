@@ -19,6 +19,8 @@
     <string name="live_activity_group_island_title">小米超級島</string>
     <string name="live_activity_shizuku_grant_title">授權 Shizuku</string>
     <string name="live_activity_shizuku_grant_summary">白名單繞過要靠 Shizuku 以 shell 身分執行，未授權時開關不起作用</string>
+    <string name="live_activity_shizuku_missing_title">未偵測到 Shizuku 服務</string>
+    <string name="live_activity_shizuku_missing_summary">先安裝並啟動 Shizuku（ADB 或無線偵錯），再點此重新探測</string>
     <string name="live_activity_xmsf_bypass_title">繞過焦點通知白名單</string>
     <string name="live_activity_xmsf_bypass_summary">每次上島前短暫斷開小米服務框架聯網，讓系統線上校驗按放行處理；期間小米推播可能延遲</string>
     <string name="live_completion_done">任務已完成</string>

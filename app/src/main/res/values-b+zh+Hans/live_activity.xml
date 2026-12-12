@@ -19,6 +19,8 @@
     <string name="live_activity_group_island_title">小米超级岛</string>
     <string name="live_activity_shizuku_grant_title">授权 Shizuku</string>
     <string name="live_activity_shizuku_grant_summary">白名单绕过要靠 Shizuku 以 shell 身份执行，未授权时开关不起作用</string>
+    <string name="live_activity_shizuku_missing_title">未检测到 Shizuku 服务</string>
+    <string name="live_activity_shizuku_missing_summary">先安装并启动 Shizuku（ADB 或无线调试），再点这里重新探测</string>
     <string name="live_activity_xmsf_bypass_title">绕过焦点通知白名单</string>
     <string name="live_activity_xmsf_bypass_summary">每次上岛前短暂断开小米服务框架联网，让系统在线校验按放行处理；期间小米推送可能延迟</string>
     <string name="live_completion_done">任务已完成</string>

@@ -20,6 +20,8 @@ ISLAND_STRINGS = (
     "live_activity_group_island_title",
     "live_activity_shizuku_grant_title",
     "live_activity_shizuku_grant_summary",
+    "live_activity_shizuku_missing_title",
+    "live_activity_shizuku_missing_summary",
     "live_activity_xmsf_bypass_title",
     "live_activity_xmsf_bypass_summary",
 )
@@ -132,7 +134,10 @@ class IslandXmsfBypassContractTest(unittest.TestCase):
         self.assertIn("Prefs.Keys.ISLAND_XMSF_BYPASS", source)
         self.assertIn("Shizuku.requestPermission(", source)
         self.assertIn("AssistantScreenshotCapture.isShizukuAvailable()", source)
-        self.assertIn("if (islandOnly && shizukuReachable)", source)
+        self.assertIn("if (islandOnly)", source)
+        # 分组不能跟着 Shizuku 状态整组消失：用户需要一个能看到「去装/去授权」的入口。
+        self.assertNotIn("if (islandOnly && shizukuReachable)", source)
+        self.assertIn("R.string.live_activity_shizuku_missing_title", source)
         for name in ISLAND_STRINGS:
             self.assertIn(f"R.string.{name}", source)
 

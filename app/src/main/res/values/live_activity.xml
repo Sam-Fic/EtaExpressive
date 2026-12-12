@@ -19,6 +19,8 @@
     <string name="live_activity_group_island_title">Xiaomi Super Island</string>
     <string name="live_activity_shizuku_grant_title">Grant Shizuku permission</string>
     <string name="live_activity_shizuku_grant_summary">The whitelist bypass runs as shell through Shizuku; without it the switch does nothing</string>
+    <string name="live_activity_shizuku_missing_title">Shizuku not connected</string>
+    <string name="live_activity_shizuku_missing_summary">Install and start Shizuku (ADB or wireless debugging), then tap here to probe again</string>
     <string name="live_activity_xmsf_bypass_title">Bypass the focus notification whitelist</string>
     <string name="live_activity_xmsf_bypass_summary">Briefly blocks Xiaomi Service Framework from the network before each island update so the online whitelist check passes; MiPush may be delayed</string>
     <string name="live_completion_done">Task completed</string>

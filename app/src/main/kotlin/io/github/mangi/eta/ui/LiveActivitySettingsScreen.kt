@@ -188,9 +188,9 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
             }
         }
         // ③ 小米超级岛：只在小米/Redmi 机型出现。绕过靠 Shizuku 以 shell 身份临时拦停
-        //    小米服务框架联网，让系统侧的在线焦点白名单校验走离线放行；未装/未授权 Shizuku
-        //    时这条路整条不可用，故只在服务可达时才呈现分组。
-        if (islandOnly && shizukuReachable) {
+        //    小米服务框架联网，让系统侧的在线焦点白名单校验走离线放行。分组本身不随 Shizuku
+        //    状态隐藏——否则用户找不到入口，也不知道该去装/启动 Shizuku，改成状态行分档提示。
+        if (islandOnly) {
             item(key = "live_activity_island_group") {
                 EtaSegmentedColumn(
                     modifier = Modifier.padding(
@@ -202,9 +202,22 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
                 ) {
                     if (!shizukuAvailable) {
                         item(key = "island_shizuku_grant") {
+                            // 未启动与未授权是两件事：前者点一下重新探测服务，后者发起授权请求。
                             EtaClickableRow(
-                                title = stringResource(R.string.live_activity_shizuku_grant_title),
-                                summary = stringResource(R.string.live_activity_shizuku_grant_summary),
+                                title = stringResource(
+                                    if (shizukuReachable) {
+                                        R.string.live_activity_shizuku_grant_title
+                                    } else {
+                                        R.string.live_activity_shizuku_missing_title
+                                    },
+                                ),
+                                summary = stringResource(
+                                    if (shizukuReachable) {
+                                        R.string.live_activity_shizuku_grant_summary
+                                    } else {
+                                        R.string.live_activity_shizuku_missing_summary
+                                    },
+                                ),
                                 leading = { PreferenceIcon(icon = Icons.Rounded.Key) },
                                 onClick = { requestIslandShizuku() },
                             )
