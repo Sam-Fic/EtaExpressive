@@ -114,6 +114,7 @@
   <string name="decision_model_dropdown_description">%1$s，目前 %2$s</string>
   <string name="decision_model_model_title">判斷模型</string>
   <string name="decision_model_picker_title">判斷模型</string>
+  <string name="decision_model_picker_empty">暫無決策模型，請先在模型管理裡新增 lingdt-decision-1.0</string>
   <string name="decision_model_not_selected">未選擇</string>
   <string name="decision_model_endpoint_title">自訂端點</string>
   <string name="decision_model_endpoint_field_label">請求位址</string>
@@ -743,11 +744,11 @@
   <string name="assistant_wake_overlay_missing_title">無法顯示 Eta 助手</string>
   <string name="assistant_wake_overlay_missing_summary">Eta 作為系統助理喚起時需要懸浮窗權限才能顯示介面，點按前往授權。</string>
   <string name="assistant_wake_start_failed">Eta 助手啟動失敗，請檢查懸浮窗權限與 LSPosed 作用域。</string>
-  <string name="ui_memory_b55ff5">記憶</string>
-  <string name="ui_set_up_7debf9">設定</string>
   <string name="assistant_keyguard_capturing">正在錄入…</string>
   <string name="assistant_keyguard_wait_result">已錄完，解鎖後查看結果</string>
   <string name="assistant_keyguard_unlock_required">解鎖後即可使用助手</string>
+  <string name="ui_memory_b55ff5">記憶</string>
+  <string name="ui_set_up_7debf9">設定</string>
   <string name="ui_access_7f5641">存取</string>
   <string name="ui_this_value_is_used_for_session_clipping_and_context__c3f9e7">此值用於對話裁剪與上下文預算；留空時使用遠端或官方目錄提供的值</string>
   <string name="ui_input_file_path_36d474">輸入檔路徑</string>
@@ -1712,6 +1713,9 @@
   <string name="provider_models_endpoint_summary">讀取 %1$s 的 /models 清單</string>
   <string name="provider_models_sync_summary">已同步 %1$d 個遠端模型，移除 %2$d 個遠端已下架模型</string>
   <string name="provider_tag_non_chat">非對話模型</string>
+  <string name="provider_tag_decision">決策模型</string>
+  <string name="provider_tag_remote_missing">遠端已下架</string>
+  <string name="provider_models_sync_summary_missing">已同步 %1$d 個遠端模型，%2$d 個遠端已下架（保留）</string>
   <string name="provider_model_no_composer_scene">此模型不能設為目前模型</string>
   <string name="provider_model_list_count">模型清單（共 %1$d 個）</string>
   <string name="provider_model_list_matches">模型清單（符合 %1$d / %2$d 個）</string>
@@ -1921,12 +1925,12 @@
   <string name="chat_eta_working_named">%1$s 正在執行……</string>
   <string name="chat_input_hint">交給 Eta 完成</string>
   <string name="chat_input_hint_named">交給 %1$s 完成</string>
+  <string name="chat_input_hint_pure">隨便聊聊</string>
+  <string name="chat_input_hint_pure_named">和 %1$s 聊聊</string>
   <string name="chat_stop">停止</string>
   <string name="chat_send">傳送</string>
   <string name="chat_queue_steer_now">立即傳送</string>
   <string name="chat_queue_remove">移除排隊訊息</string>
-  <string name="chat_input_hint_pure">隨便聊聊</string>
-  <string name="chat_input_hint_pure_named">和 %1$s 聊聊</string>
   <string name="tool_web_search">搜尋網頁</string>
   <string name="tool_translate">翻譯</string>
   <string name="tool_web_search_description">未使用 Provider 託管搜尋時檢索公開網頁，返回標題、連結與摘要，可在網頁工具服務中切換內建、DeepSeek 或自訂介面</string>
@@ -3079,13 +3083,6 @@
   <string name="trace_action_paste_text">貼上文字</string>
   <string name="trace_action_clear_text">清除文字</string>
   <string name="trace_action_get_clipboard">讀取剪貼簿</string>
-  <string name="trace_action_search_apps">搜尋應用程式</string>
-  <string name="trace_action_launch_app">開啟應用程式</string>
-  <string name="trace_action_context">讀取目前上下文</string>
-  <string name="trace_action_tap">點按螢幕</string>
-  <string name="trace_action_long_press">長按螢幕</string>
-  <string name="trace_action_tap_area">點按區域</string>
-  <string name="trace_action_tap_element">點按元素</string>
   <string name="trace_action_pickup_save">儲存取碼</string>
   <string name="trace_action_pickup_save_batch">儲存 %1$d 個取碼</string>
   <string name="trace_action_pickup_search">查取碼</string>
@@ -3093,6 +3090,13 @@
   <string name="trace_action_pickup_history">檢視已取記錄</string>
   <string name="trace_action_pickup_complete">標記已取</string>
   <string name="trace_action_pickup_delete">刪除取碼</string>
+  <string name="trace_action_search_apps">搜尋應用程式</string>
+  <string name="trace_action_launch_app">開啟應用程式</string>
+  <string name="trace_action_context">讀取目前上下文</string>
+  <string name="trace_action_tap">點按螢幕</string>
+  <string name="trace_action_long_press">長按螢幕</string>
+  <string name="trace_action_tap_area">點按區域</string>
+  <string name="trace_action_tap_element">點按元素</string>
   <string name="trace_action_long_press_element">長按元素</string>
   <string name="trace_action_swipe">滑動螢幕</string>
   <string name="trace_action_scroll">捲動螢幕</string>
@@ -3204,6 +3208,7 @@
   <string name="trace_term_open">建立會話</string>
   <string name="trace_term_open_exec">單次執行</string>
   <string name="trace_term_read_async">讀取背景輸出</string>
+  <string name="trace_term_job_list">檢視背景任務</string>
   <string name="trace_term_close">關閉終端機</string>
   <string name="trace_term_daemon_start">啟動背景任務</string>
   <string name="trace_term_daemon_list">背景任務清單</string>
@@ -3224,7 +3229,6 @@
   <string name="trace_browser_forward">網頁前進</string>
   <string name="trace_browser_reload">重新整理網頁</string>
   <string name="trace_browser_wait_selector">等待網頁元素</string>
-  <string name="trace_term_job_list">檢視背景任務</string>
 
   <string name="trace_browser_done_readable">已擷取內文</string>
   <string name="trace_browser_done_text">已讀取文字</string>

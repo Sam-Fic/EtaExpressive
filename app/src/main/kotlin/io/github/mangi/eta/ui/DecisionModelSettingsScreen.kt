@@ -50,6 +50,7 @@ import io.github.mangi.eta.agent.decision.AgentDecisionQuestion
 import io.github.mangi.eta.agent.decision.AgentDecisionStickyStore
 import io.github.mangi.eta.agent.decision.AgentDecisionTelemetry
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaDialog
@@ -69,7 +70,9 @@ import io.github.mangi.eta.ui.adaptive.EtaText
 import io.github.mangi.eta.ui.adaptive.EtaTextField
 import io.github.mangi.eta.ui.adaptive.EtaTextStyle
 import io.github.mangi.eta.ui.components.PreferenceIcon
+import io.github.mangi.eta.ui.model.AgentModelPickerProjector
 import io.github.mangi.eta.ui.model.AgentModelPickerUiState
+import io.github.mangi.eta.ui.model.AgentModelProviderGroupUi
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1052,6 +1055,7 @@ internal fun DecisionModelSettingsScreen(
         show = showModelDialog,
         isLoading = isLoadingModels,
         title = stringResource(R.string.decision_model_picker_title),
+        emptyText = stringResource(R.string.decision_model_picker_empty),
         onDismiss = { showModelDialog = false },
         onModelSelected = { providerId, modelId ->
             Prefs.putString(Prefs.Keys.AGENT_DECISION_PROVIDER_ID, providerId)
@@ -1067,6 +1071,7 @@ internal fun DecisionModelSettingsScreen(
         show = showEscalationDialog,
         isLoading = false,
         title = stringResource(R.string.decision_model_escalation_model_title),
+        emptyText = stringResource(R.string.decision_model_picker_empty),
         onDismiss = { showEscalationDialog = false },
         onModelSelected = { providerId, modelId ->
             Prefs.putString(Prefs.Keys.AGENT_DECISION_ESCALATION_PROVIDER_ID, providerId)
@@ -1082,29 +1087,70 @@ internal fun DecisionModelSettingsScreen(
 }
 
 /**
- * 与压缩模型选择器共用 provider 列表；只把读写的键换成判断模型的键。
- * [escalation] = true 时读升级模型的键，provider 缺省回落到主模型 provider。
+ * 判断模型专用投影。
+ *
+ * 不能复用 [buildCompressModelPickerState]：压缩只会走文本对话，末尾会按
+ * `supportsChatTurn` 过滤；判断模型走 `/v1/systemone` 的结构化决策协议，输出不是
+ * 自由文本，按对话能力过滤会把决策模型整批剔除。
+ *
+ * 语义：只列决策类型模型，但**存量已选模型必须留在列表里**——否则面板没有对应行，
+ * 行摘要也会和 Prefs 里的绑定脱节。provider 与读写的键按 [escalation] 切换，
+ * 升级模型缺省复用主模型的 provider。
  */
 private suspend fun buildDecisionModelPickerState(
     prefs: SharedPreferences,
     escalation: Boolean = false,
-): AgentModelPickerUiState = buildCompressModelPickerState(
-    selectedProviderId = if (escalation) {
+): AgentModelPickerUiState {
+    val providerId = if (escalation) {
         prefs.getString(Prefs.Keys.AGENT_DECISION_ESCALATION_PROVIDER_ID, null)
             ?.takeIf { it.isNotBlank() }
             ?: prefs.getString(Prefs.Keys.AGENT_DECISION_PROVIDER_ID, null)?.takeIf { it.isNotBlank() }
     } else {
         prefs.getString(Prefs.Keys.AGENT_DECISION_PROVIDER_ID, null)?.takeIf { it.isNotBlank() }
-    },
-    selectedModelId = prefs.getString(
+    }
+    val modelId = prefs.getString(
         if (escalation) {
             Prefs.Keys.AGENT_DECISION_ESCALATION_MODEL_ID
         } else {
             Prefs.Keys.AGENT_DECISION_MODEL_ID
         },
         null,
-    )?.takeIf { it.isNotBlank() },
-)
+    )?.takeIf { it.isNotBlank() }
+
+    val providers = runCatching { ProviderRepository.allProviders() }.getOrNull().orEmpty()
+    val projected = AgentModelPickerProjector.project(
+        providers = providers,
+        selectedProviderId = providerId,
+        selectedModelId = modelId,
+        // 决策模型的 output_modalities 常不含 text，按 isSceneSelectable 过滤会先被丢掉。
+        includeNonSceneModels = true,
+    )
+    val selected = projected.selectedModel
+    val groups = projected.providerGroups.mapNotNull { group ->
+        val decisionModels = group.models.filter { it.isDecisionModel }
+        val keepSelected = group.models.filter { option ->
+            option.id == selected?.id && decisionModels.none { it.id == option.id }
+        }
+        (keepSelected + decisionModels).takeIf { it.isNotEmpty() }?.let { models ->
+            group.copy(models = models)
+        }
+    }
+    // 已选模型的 provider 组可能整体没有决策模型：补一个只含它的组，选择面板才能回填。
+    val groupsWithSelected = if (selected != null && groups.none { group ->
+            group.models.any { it.id == selected.id }
+        }
+    ) {
+        groups + AgentModelProviderGroupUi(
+            providerId = selected.providerId,
+            providerName = selected.providerName,
+            providerSourceType = selected.providerSourceType,
+            models = listOf(selected),
+        )
+    } else {
+        groups
+    }
+    return projected.copy(providerGroups = groupsWithSelected, selectedModel = selected)
+}
 
 /** 端点预览需要 provider 的 baseUrl；读不到时返回 null，页面显示「选择模型后预览」。 */
 private suspend fun loadProviderBaseUrl(providerId: String, modelId: String): String? =

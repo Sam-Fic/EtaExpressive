@@ -773,10 +773,10 @@
   <string name="assistant_wake_overlay_missing_title">Can\'t show the Eta assistant</string>
   <string name="assistant_wake_overlay_missing_summary">Eta needs the overlay permission to appear when launched as the system assistant. Tap to grant it.</string>
   <string name="assistant_wake_start_failed">The Eta assistant failed to start. Check the overlay permission and the LSPosed scope.</string>
-  <string name="ui_memory_b55ff5">Memory</string>
   <string name="assistant_keyguard_capturing">Recording…</string>
   <string name="assistant_keyguard_wait_result">Done. Unlock to see the result.</string>
   <string name="assistant_keyguard_unlock_required">Unlock to use the assistant.</string>
+  <string name="ui_memory_b55ff5">Memory</string>
   <string name="ui_set_up_7debf9">Set up</string>
   <string name="ui_access_7f5641">Access</string>
   <string name="ui_this_value_is_used_for_session_clipping_and_context__c3f9e7">This value is used for session clipping and context budgeting. When left blank, the remote or official default is used</string>
@@ -1585,6 +1585,9 @@
   <string name="provider_models_endpoint_summary">Read the /models list from %1$s</string>
   <string name="provider_models_sync_summary">Synced with %1$d remote models; removed %2$d unavailable remote models</string>
   <string name="provider_tag_non_chat">Non-chat model</string>
+  <string name="provider_tag_decision">Decision model</string>
+  <string name="provider_tag_remote_missing">Missing upstream</string>
+  <string name="provider_models_sync_summary_missing">Synced with %1$d remote models; %2$d missing upstream (kept)</string>
   <string name="provider_model_no_composer_scene">This model can\'t be used as the current model</string>
   <string name="provider_model_list_count">Models (%1$d)</string>
   <string name="provider_model_list_matches">Models (%1$d of %2$d)</string>
@@ -1801,11 +1804,11 @@
   <string name="chat_eta_working_named">%1$s is working…</string>
   <string name="chat_input_hint">Ask Eta to do something</string>
   <string name="chat_input_hint_named">Ask %1$s to do something</string>
+  <string name="chat_input_hint_pure">Just chat</string>
+  <string name="chat_input_hint_pure_named">Chat with %1$s</string>
   <string name="chat_stop">Stop</string>
   <string name="chat_send">Send</string>
   <string name="chat_queue_steer_now">Send now</string>
-  <string name="chat_input_hint_pure">Just chat</string>
-  <string name="chat_input_hint_pure_named">Chat with %1$s</string>
   <string name="chat_queue_remove">Remove from queue</string>
   <string name="tool_web_search">Search the web</string>
   <string name="tool_translate">Translate</string>
@@ -2267,6 +2270,7 @@
   <string name="decision_model_dropdown_description">%1$s, currently %2$s</string>
   <string name="decision_model_model_title">Decision model</string>
   <string name="decision_model_picker_title">Decision model</string>
+  <string name="decision_model_picker_empty">No decision model yet, add lingdt-decision-1.0 in model management</string>
   <string name="decision_model_not_selected">Not selected</string>
   <string name="decision_model_endpoint_title">Custom endpoint</string>
   <string name="decision_model_endpoint_field_label">Request URL</string>
@@ -3103,13 +3107,6 @@
   <string name="trace_action_paste_text">Paste text</string>
   <string name="trace_action_clear_text">Clear text</string>
   <string name="trace_action_get_clipboard">Read clipboard</string>
-  <string name="trace_action_search_apps">Search apps</string>
-  <string name="trace_action_launch_app">Launch app</string>
-  <string name="trace_action_context">Read current context</string>
-  <string name="trace_action_tap">Tap screen</string>
-  <string name="trace_action_long_press">Long-press screen</string>
-  <string name="trace_action_tap_area">Tap area</string>
-  <string name="trace_action_tap_element">Tap element</string>
   <string name="trace_action_pickup_save">Save pickup code</string>
   <string name="trace_action_pickup_save_batch">Save %1$d pickup codes</string>
   <string name="trace_action_pickup_search">Search pickup codes</string>
@@ -3117,6 +3114,13 @@
   <string name="trace_action_pickup_history">View collected codes</string>
   <string name="trace_action_pickup_complete">Mark code collected</string>
   <string name="trace_action_pickup_delete">Delete pickup code</string>
+  <string name="trace_action_search_apps">Search apps</string>
+  <string name="trace_action_launch_app">Launch app</string>
+  <string name="trace_action_context">Read current context</string>
+  <string name="trace_action_tap">Tap screen</string>
+  <string name="trace_action_long_press">Long-press screen</string>
+  <string name="trace_action_tap_area">Tap area</string>
+  <string name="trace_action_tap_element">Tap element</string>
   <string name="trace_action_long_press_element">Long-press element</string>
   <string name="trace_action_swipe">Swipe screen</string>
   <string name="trace_action_scroll">Scroll screen</string>
@@ -3229,6 +3233,7 @@
   <string name="trace_term_open">Create session</string>
   <string name="trace_term_open_exec">One-shot run</string>
   <string name="trace_term_read_async">Read background output</string>
+  <string name="trace_term_job_list">List background jobs</string>
   <string name="trace_term_close">Close terminal</string>
   <string name="trace_term_daemon_start">Start background task</string>
   <string name="trace_term_daemon_list">Background task list</string>
@@ -3249,7 +3254,6 @@
   <string name="trace_browser_forward">Go forward</string>
   <string name="trace_browser_reload">Reload page</string>
   <string name="trace_browser_wait_selector">Wait for page element</string>
-  <string name="trace_term_job_list">List background jobs</string>
 
   <string name="trace_browser_done_readable">Readable content extracted</string>
   <string name="trace_browser_done_text">Text read</string>

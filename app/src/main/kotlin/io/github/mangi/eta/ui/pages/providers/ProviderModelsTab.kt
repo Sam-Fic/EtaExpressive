@@ -703,18 +703,38 @@ private fun showsReasoningTag(model: Model): Boolean {
     ) != null
 }
 
+/**
+ * 模型类型标签：行首只看「这是什么类型的模型」。
+ *
+ * 普通对话模型返回 null（不占标签位），生成类、决策类与无发送场景的条目才标。
+ * 管理页与添加弹窗共用同一份判据，避免两处漂移。
+ */
+private fun modelKindTag(context: android.content.Context, model: Model): String? = when {
+    model.supportsVideoGeneration -> context.getString(R.string.act_role_video)
+    model.supportsImageGeneration -> context.getString(R.string.hosted_tool_image_generation)
+    model.supportsSpeechSynthesis -> context.getString(R.string.provider_compatible_speech_name)
+    // 决策模型走 /v1/systemone，输出不是自由文本；先于「非对话」判定，避免叠两枚标签。
+    model.isDecisionModel -> context.getString(R.string.provider_tag_decision)
+    !model.isSceneSelectable -> context.getString(R.string.provider_tag_non_chat)
+    else -> null
+}
+
+@Composable
+private fun modelTypeTags(model: Model): List<String> {
+    val context = LocalContext.current
+    return listOfNotNull(modelKindTag(context, model))
+}
+
 @Composable
 private fun capabilityTags(model: Model): List<String> {
     val context = LocalContext.current
     return buildList {
-    // 生成类模型没有对话上下文，用能力标签替代上下文标签，避免整行只剩「上下文未知」；
-    // 没有任何场景可用的条目（ASR、embedding 等）明确标注，方便用户判断。
-    when {
-        model.supportsVideoGeneration -> add(context.getString(R.string.act_role_video))
-        model.supportsImageGeneration -> add(context.getString(R.string.hosted_tool_image_generation))
-        model.supportsSpeechSynthesis -> add(context.getString(R.string.provider_compatible_speech_name))
-        !model.isSceneSelectable -> add(context.getString(R.string.provider_tag_non_chat))
-        else -> add(
+    val kind = modelKindTag(context, model)
+    if (kind != null) {
+        add(kind)
+    } else {
+        // 对话模型没有生成类标签，用上下文标签充当唯一的信息位。
+        add(
             model.effectiveContextWindow?.let { contextWindow ->
                 stringResource(
                     R.string.provider_context_tag,
@@ -723,10 +743,13 @@ private fun capabilityTags(model: Model): List<String> {
             } ?: context.getString(R.string.page_context_unknown_b6ae7b)
         )
     }
+    // 远端目录收缩后保留的条目：让用户知道它现在还能用，但上游已经不提供了。
+    if (model.isRemoteMissing) add(context.getString(R.string.provider_tag_remote_missing))
     if (showsReasoningTag(model)) add(context.getString(R.string.ui_support_thinking_5b9e4c))
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RemoteModelPickDialog(
     models: List<Model>,
@@ -825,18 +848,32 @@ private fun RemoteModelPickDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            supportingContent = if (model.displayName.isNotBlank() && model.displayName != model.modelId) {
-                                {
-                                    MaterialText(
-                                        model.modelId,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            supportingContent = {
+                                // 类型标签在添加前就标出来：生成类、决策类、无发送场景的条目
+                                // 一眼可分，不必先添加再回列表里找。
+                                val typeTags = modelTypeTags(model)
+                                Column {
+                                    if (model.displayName.isNotBlank() && model.displayName != model.modelId) {
+                                        MaterialText(
+                                            model.modelId,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (typeTags.isNotEmpty()) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        ) {
+                                            typeTags.forEach { tag -> TagChip(text = tag) }
+                                        }
+                                    }
                                 }
-                            } else {
-                                null
                             },
                         )
                     }

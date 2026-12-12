@@ -107,6 +107,10 @@ internal fun CompressModelPickerDialog(
     onDismiss: () -> Unit,
     onModelSelected: (String, String) -> Unit,
     title: String? = null,
+    // 整个候选集为空时的提示；null 走通用文案。
+    // 判断模型选择器只列决策类型模型，候选为空是常态（远端目录不提供 System One
+    // 条目），需要指到「添加自定义模型」这一步，而不是只说「没有模型」。
+    emptyText: String? = null,
 ) {
     if (!show) return
     // 面板内的「待确认」选择：与其它模型选择面板一致——先选中，再点确认提交；取消直接丢弃。
@@ -117,6 +121,12 @@ internal fun CompressModelPickerDialog(
     val hasPending = pendingModelId != null
     val groups = remember(state.providerGroups, query) {
         filterModelProviderGroups(state.providerGroups, query.trim())
+    }
+    val noMatchLabel = stringResource(R.string.page_no_matching_model_found_ae7e96)
+    val emptyLabel = when {
+        state.providerGroups.isNotEmpty() -> noMatchLabel
+        emptyText != null -> emptyText
+        else -> stringResource(R.string.provider_empty)
     }
     EtaPickerSheet(
         title = title ?: stringResource(R.string.ui_compress_model_title),
@@ -158,10 +168,7 @@ internal fun CompressModelPickerDialog(
                 }
             } else if (groups.isEmpty()) {
                 Text(
-                    text = stringResource(
-                        if (state.providerGroups.isEmpty()) R.string.provider_empty
-                        else R.string.page_no_matching_model_found_ae7e96,
-                    ),
+                    text = emptyLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
