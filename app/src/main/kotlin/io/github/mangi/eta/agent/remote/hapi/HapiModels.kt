@@ -108,3 +108,86 @@ internal fun parseHapiEnvelope(raw: String): HapiEnvelope? = runCatching {
     val type = obj["type"]?.jsonPrimitive?.contentOrNull
     if (type.isNullOrBlank()) null else HapiEnvelope(type, obj)
 }.getOrNull()
+
+// ─── 消息流 ────────────────────────────────────────────────────────────────────
+
+/**
+ * `GET /api/sessions/:id/messages` 的一页。
+ *
+ * 与 `message-received` 帧的 `message` 字段同构，所以同一个 [HapiMessage] 既吃分页
+ * 又能吃增量，不需要两套 DTO。
+ */
+@Serializable
+internal data class HapiMessagePage(
+    val messages: List<HapiMessage> = emptyList(),
+    val page: HapiPageInfo? = null,
+)
+
+/**
+ * 分页游标。
+ *
+ * [nextBeforeSeq] / [nextBeforeAt] 是**往回翻**的游标（成对出现，拆开用无效）；
+ * [snapshotHeadSeq] / [snapshotHeadAt] 标出这一页对应的快照头，用来判断「我手里的尾巴
+ * 还是不是最新的」。S2 只读首页：回溯翻页的**请求参数名未实测**，不猜。
+ */
+@Serializable
+internal data class HapiPageInfo(
+    val direction: String? = null,
+    val limit: Int? = null,
+    val epoch: Long? = null,
+    val reset: Boolean = false,
+    val nextBeforeSeq: Long? = null,
+    val nextBeforeAt: Long? = null,
+    val nextAfterSeq: Long? = null,
+    val nextAfterAt: Long? = null,
+    val snapshotHeadSeq: Long? = null,
+    val snapshotHeadAt: Long? = null,
+    val hasMore: Boolean = false,
+    val readThroughRevision: Long? = null,
+)
+
+/**
+ * 一条消息。
+ *
+ * 实测结构（见 `docs/HAPI_REMOTE_PLAN.md` §10.2）：
+ * ```
+ * { id, seq, localId, content: { role, content: {...}, meta: {...} }, createdAt, invokedAt, scheduledAt }
+ * ```
+ * [content] 里那层 `content` 用 [JsonObject] 而非多态 DTO：它的形状由 `type` 前缀分派
+ * （`text` / `event` / `codex`），投递方是外部进程，多一个类型就多一次白屏风险。
+ * 分派逻辑全部集中在 `HapiDecode`。
+ */
+@Serializable
+internal data class HapiMessage(
+    val id: String = "",
+    val seq: Long = 0,
+    val localId: String? = null,
+    val content: HapiMessageContent? = null,
+    val createdAt: Long? = null,
+    val invokedAt: Long? = null,
+    val scheduledAt: Long? = null,
+) {
+    /**
+     * 排序用的时间戳。
+     *
+     * `invokedAt` 是「实际发生顺序」，`createdAt` 是「入表顺序」——排队消息与
+     * `scheduledAt` 提前入表时两者会打架，**必须优先信 `invokedAt`**。
+     */
+    val sortAt: Long
+        get() = invokedAt ?: createdAt ?: 0L
+}
+
+@Serializable
+internal data class HapiMessageContent(
+    val role: String = "",
+    /** 载荷本体；`type` 决定形状，交给 `HapiDecode` 分派。 */
+    val content: JsonObject? = null,
+    val meta: HapiMessageMeta? = null,
+)
+
+/** 投递来源。[sentFrom] 是服务端打的戳（`webapp` / `cli`），不是客户端能声明的字段。 */
+@Serializable
+internal data class HapiMessageMeta(
+    val sentFrom: String? = null,
+    val deliveryMode: String? = null,
+)

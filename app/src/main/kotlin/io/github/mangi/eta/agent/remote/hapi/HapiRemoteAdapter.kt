@@ -22,7 +22,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 
@@ -55,7 +59,9 @@ internal class HapiRemoteAdapter : RemoteAgentProtocolAdapter {
         // 附件（S5）走 base64 单发，未接。
         supportsAttachments = false,
         supportsInterrupt = true,
-        // 历史分页：HAPI 用游标 + epoch，语义与 pi 的 before 不同，留到 S2。
+        // 历史分页：`latest` 首页已接（S2），但往回翻页的**请求参数名**未实测——
+        // `nextBeforeSeq`/`nextBeforeAt` 是响应里的游标，不能倒推查询参数。
+        // 猜错的代价是「翻页静默无反应」，比不做更糟，等有样本再开。
         supportsHistoryPaging = false,
         // 新建会话要挑机器 + 目录 + agent（S5），手机上暂不支持。
         supportsNewSession = false,
@@ -114,10 +120,25 @@ private class HapiRemoteSession(
     private var auth: HapiAuth? = null
     private var stream: HapiEventStream? = null
 
-    /** 当前选中的 HAPI 会话 id。S2 之后用它决定读哪条会话流。 */
+    /** 当前选中的 HAPI 会话 id。决定读哪条会话的消息。 */
     @Volatile private var activeSessionId: String? = null
 
+    /** 当前会话的消息表。切会话整体换掉，实时帧与补拉页都往这里幂等合并。 */
+    private val messages = HapiMessageStore()
+
+    /**
+     * 会话运行态，来自 `session-updated` 的字段级补丁与 `GET /api/sessions`。
+     *
+     * [sessionActive] 是「agent 进程还活着」，[sessionThinking] 是「模型正在推理」。
+     * 两者都不是「这一轮还没完」的充分条件（工具执行期间 `thinking` 可能为假），
+     * 所以界面的转圈状态由 [snapshot] 里三者取或。
+     */
+    @Volatile private var sessionActive = false
+    @Volatile private var sessionThinking = false
+    @Volatile private var sessionModelLabel: String? = null
+
     private var sessionsRefreshJob: Job? = null
+    private var messagesRefreshJob: Job? = null
     private var localIdSeq = 0L
 
     private val connectJob: Job = scope.launch { connect() }
@@ -224,6 +245,10 @@ private class HapiRemoteSession(
             _status.value = RemoteConnectionStatus.Connected
             // 连上（含每次重连）都对齐一次会话列表：断线期间别的客户端可能建了/删了会话。
             scope.launch { refreshSessions() }
+            // 断线期间的消息帧是永久丢失的（锁屏被掐、切 Wi-Fi、hub 重启），
+            // `Last-Event-ID` 只能补 hub 保留窗口内的那一段。这里无条件补拉一次尾巴：
+            // 合并按 id 幂等，补重了也不会多出气泡，补漏了才是真的丢。
+            scheduleMessagesRefresh()
         }
 
         override fun onStreamData(id: String?, data: String) {
@@ -242,8 +267,11 @@ private class HapiRemoteSession(
     /**
      * 一帧事件 → 归一化事件。
      *
-     * S1 只处理与会话元数据有关的那几种；消息内容（`message-received`）在 S2 接。
      * 未知类型一律静默丢弃：hub 加事件类型是常态，为它报错或白屏都不对。
+     *
+     * payload 位置**不统一**，这是最容易踩的一处（§10.3）：
+     * `session-*` 的补丁在 `data` 下，`message-received` 的消息体在顶层 `message`，
+     * `messages-consumed` 的 `localIds` 也在顶层。所以下面按类型各自取，不套统一结构。
      */
     private fun handleFrame(raw: String) {
         val envelope = parseHapiEnvelope(raw)
@@ -256,18 +284,109 @@ private class HapiRemoteSession(
             // 存活判断在 HapiEventStream 里做，这里不需要额外动作。
             "heartbeat" -> Unit
 
-            "session-added", "session-updated", "session-ended" -> scheduleSessionsRefresh()
+            "message-received" -> handleMessageFrame(envelope)
+
+            "session-added", "session-updated" -> {
+                applySessionPatch(envelope)
+                scheduleSessionsRefresh()
+            }
+
+            "session-ended" -> {
+                if (envelope.sessionId != null && envelope.sessionId == activeSessionId) {
+                    sessionActive = false
+                    sessionThinking = false
+                    // 会话被 hub 结束（agent 进程退出 / 归档）。如实说一句，别让用户
+                    // 对着一个永远不动的转圈等下去。
+                    onEvent(RemoteAgentEvent.SystemNote("远程会话已结束，输入会被拒绝"))
+                    emitSnapshot()
+                }
+                scheduleSessionsRefresh()
+            }
+
+            // 有缺口：断线期间的事件已经丢了，等流自己接上是不够的，必须补拉。
+            "connection-changed" -> {
+                if ((envelope.body["data"] as? JsonObject)?.text("resume") == "gap") {
+                    scheduleMessagesRefresh()
+                }
+            }
+
+            // 排队消息被 agent 消费：`localIds` 在顶层，没有 messageId。
+            // 乐观行的对账属于 S3（发送链路），这里只记一笔，不做界面动作。
+            "messages-consumed" -> AndroidAgentLogger.debug {
+                "HAPI messages consumed: ${envelope.body["localIds"]}"
+            }
 
             else -> AndroidAgentLogger.debug { "HAPI frame ignored: type=${envelope.type}" }
         }
+    }
+
+    /** 一条新消息：幂等 upsert 后整批重算一次转录本。 */
+    private fun handleMessageFrame(envelope: HapiEnvelope) {
+        val sessionId = activeSessionId ?: return
+        if (envelope.sessionId != null && envelope.sessionId != sessionId) return
+        val element = envelope.body["message"] ?: return
+        val message = runCatching {
+            hapiJson.decodeFromJsonElement(HapiMessage.serializer(), element)
+        }.getOrNull()
+        if (message == null || message.id.isBlank()) {
+            AndroidAgentLogger.warn("HAPI message-received undecodable")
+            return
+        }
+        messages.upsert(message)
+        emitSnapshot()
+    }
+
+    /**
+     * `session-updated` 是**字段级补丁**，不是整条会话。
+     *
+     * 实测 30 帧覆盖 28 个字段，每帧只带变了的几个（`{active,activeAt,thinking}`、
+     * `{agentState,updatedAt}`、`{metadata,updatedAt}`…）。所以这里只挑用得上、且
+     * **存在于本帧**的字段覆盖，缺的字段保持原值——把补丁当整条对象去替换，
+     * 会让 active 在每一帧里随机变回 false。
+     */
+    private fun applySessionPatch(envelope: HapiEnvelope) {
+        val sessionId = activeSessionId ?: return
+        if (envelope.sessionId != sessionId) return
+        val data = envelope.body["data"] as? JsonObject ?: return
+        var changed = false
+        data["active"]?.boolOrNull()?.let { if (it != sessionActive) { sessionActive = it; changed = true } }
+        data["thinking"]?.boolOrNull()?.let { if (it != sessionThinking) { sessionThinking = it; changed = true } }
+        data["model"]?.textOrNull()?.let { if (it != sessionModelLabel) { sessionModelLabel = it; changed = true } }
+        if (changed) emitSnapshot()
+    }
+
+    /**
+     * 把本地消息表投影成一次全量快照。
+     *
+     * 用 `Snapshot` 而不是增量：[RemoteSessionStateHolder] 对快照是整份重建，
+     * 对增量是逐帧折叠。HAPI 没有 token 流、每条消息整条到达，增量折叠在这里
+     * 只能凭空造出「部分」的概念——而快照天然幂等，重连、补拉、切会话共用一条路径。
+     */
+    private fun emitSnapshot() {
+        val ordered = messages.ordered()
+        onEvent(
+            RemoteAgentEvent.Snapshot(
+                turns = HapiDecode.turns(ordered),
+                // 没有半开的话轮：HAPI 不流式吐字，最后一条到达即完整。
+                live = null,
+                running = sessionThinking || (sessionActive && HapiDecode.hasUnfinishedTool(ordered)),
+                // 审批在 S4（`session.agentState.requests`），这里先不给。
+                prompt = null,
+                contextUsage = HapiDecode.contextUsage(ordered),
+                modelLabel = sessionModelLabel,
+                held = emptyList(),
+                heldRunActive = false,
+                taskWidget = null,
+            ),
+        )
     }
 
     /**
      * 会话变更后重拉列表，做 400 毫秒合并。
      *
      * 一次回合里 `session-updated` 会连着来好几帧（active / thinking / 预览各一次），
-     * 逐帧拉整张列表会把局域网打满。S2 接上消息流之后，这里应改成「把补丁并进本地
-     * 会话表」，届时这次重拉只剩兜底作用。
+     * 逐帧拉整张列表会把局域网打满。运行态已经从补丁里就地更新了，这次重拉只剩
+     * 「别的地方改了标题/归档」的兜底作用。
      */
     private fun scheduleSessionsRefresh() {
         sessionsRefreshJob?.cancel()
@@ -275,6 +394,55 @@ private class HapiRemoteSession(
             delay(SESSIONS_REFRESH_DEBOUNCE_MS)
             refreshSessions()
         }
+    }
+
+    /**
+     * 补拉当前页尾巴，做 300 毫秒合并。
+     *
+     * 触发点有三处：连上/重连、`connection-changed` 报 `resume: "gap"`、切换会话。
+     * 合并的意义不止省流量——重连时 `onStreamOpen` 与 `connection-changed` 往往
+     * 前后脚到，两次并发补拉会互相覆盖结果（后到的那份可能更旧）。
+     */
+    private fun scheduleMessagesRefresh() {
+        if (activeSessionId == null) return
+        messagesRefreshJob?.cancel()
+        messagesRefreshJob = scope.launch {
+            delay(MESSAGES_REFRESH_DEBOUNCE_MS)
+            loadLatestMessages()
+        }
+    }
+
+    /**
+     * 拉一次 `latest` 首页并幂等并入。
+     *
+     * 只有 `latest` 一个方向：往回翻页的请求参数名未实测（`nextBeforeSeq`/`nextBeforeAt`
+     * 是**响应**里的游标，不能倒推查询参数），所以 `supportsHistoryPaging` 仍是 false。
+     * 猜错的代价是「翻页静默无反应」，比不做更糟。
+     */
+    private suspend fun loadLatestMessages() {
+        val http = http ?: return
+        val auth = auth ?: return
+        val sessionId = activeSessionId ?: return
+        val text = try {
+            http.getText(
+                listOf("api", "sessions", sessionId, "messages"),
+                auth,
+                mapOf("limit" to MESSAGES_PAGE_LIMIT.toString()),
+            )
+        } catch (e: HapiHttpException) {
+            AndroidAgentLogger.warn("HAPI messages failed: HTTP ${e.code}")
+            return
+        } catch (t: Throwable) {
+            AndroidAgentLogger.warn("HAPI messages failed: ${t.javaClass.simpleName}")
+            return
+        }
+        val page = runCatching {
+            hapiJson.decodeFromString(HapiMessagePage.serializer(), text)
+        }.getOrNull() ?: return
+        // 请求期间可能已经切走了：拿旧会话的消息填新会话的表会把两段对话混在一起。
+        if (activeSessionId != sessionId) return
+        messages.mergePage(page.messages)
+        emitSnapshot()
     }
 
     private suspend fun refreshSessions() {
@@ -293,10 +461,30 @@ private class HapiRemoteSession(
             hapiJson.decodeFromString(HapiSessionPage.serializer(), text)
         }.getOrNull() ?: return
         // 上游数组顺序不保证按时间：按最近活动排，比信返回顺序稳。
-        val sessions = page.sessions
-            .sortedByDescending { it.updatedAt ?: it.createdAt ?: 0L }
-            .map { it.toInfo() }
-        onEvent(RemoteAgentEvent.SessionsUpdated(current = activeSessionId, sessions = sessions))
+        val ordered = page.sessions.sortedByDescending { it.updatedAt ?: it.createdAt ?: 0L }
+
+        // 列表里的会话对象是**完整**的，比补丁可靠：用它把运行态对齐一次。
+        val current = ordered.firstOrNull { it.id == activeSessionId }
+        if (current != null) {
+            sessionActive = current.active
+            sessionThinking = current.thinking
+            current.model?.takeIf { it.isNotBlank() }?.let { sessionModelLabel = it }
+        }
+
+        onEvent(
+            RemoteAgentEvent.SessionsUpdated(
+                current = activeSessionId,
+                sessions = ordered.map { it.toInfo() },
+            ),
+        )
+
+        // HAPI 没有「服务端当前会话」这个概念（pi/opencode 有，所以那边不用自动选）。
+        // 一个都不选的话首屏永远是空的，而用户其实刚连上就想看最近的对话：
+        // 默认落到最近活动的那个。用户之后显式点过别的会话，[activeSessionId] 就不再是 null，
+        // 这里不会再改他的选择。
+        if (activeSessionId == null) {
+            ordered.firstOrNull()?.let { switchSession(it.id) }
+        }
     }
 
     private fun HapiSession.toInfo(): RemoteSessionInfo = RemoteSessionInfo(
@@ -379,13 +567,23 @@ private class HapiRemoteSession(
     /**
      * 切换会话。
      *
-     * S1 只负责记住选择并清空转录本：**消息读取在 S2**。这里宁可清空，也不要留着
-     * 上一个会话的内容让人以为已经切过去了。
+     * 换会话**必须先把消息表整体清掉**：两条会话的 `seq` 各自从 1 开始、消息 id 也不同，
+     * 混在一张表里没法分开，而留着上一个会话的内容会让人以为已经切过去了——
+     * 那是比空白更坏的状态。
      */
     override suspend fun switchSession(path: String) {
-        if (activeSessionId == path) return
+        if (activeSessionId == path) {
+            // 同一个会话重复点：只有本地还空着时才值得再拉一次。
+            if (messages.size == 0) loadLatestMessages()
+            return
+        }
         activeSessionId = path
+        messages.clear()
+        sessionActive = false
+        sessionThinking = false
+        sessionModelLabel = null
         onEvent(RemoteAgentEvent.Reset)
+        loadLatestMessages()
         // 选中的会话可能已经被 hub 归档（active=false），此时发消息会 409；
         // 该不该自动 resume 涉及「可能换 id」的导航问题，S3 再定。
         refreshSessions()
@@ -398,6 +596,7 @@ private class HapiRemoteSession(
     override fun close() {
         connectJob.cancel()
         sessionsRefreshJob?.cancel()
+        messagesRefreshJob?.cancel()
         stream?.stop()
         stream = null
         _status.value = RemoteConnectionStatus.Disconnected
@@ -408,8 +607,28 @@ private class HapiRemoteSession(
         const val MAX_HANDSHAKE_ATTEMPTS = 4
         const val HANDSHAKE_BACKOFF_MS = 1_500L
         const val SESSIONS_REFRESH_DEBOUNCE_MS = 400L
+        const val MESSAGES_REFRESH_DEBOUNCE_MS = 300L
+
+        /**
+         * `latest` 首页的条数。
+         *
+         * 一条工具调用在 HAPI 里要占 2–3 条消息（tool-call / result / token_count），
+         * 所以 60 条大约是一屏半到两屏的真实对话——够回溯，又不至于让一次补拉
+         * 在局域网上拖出几百 KB。
+         */
+        const val MESSAGES_PAGE_LIMIT = 60
     }
 }
+
+/** 取一个非空字符串字段；缺失、`null`、空串一律当没有，免得把 `""` 当成有效值。 */
+private fun JsonObject.text(key: String): String? =
+    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+private fun kotlinx.serialization.json.JsonElement.textOrNull(): String? =
+    (this as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+private fun kotlinx.serialization.json.JsonElement.boolOrNull(): Boolean? =
+    (this as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull
 
 /** 握手阶段我们自己判定的失败（HTTP 状态、版本不符），不需要再走异常分类。 */
 private class HapiHandshakeException(

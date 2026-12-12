@@ -232,3 +232,47 @@ id: 10d883db:39:938e76aa
 | 心跳按 90 秒无帧判陈旧 | hub 每 30 秒必有 `heartbeat` 事件 | 阈值改为「75 秒无任何帧」，且 `heartbeat` 要参与计时 |
 | 把 `heartbeat` 当未知类型忽略 | 它是唯一可靠的活性信号 | 必须显式识别 |
 | `token_count` 视作普通消息 | 它是独立条目，无对话语义 | 解码阶段过滤 |
+
+## 11. S2 实现落地（已完成）
+
+代码：`agent/remote/hapi/HapiDecode.kt`、`HapiMessageStore.kt`，接线在 `HapiRemoteAdapter.kt`。
+
+### 11.1 为什么用「整批重算 + 全量快照」
+
+HAPI 没有逐字流，每条消息整条到达、只推一次。所以：
+
+- 不做前缀 diff，不维护 live turn —— 增量的「部分」概念在这里是凭空捏造的。
+- 每条 `message-received` 都按 `(invokedAt ?? createdAt, seq, id)` 全序**整批重算**一次
+  `RemoteTurn`，再发 `RemoteAgentEvent.Snapshot`。
+- `RemoteSessionStateHolder` 对快照是整份重建，因此重连补拉、实时帧、切会话三条路
+  共用同一条幂等路径，不存在「补拉和增量打架」这一类 bug。
+
+代价是一轮对话几十条消息的纯对象映射（远低于一处状态机写错要调的 bug 量）。
+
+### 11.2 分派表
+
+| 线上 | 归一化 |
+|---|---|
+| `role=user` + `type=text` | `RemoteTurn(role=user)` |
+| `type=event`（`[Pi info] …`） | `RemoteTurn(role=system)` → 通知气泡 |
+| `codex` / `reasoning` | `RemotePart.Thinking(done=true)` |
+| `codex` / `tool-call` | `RemotePart.Tool`，结果按 `callId` 回填 |
+| `codex` / `tool-call-result` | 折叠进工具卡片，不单独成行 |
+| `codex` / `token_count` | 不作内容；取最后一条算 `RemoteContextUsage` |
+| 未知 | 字符串化兜底，绝不抛异常 |
+
+### 11.3 三处刻意的保守
+
+1. **补拉不清空**。`latest` 请求可能比某些实时帧更早发出、更晚返回，「先清再填」会把
+   那期间到达的消息抹掉，而它不会再来第二次。切会话才显式 `clear()`。
+2. **不猜翻页参数**。`nextBeforeSeq`/`nextBeforeAt` 是**响应**里的游标，不能倒推查询参数名，
+   所以 `supportsHistoryPaging` 仍是 `false`。猜错的代价是「翻页静默无反应」，比不做更糟。
+3. **运行态三取或**。`session.thinking` 只在模型推理期为真，工具执行期间常为假；
+   再补一条「有 `tool-call` 没等到 `tool-call-result`」的判断，两者与 `active` 取或，
+   才是「这一轮还没完」。
+
+### 11.4 待真机确认
+
+- 自动选中「最近活动会话」是否符合预期（HAPI 没有服务端 `current` 概念）。
+- `thinking` 在工具执行期间的真实取值，决定 §11.3 第 3 条要不要简化。
+- `latest` 首页 `limit=60` 的实际体量与一屏信息量是否匹配。
