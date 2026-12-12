@@ -57,12 +57,12 @@ internal object AgentRiskPolicy {
 
     /** `terminal` 已知的动作名；不在这里的动作一律按高风险处理（新增动作不能默认放行）。 */
     private val TERMINAL_ACTIONS = setOf(
-        "open", "exec", "open_and_exec", "read_async_result", "close",
+        "open", "exec", "open_and_exec", "read_async_result", "job_list", "close",
         "daemon_start", "daemon_list", "daemon_logs", "daemon_stop",
     )
 
     /** 这些动作不会执行命令，不打断用户。 */
-    private val TERMINAL_READ_ACTIONS = setOf("open", "read_async_result", "close", "daemon_list", "daemon_logs")
+    private val TERMINAL_READ_ACTIONS = setOf("open", "read_async_result", "job_list", "close", "daemon_list", "daemon_logs")
 
     /**
      * 未在表里登记的新工具：名字里带这些动词时按「不确定的中风险」处理，先确认一次。

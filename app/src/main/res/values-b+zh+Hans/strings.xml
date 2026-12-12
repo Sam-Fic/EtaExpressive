@@ -3205,6 +3205,7 @@
   <string name="trace_browser_forward">网页前进</string>
   <string name="trace_browser_reload">刷新网页</string>
   <string name="trace_browser_wait_selector">等待网页元素</string>
+  <string name="trace_term_job_list">查看后台任务</string>
 
   <string name="trace_browser_done_readable">已提取正文</string>
   <string name="trace_browser_done_text">已读取文本</string>

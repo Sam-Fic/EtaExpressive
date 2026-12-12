@@ -886,6 +886,7 @@ internal class AgentTraceFormatter(
         "exec" -> localizedText(R.string.trace_action_exec, "执行命令")
         "open_and_exec" -> localizedText(R.string.trace_term_open_exec, "单次执行")
         "read_async_result" -> localizedText(R.string.trace_term_read_async, "读取后台输出")
+        "job_list" -> localizedText(R.string.trace_term_job_list, "查看后台任务")
         "close" -> localizedText(R.string.trace_term_close, "关闭终端")
         "daemon_start" -> localizedText(R.string.trace_term_daemon_start, "启动守护任务")
         "daemon_list" -> localizedText(R.string.trace_term_daemon_list, "守护任务列表")

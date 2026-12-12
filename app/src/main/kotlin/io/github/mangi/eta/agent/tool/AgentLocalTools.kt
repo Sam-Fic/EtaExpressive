@@ -46,6 +46,7 @@ import io.github.mangi.eta.agent.virtualdisplay.CanvasRoutingPolicy
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayController
 import io.github.mangi.eta.agent.overlay.GestureIndicator
 import io.github.mangi.eta.agent.runtime.AgentAppContext
+import io.github.mangi.eta.agent.runtime.AgentExecutionService
 import io.github.mangi.eta.agent.skill.SkillArchiveInspectionResult
 import io.github.mangi.eta.agent.skill.SkillCompatibilityChecker
 import io.github.mangi.eta.agent.skill.SkillIndexEntry
@@ -68,6 +69,7 @@ import io.github.mangi.eta.agent.terminal.AlpineEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
+import io.github.mangi.eta.agent.terminal.AgentShellJobHosts
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.SharedFolderMounts
 import io.github.mangi.eta.config.Prefs
@@ -375,7 +377,25 @@ internal class AgentLocalTools(
         rootAvailable = rootAvailable,
     )
     private val selfAuthorTools = AgentSelfAuthorTools(recipeStore, rootAvailable, recipesViaCall = groupToolsViaCall)
+    /**
+     * 会话级后台 shell job 宿主（进程级单例，键为会话 id）。
+     *
+     * async job 跨 run 存活：回复正常结束不杀，用户停止 / 助手删除 / 技能撤销才 killAll；
+     * 同一会话后续 run 构造的工具执行器拿到同一实例，可直接 read_async_result / job_list。
+     * agentConversationId 为空的 run 退化为按 runId 隔离，等同旧版 run 级生命周期。
+     */
+    internal val shellJobHost = AgentShellJobHosts.get(
+        conversationId = agentConversationId.ifBlank { browserRunId },
+        logger = logger,
+        rootAvailable = rootAvailable,
+        // 与子代理组同一租约通道；countsAsExecutingSession=false——后台 job 不占「执行中会话」计数。
+        acquireLease = { id, onStop ->
+            AgentExecutionService.acquire(context, id, countsAsExecutingSession = false, onStop = onStop)
+        },
+        releaseLease = AgentExecutionService::release,
+    )
     private val terminalController = RootShellTerminalController(
+        jobHost = shellJobHost,
         processSupervisor = io.github.mangi.eta.agent.terminal.ShellProcessSupervisor(skillsDirectoryProvider = { runSkillsRoot }),
         logger = logger,
         rootAvailable = rootAvailable,
@@ -445,6 +465,12 @@ internal class AgentLocalTools(
         return io.github.mangi.eta.agent.device.VirtualDisplaySession.onRunAborted(context, browserRunId)
     }
 
+    /**
+     * 取消终态（用户停止 / 设置变更 / 最终网络失败）回收本会话全部后台 shell job。
+     * 正常回复结束不调用——job 归属会话，跨 run 继续。后台线程回收，不阻塞 finally。
+     */
+    fun killShellJobs() = shellJobHost.killAll()
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         io.github.mangi.eta.agent.device.VirtualDisplaySession.holdOnCancelledRun(browserRunId)
@@ -454,8 +480,15 @@ internal class AgentLocalTools(
         terminalController.interruptAll()
         kotlin.concurrent.thread(name = "agent-skill-view-release", isDaemon = true) {
             terminalController.closeAll()
+            // 活 job 与活守护任务一样钉住本 run 的技能目录：release 的 retain 判定必须并入 job。
+            val retainJobs = shellJobHost.hasRunning()
             runSkillsRoot?.let {
-                runCatching { SkillRuntime.releaseRunSkills(context, it, retain = terminalController.hasRunningOwnedDaemons()) }
+                runCatching {
+                    SkillRuntime.releaseRunSkills(
+                        context, it,
+                        retain = terminalController.hasRunningOwnedDaemons() || retainJobs,
+                    )
+                }
             }
         }
         rootCommandExecutor.close()
@@ -1269,6 +1302,7 @@ internal class AgentLocalTools(
                     "start_virtual_session" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.start(context,browserRunId).toString())
                     "keep_virtual_result" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.keep(browserRunId,args).toString())
                     "finish_virtual_session" -> textResult(io.github.mangi.eta.agent.device.VirtualDisplaySession.finish(browserRunId, context).toString())
+                shellJobHost.killAll()
                     else -> io.github.mangi.eta.agent.device.VirtualDisplaySession.executeGui(context,browserRunId,toolCall.name,args,screenshotExcludedPackages())
                 }
             }
@@ -2589,6 +2623,7 @@ internal class AgentLocalTools(
                 ?.map { it.id }
                 ?.toSet()
         }
+                    shellJobHost.killAll()
         return SkillRunAuthorization.decide(
             repositoryReady = AssistantRepository.isReady(),
             profileLookupFailed = profileResult.isFailure,

@@ -852,8 +852,10 @@ internal class AgentRuntimeRunExecutor(
                 } else routingExecutor.execute(call)
             }
             val compactPolicy = runBlocking { AgentCompressionPolicy.resolve(request.config) }
-            val promptWithChildHandoff = AgentChildTaskHandoff.appendToPrompt(
-                AgentChildWorkerAvailability.appendToPrompt(request.prompt, childDispatchPlan), childSessionId)
+            val promptWithChildHandoff = AgentShellJobHandoff.appendToPrompt(
+                AgentChildTaskHandoff.appendToPrompt(
+                    AgentChildWorkerAvailability.appendToPrompt(request.prompt, childDispatchPlan), childSessionId),
+                executor.shellJobHost)
             runController.throwIfCancelled()
             // M2 判断模型：在首个模型请求之前同步取一次结论，组装 run 级 overlay。
             // 影子模式 / 总开关关闭时返回 null（前者只写日志），行为完全保持现状。
@@ -1071,6 +1073,8 @@ internal class AgentRuntimeRunExecutor(
             } else {
                 // No automatic delivery after provider failure or user stop. Owner IPC is not
                 // attached to the cancelled controller; this path verifies cleanup or reports it.
+                // 非 SUCCESS 终态回收本会话后台 shell job（SUCCESS 分支让它们跨 run 存活）。
+                localTools?.killShellJobs()
                 cleanupFailure = io.github.mangi.eta.agent.device.VirtualDisplayAbortCleanup.failureCode {
                     localTools?.cleanupAbortedVirtualSession()
                 }

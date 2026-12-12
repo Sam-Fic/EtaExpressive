@@ -3230,6 +3230,7 @@
   <string name="trace_browser_forward">Go forward</string>
   <string name="trace_browser_reload">Reload page</string>
   <string name="trace_browser_wait_selector">Wait for page element</string>
+  <string name="trace_term_job_list">List background jobs</string>
 
   <string name="trace_browser_done_readable">Readable content extracted</string>
   <string name="trace_browser_done_text">Text read</string>

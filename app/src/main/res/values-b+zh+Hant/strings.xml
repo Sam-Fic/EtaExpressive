@@ -3205,6 +3205,7 @@
   <string name="trace_browser_forward">網頁前進</string>
   <string name="trace_browser_reload">重新整理網頁</string>
   <string name="trace_browser_wait_selector">等待網頁元素</string>
+  <string name="trace_term_job_list">檢視背景任務</string>
 
   <string name="trace_browser_done_readable">已擷取內文</string>
   <string name="trace_browser_done_text">已讀取文字</string>
