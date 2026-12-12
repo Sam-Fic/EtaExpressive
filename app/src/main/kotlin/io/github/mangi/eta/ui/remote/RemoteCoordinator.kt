@@ -74,7 +74,16 @@ internal class RemoteCoordinator(
         val statusJob: Job,
         val sessionsJob: Job,
         val modelsJob: Job,
-    )
+    ) {
+        /** 上一帧会话列表里的 `current`，用来认出「current 自己变了」。 */
+        var lastCurrent: String? = null
+
+        /**
+         * 本端请求切换到的路径，等下一帧 `current` 追上来之后清掉。
+         * 区分「我们自己切的」与「服务端把当前会话迁走了」（见 [resolveSessionMigration]）。
+         */
+        var requestedPath: String? = null
+    }
 
     /** Snapshot map so the sidebar recomposes when a connection appears or disappears. */
     private val connections = mutableStateMapOf<String, Connection>()
@@ -159,6 +168,7 @@ internal class RemoteCoordinator(
                 sessionsById[config.id] = it
                 resolveNewSessionRequest(config.id, it.current)
                 resolvePendingSwitch(config.id, it.current)
+                resolveSessionMigration(config.id, it.current)
             }
         }
         val modelsJob = scope.launch { holder.models.collect { modelsById[config.id] = it } }
@@ -338,8 +348,36 @@ internal class RemoteCoordinator(
         val pending = pendingSwitchByServer.remove(serverId) ?: return
         val connection = connections[serverId] ?: return
         if (current != null && current != pending) {
+            connection.requestedPath = pending
             scope.launch { connection.session.switchSession(pending) }
         }
+    }
+
+    /**
+     * 服务端**自己**把当前会话换成了另一个 id，跟随过去。
+     *
+     * 现在只有一种情况会这样：HAPI 的会话休眠后我们自动 `resume`，而 resume 拉起的是
+     * 新 agent 进程、hub 给它记了一条新会话（见 `HapiRemoteSession.migrateActiveSession`）。
+     * 适配器内部已经搬到新 id，界面这边的 [ChatTarget.Remote.path] 还指着旧的——不跟过去，
+     * 侧栏高亮会留在一条可能已经不存在的会话上。
+     *
+     * 三条排除：本端请求过切换（等它自己追上）、正在新建会话（走 [resolveNewSessionRequest]）、
+     * 首次连上（`current` 从 null 自动选中，界面还没有目标）。排除掉这些，「current 变了」
+     * 就只剩服务端迁移一种解释——不猜，只认事实。
+     */
+    private fun resolveSessionMigration(serverId: String, current: String?) {
+        val connection = connections[serverId] ?: return
+        val previous = connection.lastCurrent
+        connection.lastCurrent = current
+
+        val requested = connection.requestedPath
+        if (requested != null) {
+            if (requested == current) connection.requestedPath = null
+            return
+        }
+        if (current == null || previous == null || current == previous) return
+        if (newSessionRequest?.serverId == serverId) return
+        _newSessionReady.tryEmit(ChatTarget.Remote(serverId, current))
     }
 
     /**
@@ -356,6 +394,7 @@ internal class RemoteCoordinator(
             return
         }
         if (sessionsById[target.serverId]?.current != target.path) {
+            connection.requestedPath = target.path
             scope.launch { connection.session.switchSession(target.path) }
         }
     }

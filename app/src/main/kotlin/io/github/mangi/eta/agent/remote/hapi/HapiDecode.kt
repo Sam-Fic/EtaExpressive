@@ -40,9 +40,20 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 internal object HapiDecode {
 
-    /** HAPI 的两种线上 role。 */
+    // ─── 两套 role 词汇，不能混用 ───────────────────────────────────────────
+    //
+    // 线上是 HAPI 的 `user` / `agent`；归一化输出必须是界面词汇表的
+    // `user` / `assistant` / `system`。这两套里 `agent` ≠ `assistant`，
+    // 混用的后果是**助手回复整段不显示**：`RemoteMessageMapper` 的 `when (role)`
+    // 只认后面那三个，`"agent"` 会落进 `else -> Unit` 被静默丢掉。
+
+    /** HAPI 线上 role。 */
+    const val WIRE_ROLE_USER = "user"
+    const val WIRE_ROLE_AGENT = "agent"
+
+    /** 归一化输出 role：界面词汇表（`RemoteMessageMapper` 只认这三个）。 */
     const val ROLE_USER = "user"
-    const val ROLE_AGENT = "agent"
+    const val ROLE_ASSISTANT = "assistant"
 
     /**
      * 归一化后的通知行。HAPI 没有这个 role——它对应 `event` 内容族
@@ -82,7 +93,7 @@ internal object HapiDecode {
 
         fun flush() {
             if (parts.isEmpty()) return
-            turns += RemoteTurn(role = ROLE_AGENT, parts = parts, ts = partsAt)
+            turns += RemoteTurn(role = ROLE_ASSISTANT, parts = parts, ts = partsAt)
             parts = ArrayList()
             partsAt = null
         }
@@ -94,7 +105,7 @@ internal object HapiDecode {
             val at = message.sortAt.takeIf { it > 0L }
 
             when (envelope.role) {
-                ROLE_USER -> {
+                WIRE_ROLE_USER -> {
                     flush()
                     turns += if (type == TYPE_TEXT) {
                         RemoteTurn(role = ROLE_USER, text = payload.str("text").orEmpty(), ts = at)
@@ -104,7 +115,7 @@ internal object HapiDecode {
                     }
                 }
 
-                ROLE_AGENT -> when (type) {
+                WIRE_ROLE_AGENT -> when (type) {
                     TYPE_EVENT -> {
                         flush()
                         turns += note(at, payload.eventText())
@@ -137,6 +148,32 @@ internal object HapiDecode {
         flush()
         return turns
     }
+
+    /**
+     * 快照要用的完整转录本：已落位的消息 + 还没落位的乐观行。
+     *
+     * 合成一个函数而不是在适配器里拼字符串，是为了让「对账前后不会多一个气泡」
+     * 这件事能被单测直接钉住（见 `HapiOutboxTest`）。
+     */
+    fun transcript(
+        ordered: List<HapiMessage>,
+        pending: List<HapiOutbox.Entry>,
+    ): List<RemoteTurn> = turns(ordered) + pendingTurns(pending)
+
+    /**
+     * 已发出、还没在消息流里落位的用户消息 → 转录本末尾的乐观行。
+     *
+     * 必须并进**快照**而不是单独发一条增量：界面收到快照是整份重建，
+     * 只发一次 `UserMessageEcho` 的话，下一条别人的消息到达时那个气泡就没了。
+     */
+    fun pendingTurns(pending: List<HapiOutbox.Entry>): List<RemoteTurn> =
+        pending.map { entry ->
+            RemoteTurn(
+                role = ROLE_USER,
+                text = entry.text,
+                ts = entry.at.takeIf { it > 0L },
+            )
+        }
 
     /**
      * 最近一条 `token_count` 的上下文占用。

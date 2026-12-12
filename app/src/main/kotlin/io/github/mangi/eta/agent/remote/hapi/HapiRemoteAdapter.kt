@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -125,6 +127,21 @@ private class HapiRemoteSession(
 
     /** 当前会话的消息表。切会话整体换掉，实时帧与补拉页都往这里幂等合并。 */
     private val messages = HapiMessageStore()
+
+    /**
+     * 已发出、还没落位的消息。快照每次重算都会把它并到末尾，所以乐观行不会
+     * 因为「下一条别人的消息到达」而消失——S3 之前它正是这么消失的。
+     */
+    private val outbox = HapiOutbox()
+
+    /**
+     * 本端刚 abort 过。
+     *
+     * 只用于**压掉**「有 tool-call 没等到 result」那条转圈判据：abort 掉的那个工具
+     * 永远不会再回结果，不压的话界面会对着一个已经停下的回合一直转圈。等到下一次
+     * 发送（或服务端说 thinking=true）就复位——那时是新的一轮了。
+     */
+    @Volatile private var aborted = false
 
     /**
      * 会话运行态，来自 `session-updated` 的字段级补丁与 `GET /api/sessions`。
@@ -310,10 +327,13 @@ private class HapiRemoteSession(
                 }
             }
 
-            // 排队消息被 agent 消费：`localIds` 在顶层，没有 messageId。
-            // 乐观行的对账属于 S3（发送链路），这里只记一笔，不做界面动作。
-            "messages-consumed" -> AndroidAgentLogger.debug {
-                "HAPI messages consumed: ${envelope.body["localIds"]}"
+            // 排队消息被 agent 消费。`localIds` 在顶层，没有 messageId。
+            // 被取走意味着真实消息已经入表，但那一帧可能正好落在断线的空窗里，
+            // 所以只对「其中有我们自己的」补拉一次尾巴，别人的消息不惊动。
+            "messages-consumed" -> {
+                if (envelope.sessionId == activeSessionId && outbox.markConsumed(localIdsOf(envelope))) {
+                    scheduleMessagesRefresh()
+                }
             }
 
             else -> AndroidAgentLogger.debug { "HAPI frame ignored: type=${envelope.type}" }
@@ -333,6 +353,9 @@ private class HapiRemoteSession(
             return
         }
         messages.upsert(message)
+        // 落位了就勾掉账上那条：同一次重算里气泡从「乐观」变成「真消息」，
+        // 不会一瞬出现两个，也不会中途消失。
+        outbox.reconcileWith(listOf(message))
         emitSnapshot()
     }
 
@@ -350,7 +373,14 @@ private class HapiRemoteSession(
         val data = envelope.body["data"] as? JsonObject ?: return
         var changed = false
         data["active"]?.boolOrNull()?.let { if (it != sessionActive) { sessionActive = it; changed = true } }
-        data["thinking"]?.boolOrNull()?.let { if (it != sessionThinking) { sessionThinking = it; changed = true } }
+        data["thinking"]?.boolOrNull()?.let {
+            if (it != sessionThinking) {
+                sessionThinking = it
+                // 新的一轮开始了，上一次 abort 的压制解除。
+                if (it) aborted = false
+                changed = true
+            }
+        }
         data["model"]?.textOrNull()?.let { if (it != sessionModelLabel) { sessionModelLabel = it; changed = true } }
         if (changed) emitSnapshot()
     }
@@ -366,10 +396,17 @@ private class HapiRemoteSession(
         val ordered = messages.ordered()
         onEvent(
             RemoteAgentEvent.Snapshot(
-                turns = HapiDecode.turns(ordered),
+                // 已落位的消息 + 还没落位的乐观行。后者必须在这里补上：
+                // 界面收到快照是整份重建，否则刚发出去的气泡会被别人的一条消息抹掉。
+                turns = HapiDecode.transcript(
+                    ordered,
+                    outbox.pending(System.currentTimeMillis()),
+                ),
                 // 没有半开的话轮：HAPI 不流式吐字，最后一条到达即完整。
                 live = null,
-                running = sessionThinking || (sessionActive && HapiDecode.hasUnfinishedTool(ordered)),
+                // abort 之后那条工具永远等不到结果，`aborted` 用来压掉这一项。
+                running = sessionThinking ||
+                    (sessionActive && !aborted && HapiDecode.hasUnfinishedTool(ordered)),
                 // 审批在 S4（`session.agentState.requests`），这里先不给。
                 prompt = null,
                 contextUsage = HapiDecode.contextUsage(ordered),
@@ -442,6 +479,8 @@ private class HapiRemoteSession(
         // 请求期间可能已经切走了：拿旧会话的消息填新会话的表会把两段对话混在一起。
         if (activeSessionId != sessionId) return
         messages.mergePage(page.messages)
+        // 断线期间发出去的消息可能就靠这一页落位——补拉的整页也要参与对账。
+        outbox.reconcileWith(page.messages)
         emitSnapshot()
     }
 
@@ -524,42 +563,159 @@ private class HapiRemoteSession(
     /**
      * 发一条消息。
      *
-     * 返回 true 只代表 hub **收下了** 这条消息（HTTP 2xx），不代表 agent 已经开始跑。
-     * 真正的落位靠服务端回的 `messages-consumed` 携带 `localId` 对账 —— 在这之前
-     * 消息处于「已送达、结果未定」状态，界面不该把它当成已完成。
+     * 返回 true 只代表 hub **收下了**这条消息（HTTP 2xx），不代表 agent 已经开始跑：
+     * 这个接口只回 `{"ok":true}`，没有任何回执 id。消息在服务端入表后会作为一条普通
+     * 消息被推回来（带着我们给的 `localId`），在那之前它只是 [HapiOutbox] 里的乐观行。
+     *
+     * 会话休眠（`409 session_inactive`）**自动恢复一次**：那是「agent 进程不在了」，
+     * 不是内容错误，用户刚打完字却要自己去别处点一下恢复说不过去。恢复可能换会话 id，
+     * 所以必须搬导航（见 [migrateActiveSession]）。
      */
     override suspend fun sendMessage(text: String, attachmentIds: List<String>): Boolean {
-        val http = http ?: return false
-        val auth = auth ?: return false
-        val sessionId = activeSessionId ?: return false
         // 附件走 base64 单发（S5），现在明确拒绝而不是静默丢掉内容。
         if (attachmentIds.isNotEmpty()) return false
+        val http = http ?: return false
+        val auth = auth ?: return false
+        val sessionId = activeSessionId
+        if (sessionId == null) {
+            onEvent(RemoteAgentEvent.SystemNote("还没有选中的远程会话"))
+            return false
+        }
 
+        // localId 只生成一次：休眠恢复之后要用**同一个**重发。万一第一次其实已经入表，
+        // 同一个 localId 让服务端认出是同一条，不会写出两条一模一样的消息。
         val localId = "eta-${System.currentTimeMillis()}-${localIdSeq++}"
+        outbox.record(localId, text, System.currentTimeMillis())
+        aborted = false
+        // 立刻把乐观行并进快照：不这么做，下一条别人的消息到达时整份重建会把它抹掉。
+        emitSnapshot()
+
+        return try {
+            postMessage(http, auth, sessionId, text, localId)
+            true
+        } catch (e: HapiHttpException) {
+            if (e.isSessionInactive() && resumeAndResend(http, auth, sessionId, text, localId)) {
+                true
+            } else {
+                if (e.isSessionInactive()) {
+                    // 自动恢复没成：这条会进转录本，比界面那句通用的「发送失败」说得清。
+                    onEvent(RemoteAgentEvent.SystemNote("远程会话已休眠，自动恢复失败；请确认电脑上的 hub 仍在运行"))
+                } else {
+                    AndroidAgentLogger.warn("HAPI send failed: HTTP ${e.code} ${e.body.take(120)}")
+                }
+                discard(localId)
+                false
+            }
+        } catch (t: Throwable) {
+            AndroidAgentLogger.warn("HAPI send failed: ${t.javaClass.simpleName}")
+            discard(localId)
+            false
+        }
+    }
+
+    private suspend fun postMessage(
+        http: HapiHttp,
+        auth: HapiAuth,
+        sessionId: String,
+        text: String,
+        localId: String,
+    ) {
         val body = buildJsonObject {
             put("text", text)
             put("localId", localId)
         }.toString()
+        http.postJson(listOf("api", "sessions", sessionId, "messages"), auth, body)
+    }
+
+    /** 发送失败：把乐观行撤掉，界面那句话已经由 state holder 说了。 */
+    private fun discard(localId: String) {
+        outbox.reconcile(localId)
+        emitSnapshot()
+    }
+
+    /** 会话休眠 → resume 一次 → 用同一个 localId 重发一次。任一步失败即返回 false。 */
+    private suspend fun resumeAndResend(
+        http: HapiHttp,
+        auth: HapiAuth,
+        sessionId: String,
+        text: String,
+        localId: String,
+    ): Boolean {
+        val resumedId = resumeSession(http, auth, sessionId) ?: return false
         return try {
-            http.postJson(listOf("api", "sessions", sessionId, "messages"), auth, body)
+            postMessage(http, auth, resumedId, text, localId)
             true
         } catch (e: HapiHttpException) {
-            // 409 = 会话已休眠（agent 进程不在了）。恢复要 POST /resume，且可能返回
-            // **不同的 sessionId**，必须迁移导航——留给 S3，这里只如实失败。
-            AndroidAgentLogger.warn("HAPI send failed: HTTP ${e.code} ${e.body.take(120)}")
+            AndroidAgentLogger.warn("HAPI resend failed: HTTP ${e.code} ${e.body.take(120)}")
             false
         } catch (t: Throwable) {
-            AndroidAgentLogger.warn("HAPI send failed: ${t.javaClass.simpleName}")
+            AndroidAgentLogger.warn("HAPI resend failed: ${t.javaClass.simpleName}")
             false
         }
+    }
+
+    /**
+     * `POST /api/sessions/:id/resume`，返回之后该用哪个会话 id。
+     *
+     * 响应里的 `sessionId` **可能不是请求的那个**：resume 拉起的是一个新 agent 进程，
+     * hub 会为它记一条新会话。拿旧 id 继续发只会再吃一次 409，所以这里必须把返回值
+     * 带出来。字段缺失时退回原 id（有些版本只回 `{"ok":true}`），重发失败也无所谓——
+     * 反正只重试一次就如实失败。
+     */
+    private suspend fun resumeSession(http: HapiHttp, auth: HapiAuth, sessionId: String): String? {
+        val text = try {
+            http.postJson(listOf("api", "sessions", sessionId, "resume"), auth, "{}")
+        } catch (e: HapiHttpException) {
+            AndroidAgentLogger.warn("HAPI resume failed: HTTP ${e.code} ${e.body.take(120)}")
+            return null
+        } catch (t: Throwable) {
+            AndroidAgentLogger.warn("HAPI resume failed: ${t.javaClass.simpleName}")
+            return null
+        }
+        val response = runCatching {
+            hapiJson.decodeFromString(HapiResumeResponse.serializer(), text)
+        }.getOrNull()
+        val resumedId = response?.sessionId?.takeIf { it.isNotBlank() } ?: sessionId
+        if (resumedId != sessionId) migrateActiveSession(sessionId, resumedId)
+        return resumedId
+    }
+
+    /**
+     * 会话 id 变了，把适配器与界面一起搬过去。
+     *
+     * 三个动作缺一不可：
+     * 1. 换 [activeSessionId]，之后所有读写都指向新记录；
+     * 2. 清消息表并 `Reset`——新记录是另一段数据，混着旧转录本会让人以为对话还在；
+     * 3. `refreshSessions()` 把 `current` 报成新 id，界面据此迁移导航
+     *    （`RemoteCoordinator` 看到「不是自己请求的 current 变化」就跟随）。
+     *
+     * 期间用户已经自己切走的话直接放弃：他选了别处，就别把他拽回来。
+     */
+    private suspend fun migrateActiveSession(from: String, to: String) {
+        if (activeSessionId != from) return
+        activeSessionId = to
+        messages.clear()
+        sessionThinking = false
+        onEvent(RemoteAgentEvent.Reset)
+        loadLatestMessages()
+        refreshSessions()
     }
 
     override suspend fun interrupt() {
         val http = http ?: return
         val auth = auth ?: return
         val sessionId = activeSessionId ?: return
-        runCatching { http.postJson(listOf("api", "sessions", sessionId, "abort"), auth, "{}") }
-            .onFailure { AndroidAgentLogger.warn("HAPI abort failed: ${it.javaClass.simpleName}") }
+        val result = runCatching {
+            http.postJson(listOf("api", "sessions", sessionId, "abort"), auth, "{}")
+        }
+        if (result.isFailure) {
+            AndroidAgentLogger.warn("HAPI abort failed: ${result.exceptionOrNull()?.javaClass?.simpleName}")
+            return
+        }
+        // 立刻收掉转圈：abort 掉的那个工具永远不会再回结果，只靠消息判断会把圈一直转下去。
+        aborted = true
+        sessionThinking = false
+        emitSnapshot()
     }
 
     // ─── 会话管理 ───────────────────────────────────────────────────────────
@@ -579,13 +735,16 @@ private class HapiRemoteSession(
         }
         activeSessionId = path
         messages.clear()
+        // 没落位的乐观行属于上一个会话：留着会在新会话里凭空多出几个气泡。
+        outbox.clear()
+        aborted = false
         sessionActive = false
         sessionThinking = false
         sessionModelLabel = null
         onEvent(RemoteAgentEvent.Reset)
         loadLatestMessages()
         // 选中的会话可能已经被 hub 归档（active=false），此时发消息会 409；
-        // 该不该自动 resume 涉及「可能换 id」的导航问题，S3 再定。
+        // 409 由 sendMessage 自动 resume，这里不必预先判断。
         refreshSessions()
     }
 
@@ -629,6 +788,12 @@ private fun kotlinx.serialization.json.JsonElement.textOrNull(): String? =
 
 private fun kotlinx.serialization.json.JsonElement.boolOrNull(): Boolean? =
     (this as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull
+
+/** `messages-consumed` 顶层的 `localIds`；不是数组或元素不是字符串时返回空。 */
+private fun localIdsOf(envelope: HapiEnvelope): List<String> =
+    (envelope.body["localIds"] as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+        ?: emptyList()
 
 /** 握手阶段我们自己判定的失败（HTTP 状态、版本不符），不需要再走异常分类。 */
 private class HapiHandshakeException(

@@ -17,6 +17,19 @@ internal class HapiHttpException(
     val body: String = "",
 ) : Exception("HTTP $code")
 
+/** 「会话休眠」的机器可读 code，服务端在 409 的 body 里给（`{"error":…,"code":"session_inactive"}`）。 */
+internal const val HAPI_SESSION_INACTIVE = "session_inactive"
+
+/**
+ * 是不是「会话休眠」。
+ *
+ * 只看状态码不够：同一个 409 还用于 `resume_unavailable` 与并发冲突，那些 resume 不了、
+ * 重发也不会成功。所以必须认 body 里的 code——**这是唯一能把「可以自愈的休眠」和
+ * 「真的发不出去」分开的地方**，混在一起的代价是对着一条永远失败的会话反复重试。
+ */
+internal fun HapiHttpException.isSessionInactive(): Boolean =
+    code == 409 && body.contains(HAPI_SESSION_INACTIVE, ignoreCase = true)
+
 /**
  * HAPI 的 HTTP 层。
  *

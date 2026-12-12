@@ -50,7 +50,7 @@ class HapiDecodeTest {
         val roles = turns().map { it.role }
         // 两条 event（会话启动通知）→ 用户输入 → 一整段 agent 回合
         assertEquals(
-            listOf(HapiDecode.ROLE_SYSTEM, HapiDecode.ROLE_SYSTEM, HapiDecode.ROLE_USER, HapiDecode.ROLE_AGENT),
+            listOf(HapiDecode.ROLE_SYSTEM, HapiDecode.ROLE_SYSTEM, HapiDecode.ROLE_USER, HapiDecode.ROLE_ASSISTANT),
             roles,
         )
     }

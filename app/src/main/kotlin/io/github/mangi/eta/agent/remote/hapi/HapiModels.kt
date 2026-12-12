@@ -191,3 +191,18 @@ internal data class HapiMessageMeta(
     val sentFrom: String? = null,
     val deliveryMode: String? = null,
 )
+
+// ─── 发送 ──────────────────────────────────────────────────────────────────────
+
+/**
+ * `POST /api/sessions/:id/resume` 的响应：`{ "type": "success", "sessionId": "…" }`。
+ *
+ * [sessionId] **可能与请求里的 id 不同**：resume 拉起的是一个新 agent 进程，hub 会给它
+ * 一条新的会话记录。调用方必须按返回的 id 继续发消息，并把导航搬过去——拿旧 id 重试
+ * 只会再拿一次 409。
+ */
+@Serializable
+internal data class HapiResumeResponse(
+    val type: String = "",
+    val sessionId: String = "",
+)

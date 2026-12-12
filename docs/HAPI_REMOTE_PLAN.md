@@ -276,3 +276,51 @@ HAPI 没有逐字流，每条消息整条到达、只推一次。所以：
 - 自动选中「最近活动会话」是否符合预期（HAPI 没有服务端 `current` 概念）。
 - `thinking` 在工具执行期间的真实取值，决定 §11.3 第 3 条要不要简化。
 - `latest` 首页 `limit=60` 的实际体量与一屏信息量是否匹配。
+
+## 12. S3 实现落地（已完成）
+
+代码：`agent/remote/hapi/HapiOutbox.kt`，接线在 `HapiRemoteAdapter.kt` 与 `RemoteCoordinator.kt`。
+
+### 12.1 乐观行为什么必须进快照
+
+S2 的快照是**整份重建**（`RemoteSessionStateHolder.applySnapshot` 直接换掉 committed）。
+`sendMessage` 发出的气泡如果只靠一次 `UserMessageEcho`，下一条别人的消息到达时就会被抹掉——
+这就是「消息在眼前消失」。
+
+所以账本记在 `HapiOutbox`，快照每次重算都把它并到末尾（`HapiDecode.transcript`）。
+对账是**唯一入口**：实时帧、断线补拉页、`messages-consumed` 之后的兜底刷新，三条路都
+`reconcileWith(messages)`，只要表里出现带同 `localId` 的消息就勾掉。重放、重复补拉、
+乱序到达都不会多出一个气泡。
+
+### 12.2 localId 只生成一次
+
+会话休眠恢复之后要**用同一个 `localId`** 重发：万一第一次其实已经入表，服务端认出是同一条，
+不会写出两条一模一样的消息。
+
+### 12.3 409 自动恢复一次
+
+`409 session_inactive` 是「agent 进程不在了」，不是内容错误：用户刚打完字却要自己去别处点
+恢复说不过去。所以 `POST /resume` → 用同一个 `localId` 重发一次，失败即如实返回 false。
+
+`resume` 响应里的 `sessionId` **可能不是请求的那个**（拉起的是新进程，hub 会记一条新会话）。
+一旦变了，适配器做三件事：换 `activeSessionId`、清消息表并发 `Reset`、`refreshSessions()`
+把 `current` 报成新 id。`RemoteCoordinator` 里加了一条窄规则 `resolveSessionMigration`：
+**不是本端请求的 `current` 变化**就跟随，界面据此迁移 `ChatTarget.Remote.path`。
+三条排除——本端请求过切换、正在新建会话、首次连上自动选中——之外，「current 变了」
+只剩服务端迁移一种解释。
+
+### 12.4 abort 要主动压掉转圈
+
+abort 掉的那个工具永远不会再回 `tool-call-result`，只靠「有 tool-call 没等到 result」判断
+会让界面一直转圈。所以 `/abort` 成功后置 `aborted`，压掉那一项；下一次发送或服务端
+`thinking=true` 时复位。
+
+### 12.5 待真机确认 / 已知缺口
+
+- **重连后不会重新对齐 UI 选中的会话**。HAPI 没有服务端 `current`，连接重建（改配置、
+  切协议、判死后重试）时适配器会重新自动落到「最近活动会话」；如果界面此刻正停在另一个
+  会话上，看到的就是别的会话的转录本。修它要让协调器知道 UI 的选中目标（跨层契约），
+  不在 S3 范围内，先记在这里。
+- `messages-consumed` 的 `localIds` 是否覆盖「另一个客户端发的消息」未验证；目前只对
+  自己账上的 id 做补拉。
+- `resume` 之后新会话是否重放旧转录本：不重放的话界面会从空白开始（当前按不重放处理）。
