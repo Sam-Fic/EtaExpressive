@@ -1211,6 +1211,7 @@ internal object AgentRuntimeWire {
                 event.requestToolsState?.let { putString("request_tools_state", it) }
                 event.requestSystemState?.let { putString("request_system_state", it) }
                 event.requestHistoryState?.let { putString("request_history_state", it) }
+                event.cacheKeyState?.let { putString("cache_key_state", it) }
                 putTokenUsage(event.usage)
             }
 
@@ -1431,6 +1432,7 @@ internal object AgentRuntimeWire {
             requestToolsState = bundle.getString("request_tools_state"),
             requestSystemState = bundle.getString("request_system_state"),
             requestHistoryState = bundle.getString("request_history_state"),
+            cacheKeyState = bundle.getString("cache_key_state"),
         )
 
         "user_supplement_received" -> AgentEvent.UserSupplementReceived(

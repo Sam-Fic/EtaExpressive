@@ -127,6 +127,16 @@ internal class AgentLoop(
     private val delegationArgumentRepair = AgentDelegationArgumentRepair()
     private val invalidToolArgumentsGuard = AgentInvalidToolArgumentsGuard()
     private val repeatedToolFailureGuard = AgentRepeatedToolFailureGuard()
+    /**
+     * 本轮请求是否写入了会话粘滞键（official / rule / none）；非 OpenAI 兼容协议为 null。
+     *
+     * 前缀缓存是节点 / 分片本地的：`cached=0` 时，这个字段能把「网关没配粘滞、请求被
+     * 随机分片」与「我们的前缀被改写」分开。只算一次，规则与请求构建共用
+     * [SessionAffinityPolicy]，避免诊断与真实写入口径漂移。
+     */
+    private val requestCacheKeyState: String? by lazy {
+        SessionAffinityPolicy.describe(config, sessionId)
+    }
     private var repeatedFailureStopMessage: String? = null
     private var repeatedFailureBlockedInBatch = 0
     private var shellFailureState = AgentShellFailureGuard.State()
@@ -271,7 +281,12 @@ internal class AgentLoop(
     )
 
     /** 请求前缀三段的短指纹：命中率低时必须能判定是哪一段变了。 */
-    private data class PrefixDigests(val tools: String, val system: String, val history: String)
+    private data class PrefixDigests(
+        val tools: String,
+        val system: String,
+        /** 本轮实际发送的每条消息的短摘要，按顺序；用于判断上一轮是否为当前请求的前缀。 */
+        val messages: List<String>,
+    )
 
     private var lastPrefixDigests: PrefixDigests? = null
 
@@ -280,45 +295,32 @@ internal class AgentLoop(
      *
      * provider 的前缀缓存按「前缀 → 块」命中：tools 在 system 与历史之前，
      * 所以 tools 变一段就整段失效；只有分段比较才能把 `cache=0` 归因到具体是哪一段。
-     * 历史段只取条数、总字符数与头尾若干条，避免每轮序列化整段长历史。
+     *
+     * 消息段不再比较「总字符数 + 头尾摘要」——那样只要尾部追加就会被判成 changed，
+     * 而追加恰恰是缓存友好的。这里逐条留摘要，由 [AgentRequestPrefixRelation] 判断
+     * 「上一轮消息序列是否是当前序列的前缀」：追加 → same，中段改写 → changed。
+     * 摘要基于 [requestMessages]（已按媒体策略过滤、与真正发出的正文一致），
+     * 避免「本地认为没变、上游字节已变」的误判。
      */
     private fun requestPrefixDigests(roundTools: JSONArray): PrefixDigests {
         fun digestOf(build: java.security.MessageDigest.() -> Unit): String =
             java.security.MessageDigest.getInstance("SHA-256").apply(build)
                 .digest().take(4).joinToString("") { "%02x".format(it) }
-        val count = systemCount.coerceIn(0, messages.length())
+        fun messageAt(index: Int): String = requestMessages.optJSONObject(index)?.toString().orEmpty()
+        val count = systemCount.coerceIn(0, requestMessages.length())
         val toolsDigest = digestOf { update(roundTools.toString().toByteArray()) }
         val systemDigest = digestOf {
             for (index in 0 until count) {
-                update(messages.getJSONObject(index).toString().toByteArray())
+                update(messageAt(index).toByteArray())
             }
             update("sys=$count".toByteArray())
         }
-        val historyDigest = digestOf {
-            val historyCount = (messages.length() - count).coerceAtLeast(0)
-            update("hist=$historyCount".toByteArray())
-            update("chars=${historyCharsSnapshot()}".toByteArray())
-            fun updateMessage(index: Int) {
-                messages.optJSONObject(index)?.let { update(it.toString().toByteArray()) }
-            }
-            for (index in count until (count + PREFIX_DIGEST_HEAD).coerceAtMost(messages.length())) {
-                updateMessage(index)
-            }
-            for (index in (messages.length() - PREFIX_DIGEST_TAIL).coerceAtLeast(count) until messages.length()) {
-                updateMessage(index)
+        val messageDigests = buildList {
+            for (index in 0 until requestMessages.length()) {
+                add(digestOf { update(messageAt(index).toByteArray()) })
             }
         }
-        return PrefixDigests(tools = toolsDigest, system = systemDigest, history = historyDigest)
-    }
-
-    /** 历史段的总字符数：用于捕捉中段（修剪、压缩、删除）的改写。 */
-    private fun historyCharsSnapshot(): Int {
-        val count = systemCount.coerceIn(0, messages.length())
-        var total = 0
-        for (index in count until messages.length()) {
-            total += messages.optJSONObject(index)?.toString()?.length ?: 0
-        }
-        return total
+        return PrefixDigests(tools = toolsDigest, system = systemDigest, messages = messageDigests)
     }
 
     private fun snapshotRound(roundTools: JSONArray): RoundContext {
@@ -345,13 +347,17 @@ internal class AgentLoop(
         }
         val toolsState = stateOf(digests.tools, previous?.tools)
         val systemState = stateOf(digests.system, previous?.system)
-        val historyState = stateOf(digests.history, previous?.history)
-        val prefixState = if (toolsState == "changed" || systemState == "changed" || historyState == "changed") {
-            "changed"
-        } else if (toolsState == "first") {
-            "first"
-        } else {
-            "same"
+        // 历史段看「上一轮请求是否是本轮请求的前缀」：尾部追加保持 same，
+        // 压缩、敏感结果占位替换、删除才会变成 changed。
+        val historyState = when {
+            previous == null -> "first"
+            AgentRequestPrefixRelation.isPrefix(previous.messages, digests.messages) -> "same"
+            else -> "changed"
+        }
+        val prefixState = when {
+            previous == null -> "first"
+            toolsState == "same" && systemState == "same" && historyState == "same" -> "same"
+            else -> "changed"
         }
         lastPrefixDigests = digests
         return RoundContext(
@@ -531,6 +537,7 @@ internal class AgentLoop(
                                             requestToolsState = snapshot.toolsState,
                                             requestSystemState = snapshot.systemState,
                                             requestHistoryState = snapshot.historyState,
+                                            cacheKeyState = requestCacheKeyState,
                                         )
                                     } else event)
                                 }
@@ -1984,10 +1991,6 @@ internal class AgentLoop(
 
         private const val HISTORY_HEAD_CHARS = 4608
         private const val HISTORY_TAIL_CHARS = 1536
-
-        /** 历史段指纹取样的头/尾消息条数：中段改写靠总字符数捕捉。 */
-        private const val PREFIX_DIGEST_HEAD = 8
-        private const val PREFIX_DIGEST_TAIL = 2
 
         /** 同一批删除达到该数量时整体拦下，要求先向用户确认（与审查模式无关）。 */
         private const val BULK_DESTRUCTIVE_THRESHOLD = 3

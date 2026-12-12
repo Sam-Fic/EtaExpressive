@@ -592,6 +592,33 @@ class OpenAiChatCompletionsProviderTest {
     }
 
     @Test
+    fun completeReadsTopLevelPromptCacheHitTokens() {
+        // DeepSeek 类网关只在顶层报命中量；漏读会把「已命中」显示成 0。
+        val usage = JSONObject()
+            .put("prompt_tokens", 20)
+            .put("completion_tokens", 4)
+            .put("prompt_cache_hit_tokens", 12)
+            .put("prompt_cache_miss_tokens", 8)
+        val body = buildString {
+            append(sseChunk(JSONObject().put("content", "ok"), finishReason = "stop"))
+            append(usageChunk(usage))
+            append("data: [DONE]\n\n")
+        }
+
+        withSseServer(body) { baseUrl ->
+            val events = mutableListOf<ProviderEvent>()
+            OpenAiChatCompletionsProvider.complete(
+                request = providerRequest(baseUrl),
+                runController = AgentRunController(),
+                onEvent = events::add,
+            )
+            val parsedUsage = events.filterIsInstance<ProviderEvent.Usage>().single().usage
+            assertEquals(12, parsedUsage.cachedTokens)
+            assertEquals(20, parsedUsage.inputTokens)
+        }
+    }
+
+    @Test
     fun completeRejectsStreamThatEndsBeforeDone() {
         val body = sseChunk(JSONObject().put("content", "partial"))
 

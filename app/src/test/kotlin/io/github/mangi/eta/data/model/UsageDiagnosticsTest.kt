@@ -34,6 +34,12 @@ class UsageDiagnosticsTest {
     }
 
     @Test
+    fun cacheKeyStateRoundTripsAndCountsAsDiagnostics() {
+        val value = UsageDiagnostics(prefixState = "same", cacheKeyState = "none")
+        assertEquals(value, UsageDiagnosticsJson.decode(UsageDiagnosticsJson.encode(value)))
+    }
+
+    @Test
     fun legacyEmptyAndMalformedColumnsDecodeToNull() {
         assertEquals("", UsageDiagnosticsJson.encode(null))
         assertEquals("", UsageDiagnosticsJson.encode(UsageDiagnostics()))

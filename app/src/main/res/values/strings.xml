@@ -53,6 +53,12 @@
   <string name="token_usage_context">Current context</string>
   <string name="token_usage_total">Cumulative (incl. resends)</string>
   <string name="token_usage_cache_percent">Cache rate</string>
+  <string name="token_usage_cache_affinity">Cache affinity</string>
+  <string name="token_usage_cache_affinity_official">Official endpoint</string>
+  <string name="token_usage_cache_affinity_rule">Gateway rule</string>
+  <string name="token_usage_cache_affinity_none">Not configured</string>
+  <string name="token_usage_cache_anomaly">Inconsistent cache data; anomalous hits ignored</string>
+  <string name="token_usage_cache_unattributed">No session affinity; 0% may come from request sharding</string>
   <string name="token_usage_empty">No token usage in this conversation yet</string>
   <string name="action_browse_workspace_files">Browse workspace files</string>
   <string name="action_launch_kimi_web">Launch Kimi Web</string>

@@ -5,7 +5,6 @@ import io.github.mangi.eta.agent.runtime.AgentTokenUsage
 import io.github.mangi.eta.data.model.OpenAiEndpointMode
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderSourceTypes
-import io.github.mangi.eta.data.model.SessionGatewayRule
 import java.util.UUID
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
@@ -112,16 +111,8 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 // Responses 与 Chat Completions 共用同一套规则，否则中转网关只配了路径正则也
                 // 不会生效，多节点分片会让前缀缓存整段归零。
                 if (sessionId.isNotBlank()) {
-                    val rule = SessionGatewayRule(
-                        modelPattern = config.sessionModelPattern,
-                        pathPattern = config.sessionPathPattern,
-                        keyField = config.sessionKeyField,
-                    )
-                    if (isOfficialOpenAi(config)) {
-                        request.put("prompt_cache_key", sessionId)
-                    } else if (rule.matches(config.model, url)) {
-                        request.put(rule.safeKeyField(), sessionId)
-                    }
+                    val key = SessionAffinityPolicy.keyFor(config, url, sessionId)
+                    SessionAffinityPolicy.fieldName(config, key)?.let { request.put(it, sessionId) }
                 }
                 if (sourceType != ProviderSourceTypes.OPENROUTER) {
                     request.put("stream_options", JSONObject().put("include_usage", true))
@@ -160,13 +151,6 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                     request.remove("tool_choice")
                 }
             }
-    }
-
-    /** 是否官方 OpenAI 端点：只有它能安全接受 `prompt_cache_key`。 */
-    private fun isOfficialOpenAi(config: AgentModelClient.ModelConfig): Boolean {
-        if (config.authMode == ProviderAuthModes.OPENAI_CHATGPT) return true
-        val host = runCatching { java.net.URI(config.baseUrl).host }.getOrNull() ?: return false
-        return host.equals("api.openai.com", ignoreCase = true)
     }
 
     private fun readStreamingAssistantMessage(
@@ -533,7 +517,10 @@ internal object OpenAiChatCompletionsProvider : AgentProviderClient {
                 "prompt_tokens_details",
                 "input_tokens_details",
                 childKey = "cached_tokens"
-            ) ?: usage.firstInt("cache_read_input_tokens"),
+            ) ?: usage.firstInt("cache_read_input_tokens")
+                // DeepSeek 及部分国产网关把命中量放在顶层 prompt_cache_hit_tokens；
+                // 漏读会让整段命中显示成 0，看起来像「缓存一直没生效」。
+                ?: usage.firstInt("prompt_cache_hit_tokens"),
             // OpenAI-compatible gateways report cache writes separately from reads.
             // prompt_tokens already includes both, so this stays a subset.
             cacheCreationTokens = usage.cacheCreationTokens(),

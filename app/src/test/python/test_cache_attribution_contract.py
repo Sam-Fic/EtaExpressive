@@ -87,5 +87,48 @@ class CacheAttributionContractTest(unittest.TestCase):
                       self.repository)
 
 
+class PrefixDiagnosticsContractTest(unittest.TestCase):
+    """缓存归因要能区分「尾部追加」与「中段改写」，并读全各家的命中字段。"""
+
+    def setUp(self):
+        self.loop = source('agent/model/AgentLoop.kt')
+        self.relation = source('agent/model/AgentRequestPrefixRelation.kt')
+        self.chat = source('agent/model/OpenAiChatCompletionsProvider.kt')
+        self.responses = source('agent/model/OpenAiResponsesProvider.kt')
+        self.format = source('data/repository/EtaConversationAnalysisFormat.kt')
+        self.policy = source('agent/model/SessionAffinityPolicy.kt')
+        self.event = source('agent/runtime/AgentEvent.kt')
+        self.wire = source('agent/runtime/AgentRuntimeWire.kt')
+        self.diagnostics = source('data/model/UsageDiagnostics.kt')
+        self.app_state = source('ui/app/AgentAppState.kt')
+
+    def test_history_state_uses_prefix_relation_not_tail_digest(self):
+        self.assertIn('internal object AgentRequestPrefixRelation', self.relation)
+        self.assertIn('fun isPrefix(previous: List<String>, current: List<String>): Boolean', self.relation)
+        self.assertIn('AgentRequestPrefixRelation.isPrefix(previous.messages, digests.messages)', self.loop)
+        # 指纹必须基于真正发出的消息（已按媒体策略过滤）。
+        self.assertIn('requestPrefixDigests(roundTools, filteredMessages)', self.loop)
+        # 旧的「总字符 + 头尾摘要」口径会让每轮追加都判成 changed，已移除。
+        self.assertNotIn('PREFIX_DIGEST_HEAD', self.loop)
+        self.assertNotIn('historyCharsSnapshot', self.loop)
+
+    def test_export_documents_the_append_friendly_semantics(self):
+        self.assertIn('尾部追加工具结果', self.format)
+
+    def test_gateways_reporting_top_level_cache_hits_are_parsed(self):
+        self.assertIn('prompt_cache_hit_tokens', self.chat)
+        self.assertIn('prompt_cache_hit_tokens', self.responses)
+
+    def test_session_affinity_state_is_carried_into_the_trace(self):
+        # 请求构建与诊断共用同一套判定，避免「实际写了 key、诊断说没写」。
+        self.assertIn('SessionAffinityPolicy.keyFor(config, url, sessionId)', self.chat)
+        self.assertIn('fun describe(config: AgentModelClient.ModelConfig, sessionId: String): String?', self.policy)
+        self.assertIn('val cacheKeyState: String? = null', self.event)
+        self.assertIn('cache_key_state', self.wire)
+        self.assertIn('cacheKeyState = event.cacheKeyState', self.app_state)
+        self.assertIn('val cacheKeyState: String? = null', self.diagnostics)
+        self.assertIn('val cacheKeyState: String? = null', self.format)
+
+
 if __name__ == '__main__':
     unittest.main()

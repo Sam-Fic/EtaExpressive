@@ -273,6 +273,18 @@ data class ConversationTokenUsageUi(
     val lastInputTokens: Long = 0,
     /** provider 是否真的上报过 cached_tokens；false 时命中率应显示占位而不是 0%。 */
     val cachedReported: Boolean = false,
+    /**
+     * 最近一轮真实回执里的会话粘滞判定：official / rule / none。
+     * null 表示旧数据或非 OpenAI 兼容协议（Anthropic 走显式 cache_control）。
+     */
+    val cacheKeyState: String? = null,
+    /**
+     * 是否出现「命中量大于输入量」的异常回执。
+     *
+     * 归一化后 cached 是 input 的子集，超过输入只可能是网关回报错误；这类轮次已从
+     * [cachedTokens] 剔除，命中率也应显示占位而不是拿脏数据算一个虚高的百分比。
+     */
+    val cacheAnomaly: Boolean = false,
 ) {
     val totalTokens: Long get() = inputTokens + outputTokens
     /** Uncached prefix: full prompt minus cache reads and cache writes. */
@@ -301,6 +313,8 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
     var output = 0L
     var cached = 0L
     var cachedReported = false
+    var cacheKeyState: String? = null
+    var cacheAnomaly = false
     var lastInput = 0L
     messages.forEach { message ->
         when (message) {
@@ -308,18 +322,27 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
                 val usage = message.usage ?: return@forEach
                 input += usage.inputTokens ?: 0
                 output += usage.outputTokens ?: 0
-                usage.cachedTokens?.let {
-                    cached += it
-                    cachedReported = true
+                val reportedInput = usage.inputTokens?.toLong() ?: 0L
+                usage.cachedTokens?.toLong()?.let { hit ->
+                    if (hit > reportedInput) {
+                        // 命中量是输入的子集；超过输入只可能是网关回报错误。
+                        // 不把它计入合计，否则会算出一个 380% 的命中率。
+                        cacheAnomaly = true
+                    } else {
+                        cached += hit
+                        cachedReported = true
+                    }
                 }
                 // 消息流按时间顺序，最后一次真实输入即最近一轮的上下文占用。
                 usage.inputTokens?.let { lastInput = it.toLong() }
+                message.usageDiagnostics?.cacheKeyState?.let { cacheKeyState = it }
             }
             is ContextCompactedMessageUi -> {
                 input += message.preservedUsage.inputTokens
                 output += message.preservedUsage.outputTokens
                 cached += message.preservedUsage.cachedTokens
                 cachedReported = cachedReported || message.preservedUsage.cachedReported
+                message.preservedUsage.cacheKeyState?.let { cacheKeyState = it }
             }
             else -> Unit
         }
@@ -330,6 +353,8 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
         cachedTokens = cached,
         lastInputTokens = lastInput,
         cachedReported = cachedReported,
+        cacheKeyState = cacheKeyState,
+        cacheAnomaly = cacheAnomaly,
     )
 }
 

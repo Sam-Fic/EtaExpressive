@@ -8051,6 +8051,7 @@ internal class AgentAppState(
                             systemState = event.requestSystemState,
                             historyState = event.requestHistoryState,
                             cacheCreationTokens = event.usage.cacheCreationTokens,
+                            cacheKeyState = event.cacheKeyState,
                         ).takeUnless { it.isEmpty },
                     )
                     val localBasis = event.requestHistoryTokens?.let { history ->

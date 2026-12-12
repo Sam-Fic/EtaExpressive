@@ -54,6 +54,12 @@
   <string name="token_usage_context">目前上下文</string>
   <string name="token_usage_total">累計請求（含重送）</string>
   <string name="token_usage_cache_percent">快取佔比</string>
+  <string name="token_usage_cache_affinity">快取黏著</string>
+  <string name="token_usage_cache_affinity_official">官方端點</string>
+  <string name="token_usage_cache_affinity_rule">閘道規則</string>
+  <string name="token_usage_cache_affinity_none">未設定</string>
+  <string name="token_usage_cache_anomaly">快取資料異常，異常命中量已忽略</string>
+  <string name="token_usage_cache_unattributed">未設定工作階段黏著，0% 可能來自請求分片</string>
   <string name="token_usage_empty">目前對話還沒有用量資料</string>
   <string name="action_browse_workspace_files">瀏覽工作區檔案</string>
   <string name="action_auto_compress_context">自動壓縮</string>

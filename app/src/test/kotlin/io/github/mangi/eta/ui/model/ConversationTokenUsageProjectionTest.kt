@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.model
 
+import io.github.mangi.eta.data.model.UsageDiagnostics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -34,6 +35,27 @@ class ConversationTokenUsageProjectionTest {
         val compacted = listOf(ContextCompactedMessageUi(id = "c", compactedCount = 2, summary = "s",
             preservedUsage = ConversationTokenUsageUi(inputTokens = 5)))
         assertEquals(5L, projection.project(compacted).inputTokens)
+    }
+
+    @Test fun diagnosticsChangeRescansEvenWhenUsageIsIdentical() {
+        // 粘滞状态来自 usageDiagnostics；只比较 usage 会把新状态缓存成旧值。
+        val projection = ConversationTokenUsageProjection()
+        val withNone = base.replacing(
+            1,
+            AgentMessageUi(
+                id = "a1", content = "done", usage = usage,
+                usageDiagnostics = UsageDiagnostics(prefixState = "same", cacheKeyState = "none"),
+            ),
+        )
+        assertEquals("none", projection.project(withNone).cacheKeyState)
+        val withRule = withNone.replacing(
+            1,
+            AgentMessageUi(
+                id = "a1", content = "done", usage = usage,
+                usageDiagnostics = UsageDiagnostics(prefixState = "same", cacheKeyState = "rule"),
+            ),
+        )
+        assertEquals("rule", projection.project(withRule).cacheKeyState)
     }
 
     @Test fun replacementFromAnOlderSnapshotIsNotTrusted() {

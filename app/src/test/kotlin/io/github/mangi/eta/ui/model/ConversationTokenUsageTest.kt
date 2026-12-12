@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.model
 
+import io.github.mangi.eta.data.model.UsageDiagnostics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,6 +40,48 @@ class ConversationTokenUsageTest {
         assertFalse(usage.hasUsage)
         assertNull(usage.cachePercent)
         assertEquals(0L, usage.totalTokens)
+    }
+
+    @Test
+    fun inflatedCacheReadIsDroppedAndFlagged() {
+        // 归一化后 cached 是 input 的子集；超过输入只可能是网关回报错误。
+        val usage = conversationTokenUsage(
+            listOf(
+                AgentMessageUi(
+                    id = "a1",
+                    content = "x",
+                    usage = TokenUsageUi(inputTokens = 100, cachedTokens = 150),
+                ),
+            ),
+        )
+        assertEquals(0L, usage.cachedTokens)
+        assertFalse(usage.cachedReported)
+        assertTrue(usage.cacheAnomaly)
+        // 异常命中量被剔除后，整段输入都算未命中前缀。
+        assertEquals(100L, usage.freshInputTokens)
+    }
+
+    @Test
+    fun latestAffinityStateWinsAcrossRounds() {
+        val usage = conversationTokenUsage(
+            listOf(
+                AgentMessageUi(
+                    id = "a1",
+                    content = "x",
+                    usage = TokenUsageUi(inputTokens = 100, cachedTokens = 0),
+                    usageDiagnostics = UsageDiagnostics(cacheKeyState = "rule"),
+                ),
+                AgentMessageUi(
+                    id = "a2",
+                    content = "y",
+                    usage = TokenUsageUi(inputTokens = 100, cachedTokens = 0),
+                    usageDiagnostics = UsageDiagnostics(cacheKeyState = "none"),
+                ),
+            ),
+        )
+        assertEquals("none", usage.cacheKeyState)
+        assertTrue(usage.cachedReported)
+        assertFalse(usage.cacheAnomaly)
     }
 
     @Test

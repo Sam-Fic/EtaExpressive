@@ -833,7 +833,9 @@ internal object OpenAiResponsesProvider : AgentProviderClient {
             outputTokens = usage.intValue("output_tokens", "completion_tokens"),
             cachedTokens = usage.optJSONObject("input_tokens_details")?.intValue("cached_tokens")
                 ?: usage.optJSONObject("prompt_tokens_details")?.intValue("cached_tokens")
-                ?: usage.intValue("cache_read_input_tokens"),
+                ?: usage.intValue("cache_read_input_tokens")
+                // 与 Chat Completions 同口径：DeepSeek 类网关只在顶层报命中量。
+                ?: usage.intValue("prompt_cache_hit_tokens"),
             cacheCreationTokens = usage.cacheCreationTokens(),
             reasoningTokens = usage.optJSONObject("output_tokens_details")?.intValue("reasoning_tokens")
                 ?: usage.optJSONObject("completion_tokens_details")?.intValue("reasoning_tokens"),

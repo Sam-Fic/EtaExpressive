@@ -52,6 +52,12 @@
   <string name="token_usage_context">当前上下文</string>
   <string name="token_usage_total">累计请求（含重发）</string>
   <string name="token_usage_cache_percent">缓存占比</string>
+  <string name="token_usage_cache_affinity">缓存粘滞</string>
+  <string name="token_usage_cache_affinity_official">官方端点</string>
+  <string name="token_usage_cache_affinity_rule">网关规则</string>
+  <string name="token_usage_cache_affinity_none">未配置</string>
+  <string name="token_usage_cache_anomaly">缓存数据异常，异常命中量已忽略</string>
+  <string name="token_usage_cache_unattributed">未配置会话粘滞，0% 可能来自请求分片</string>
   <string name="token_usage_empty">当前会话还没有用量数据</string>
   <string name="action_browse_workspace_files">浏览工作区文件</string>
   <string name="action_auto_compress_context">自动压缩</string>

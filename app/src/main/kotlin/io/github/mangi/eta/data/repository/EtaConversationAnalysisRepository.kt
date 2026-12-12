@@ -400,6 +400,7 @@ internal object EtaConversationAnalysisRepository {
             // 需按整词匹配：剩余部分为空或以 `-` 开头才算命中。
             val userOld = "user-$oldRunId"
             if (messageId.startsWith(userOld)) {
+                cacheKeyState = diagnostic.cacheKeyState,
                 val rest = messageId.removePrefix(userOld)
                 if (rest.isEmpty() || rest.startsWith("-")) return "user-$newRunId$rest"
             }
@@ -479,6 +480,7 @@ internal object EtaConversationAnalysisRepository {
         val archives = dao.archivedRunHeaders().associateBy { it.runId }
         return runIds.mapNotNull { runId ->
             val result = results[runId]
+                cacheKeyState = it.cacheKeyState,
             val archive = archives[runId]
             if (result == null && archive == null) return@mapNotNull null
             val transcriptJson = result?.transcriptJson ?: archive?.transcriptJson.orEmpty()
