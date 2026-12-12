@@ -634,6 +634,9 @@
   <string name="assistant_wake_overlay_missing_summary">Eta 作为系统助手唤起时需要悬浮窗权限才能显示界面，点按前往授权。</string>
   <string name="assistant_wake_start_failed">Eta 助手启动失败，请检查悬浮窗权限与 LSPosed 作用域。</string>
   <string name="ui_memory_b55ff5">记忆</string>
+  <string name="assistant_keyguard_capturing">正在录入…</string>
+  <string name="assistant_keyguard_wait_result">已录完，解锁后查看结果</string>
+  <string name="assistant_keyguard_unlock_required">解锁后即可使用助手</string>
   <string name="ui_set_up_7debf9">设置</string>
   <string name="ui_access_7f5641">访问</string>
   <string name="ui_this_value_is_used_for_session_clipping_and_context__c3f9e7">该值用于会话裁剪和上下文预算。留空时使用远端或官方目录值</string>

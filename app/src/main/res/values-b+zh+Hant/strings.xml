@@ -744,6 +744,9 @@
   <string name="assistant_wake_start_failed">Eta 助手啟動失敗，請檢查懸浮窗權限與 LSPosed 作用域。</string>
   <string name="ui_memory_b55ff5">記憶</string>
   <string name="ui_set_up_7debf9">設定</string>
+  <string name="assistant_keyguard_capturing">正在錄入…</string>
+  <string name="assistant_keyguard_wait_result">已錄完，解鎖後查看結果</string>
+  <string name="assistant_keyguard_unlock_required">解鎖後即可使用助手</string>
   <string name="ui_access_7f5641">存取</string>
   <string name="ui_this_value_is_used_for_session_clipping_and_context__c3f9e7">此值用於對話裁剪與上下文預算；留空時使用遠端或官方目錄提供的值</string>
   <string name="ui_input_file_path_36d474">輸入檔路徑</string>

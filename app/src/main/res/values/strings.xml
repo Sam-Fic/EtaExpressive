@@ -773,6 +773,9 @@
   <string name="assistant_wake_overlay_missing_summary">Eta needs the overlay permission to appear when launched as the system assistant. Tap to grant it.</string>
   <string name="assistant_wake_start_failed">The Eta assistant failed to start. Check the overlay permission and the LSPosed scope.</string>
   <string name="ui_memory_b55ff5">Memory</string>
+  <string name="assistant_keyguard_capturing">Recording…</string>
+  <string name="assistant_keyguard_wait_result">Done. Unlock to see the result.</string>
+  <string name="assistant_keyguard_unlock_required">Unlock to use the assistant.</string>
   <string name="ui_set_up_7debf9">Set up</string>
   <string name="ui_access_7f5641">Access</string>
   <string name="ui_this_value_is_used_for_session_clipping_and_context__c3f9e7">This value is used for session clipping and context budgeting. When left blank, the remote or official default is used</string>

@@ -26,6 +26,8 @@ class EtaVoiceInteractionService : VoiceInteractionService() {
     }
 
     override fun onLaunchVoiceAssistFromKeyguard() {
+        // 安全锁屏：走状态气泡 Activity（浮窗 overlay 盖不住安全 keyguard）。命中即短路。
+        if (AssistantKeyguardGate.route(this)) return
         startActivity(
             Intent(this, EtaVoiceAssistActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -65,6 +67,11 @@ class EtaVoiceInteractionService : VoiceInteractionService() {
 class EtaVoiceAssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 安全锁屏：ACTION_ASSIST 由系统直起本透明桥（不受后台启动限制），此处是命中锁屏最稳的一环。
+        if (AssistantKeyguardGate.route(this)) {
+            finish()
+            return
+        }
         if (intent?.getBooleanExtra(EXTRA_SKIP_SESSION, false) == true) {
             // 来自电源键 Hook 或系统会话的二次兜底：会话进程 startService 被后台限制拦下时，
             // 由 Activity 取得前台身份后再拉起入口服务；服务再按主应用是否可见决定应用内响应

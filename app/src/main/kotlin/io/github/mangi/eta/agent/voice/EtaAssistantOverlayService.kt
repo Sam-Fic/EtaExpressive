@@ -404,6 +404,12 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             return
         }
         performWakeHaptic()
+        // 安全锁屏兜底：若绕过上游漏斗直接进了本服务（少见），改由状态气泡 Activity 承载——
+        // 不在锁屏弹完整浮窗、不截屏、不重复震动。route 内部已判安全锁屏，非安全锁屏照常浮窗。
+        if (AssistantKeyguardGate.route(this)) {
+            stopSelf()
+            return
+        }
         // 主应用界面可见：不再叠一层弹窗——直接在主应用内响应（语音识别 → 聊天输入区听写；
         // 键盘 → 聚焦聊天输入框）。先收起不可见的系统会话（存活会话会经 onBackPressed 吞
         // 主应用 BACK），浮窗若在屏（如应用外唤起后切回主应用）也一并收起——run 挂在
