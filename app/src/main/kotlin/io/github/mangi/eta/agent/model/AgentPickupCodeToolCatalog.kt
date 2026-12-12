@@ -26,6 +26,9 @@ internal object AgentPickupCodeToolCatalog {
                     "action=save stores a code: code is required, order_type is one of 餐食/饮品/快递, " +
                     "brand_name and pickup_location are optional. Saving is idempotent for unfinished duplicates: " +
                     "if the same code is already pending, the existing record is returned instead of a new row. " +
+                    "action=save_batch stores several codes in ONE call: pass items (max 20) and read back " +
+                    "created / duplicates / invalid; prefer it whenever the user brings multiple codes at once " +
+                    "instead of calling save once per code. " +
                     "action=search finds pending and completed records by code/brand/location keyword (use it " +
                     "before saving when the user mentions a code, to avoid duplicates). " +
                     "action=list returns pending records newest first; action=history returns completed records. " +
@@ -44,6 +47,7 @@ internal object AgentPickupCodeToolCatalog {
                                         "enum",
                                         JSONArray()
                                             .put("save")
+                                            .put("save_batch")
                                             .put("search")
                                             .put("list")
                                             .put("history")
@@ -103,6 +107,55 @@ internal object AgentPickupCodeToolCatalog {
                                     .put("minimum", 1)
                                     .put("maximum", 50)
                                     .put("description", "Max results for search/list/history (default 20)."),
+                            )
+                            .put(
+                                "items",
+                                JSONObject()
+                                    .put("type", "array")
+                                    .put("maxItems", 20)
+                                    .put(
+                                        "items",
+                                        JSONObject()
+                                            .put("type", "object")
+                                            .put(
+                                                "properties",
+                                                JSONObject()
+                                                    .put(
+                                                        "code",
+                                                        JSONObject()
+                                                            .put("type", "string")
+                                                            .put("maxLength", 64)
+                                                            .put("description", "The pickup code itself."),
+                                                    )
+                                                    .put(
+                                                        "order_type",
+                                                        JSONObject()
+                                                            .put("type", "string")
+                                                            .put("enum", JSONArray().put("餐食").put("饮品").put("快递"))
+                                                            .put("description", "Defaults to 餐食."),
+                                                    )
+                                                    .put(
+                                                        "brand_name",
+                                                        JSONObject()
+                                                            .put("type", "string")
+                                                            .put("maxLength", 64)
+                                                            .put("description", "Brand such as 美团外卖 / 顺丰."),
+                                                    )
+                                                    .put(
+                                                        "pickup_location",
+                                                        JSONObject()
+                                                            .put("type", "string")
+                                                            .put("maxLength", 200)
+                                                            .put("description", "Locker or counter."),
+                                                    ),
+                                            )
+                                            .put("required", JSONArray().put("code")),
+                                    )
+                                    .put(
+                                        "description",
+                                        "action=save_batch requires this: codes to save in one call (max 20). " +
+                                            "Duplicates of pending records come back under duplicates and do not fail the batch.",
+                                    ),
                             ),
                     )
                     .put("required", JSONArray().put("action")),

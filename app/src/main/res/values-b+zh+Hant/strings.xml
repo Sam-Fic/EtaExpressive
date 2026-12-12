@@ -1176,7 +1176,7 @@
   <string name="voice_screen_preset_organize">整理螢幕內容</string>
   <string name="voice_screen_preset_organize_prompt">整理本則訊息附帶的截圖中的內容：提煉重點並重新組織成清晰的結構，只使用截圖中出現的資訊，不要編造</string>
   <string name="voice_screen_preset_pickup">記取碼</string>
-  <string name="voice_screen_preset_pickup_prompt">識別本則訊息附帶的截圖中的取餐碼/取件碼：若下方已注入本地識別結果則以它為準核對，否則直接看截圖識別；用 pickup_code 工具儲存每個碼（先 search 查重，同碼未完成已存在則跳過），然後把碼值與品牌告訴使用者</string>
+  <string name="voice_screen_preset_pickup_prompt">識別本則訊息附帶的截圖中的取餐碼/取件碼：若下方已注入本地識別結果則以它為準核對，否則直接看截圖識別；用 pickup_code 的 save_batch 一次儲存全部碼（同碼未完成記錄會自動跳過，無需先 search 查重），然後把碼值與品牌告訴使用者</string>
   <string name="voice_screen_preset_pickup_local_result">本地 OCR 識別結果（可直接儲存）：</string>
   <string name="voice_screen_preset_solve">解答螢幕題目</string>
   <string name="voice_screen_preset_solve_prompt">解答本則訊息附帶的截圖中的題目：先說明每題在問什麼，再給出解題過程與最終答案；只使用截圖中出現的資訊，題目條件不完整時說明缺少什麼並依最合理的理解作答，截圖中沒有題目就直接說明</string>
@@ -3080,6 +3080,13 @@
   <string name="trace_action_long_press">長按螢幕</string>
   <string name="trace_action_tap_area">點按區域</string>
   <string name="trace_action_tap_element">點按元素</string>
+  <string name="trace_action_pickup_save">儲存取碼</string>
+  <string name="trace_action_pickup_save_batch">儲存 %1$d 個取碼</string>
+  <string name="trace_action_pickup_search">查取碼</string>
+  <string name="trace_action_pickup_list">檢視取碼清單</string>
+  <string name="trace_action_pickup_history">檢視已取記錄</string>
+  <string name="trace_action_pickup_complete">標記已取</string>
+  <string name="trace_action_pickup_delete">刪除取碼</string>
   <string name="trace_action_long_press_element">長按元素</string>
   <string name="trace_action_swipe">滑動螢幕</string>
   <string name="trace_action_scroll">捲動螢幕</string>

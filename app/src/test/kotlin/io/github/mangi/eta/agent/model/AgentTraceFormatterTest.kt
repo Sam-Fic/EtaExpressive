@@ -568,4 +568,35 @@ class AgentTraceFormatterTest {
         assertTrue(detail.contains("已截断"))
     }
 
+    /**
+     * 一次任务可能并行保存七八个码；标题必须能区分「保存哪个码、哪个驿站」，
+     * 否则卡片会退化成一排同样的「Pickup code」。
+     */
+    @Test fun pickupCodeSummaryNamesTheActionCodeAndBrand() {
+        val save = formatter.summarizeArguments(
+            AgentModelClient.ToolCall(
+                id = "c1",
+                name = "pickup_code",
+                argumentsJson = """{"action":"save","code":"16-2-4628","brand_name":"近邻宝"}""",
+            ),
+        )
+        assertTrue(save.contains("保存取码"))
+        assertTrue(save.contains("16-2-4628"))
+        assertTrue(save.contains("近邻宝"))
+
+        val batch = formatter.summarizeArguments(
+            AgentModelClient.ToolCall(
+                id = "c2",
+                name = "pickup_code",
+                argumentsJson = """{"action":"save_batch","items":[{"code":"1"},{"code":"2"}]}""",
+            ),
+        )
+        assertTrue(batch.contains("2"))
+
+        val list = formatter.summarizeArguments(
+            AgentModelClient.ToolCall(id = "c3", name = "pickup_code", argumentsJson = """{"action":"list"}"""),
+        )
+        assertTrue(list.contains("取码"))
+    }
+
 }

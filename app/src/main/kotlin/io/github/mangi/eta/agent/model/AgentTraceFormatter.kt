@@ -109,6 +109,9 @@ internal class AgentTraceFormatter(
             // 调度台派发：标题只说「派发给子代理」，不展示 brief 正文（正文在可展开的参数区）。
             "task_dispatch" -> summarizeDispatchArguments(toolCall.argumentsJson)
             "task_abort" -> "中止子会话任务"
+            // 取码记录：只写「Pickup code」会让并行的 7 次保存变成 7 行同样的字，
+            // 用户看不出在写哪个码、哪个驿站。这里把动作与码值/品牌带进标题。
+            "pickup_code" -> summarizePickupCodeArguments(toolCall.argumentsJson)
             // 自建配方工具：名字是动态注册的 recipe_<name>，显示配方名比通用文案有用。
             else -> if (toolCall.name.startsWith("recipe_")) {
                 "运行配方 · ${toolCall.name.removePrefix("recipe_")}"
@@ -331,6 +334,50 @@ internal class AgentTraceFormatter(
             )
             if (query.isNotBlank()) "$label · $query" else label
         }.getOrDefault(label)
+
+    /**
+     * `pickup_code` 的参数摘要：动作 + 码值 + 品牌。
+     *
+     * 一次任务里可能有七八条并行保存，标题必须能区分「保存 16-2-4628 · 近邻宝」和
+     * 「保存 9-2-4567 · 近邻宝」；退回通用工具名会让整轮卡片变成一排同样的字。
+     */
+    private fun summarizePickupCodeArguments(argumentsJson: String): String {
+        val fallback = localizedText(R.string.tool_ui_pickup_code, "取码记录")
+        return runCatching {
+            val args = JSONObject(argumentsJson)
+            when (args.optString("action").trim()) {
+                "save" -> pickupSaveTitle(args.optString("code"), args.optString("brand_name"))
+                "save_batch" -> {
+                    val count = args.optJSONArray("items")?.length() ?: 0
+                    if (count > 0) {
+                        localizedText(R.string.trace_action_pickup_save_batch, "保存 %1\$d 个取码", count)
+                    } else {
+                        localizedText(R.string.trace_action_pickup_save, "保存取码")
+                    }
+                }
+                "search" -> summarizeQueryArguments(
+                    localizedText(R.string.trace_action_pickup_search, "查取码"),
+                    argumentsJson,
+                )
+                "list" -> localizedText(R.string.trace_action_pickup_list, "查看取码列表")
+                "history" -> localizedText(R.string.trace_action_pickup_history, "查看已取记录")
+                "complete" -> localizedText(R.string.trace_action_pickup_complete, "标记已取")
+                "delete" -> localizedText(R.string.trace_action_pickup_delete, "删除取码")
+                else -> fallback
+            }
+        }.getOrDefault(fallback)
+    }
+
+    private fun pickupSaveTitle(code: String, brand: String): String {
+        val cleanCode = sanitizeSummaryValue(code, MAX_QUERY_SUMMARY_CHARS)
+        val cleanBrand = sanitizeSummaryValue(brand, MAX_QUERY_SUMMARY_CHARS)
+        val base = localizedText(R.string.trace_action_pickup_save, "保存取码")
+        return when {
+            cleanCode.isBlank() -> base
+            cleanBrand.isBlank() -> "$base · $cleanCode"
+            else -> "$base · $cleanCode · $cleanBrand"
+        }
+    }
 
     private fun summarizePointArguments(label: String, argumentsJson: String): String =
         runCatching {

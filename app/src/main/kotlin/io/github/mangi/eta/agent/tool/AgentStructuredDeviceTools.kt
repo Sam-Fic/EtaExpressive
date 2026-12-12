@@ -30,6 +30,8 @@ import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.core.AgentLogger
 import io.github.mangi.eta.agent.device.AgentNotificationHistoryService
 import io.github.mangi.eta.data.repository.NotificationHistoryRepository
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 import org.json.JSONArray
@@ -78,7 +80,7 @@ internal class AgentStructuredDeviceTools(
         }
         personalDataTools.execute(name, args)?.let { native ->
             if (canonical == "search_notes" && shouldFallbackToIndexedNotes(native, args)) {
-                personalSearch.execute(canonical, args, fallback = true)?.let { indexed ->
+                personalSearch.execute(canonical, withResolvedNoteStart(args), fallback = true)?.let { indexed ->
                     return sensitive(
                         indexed
                             .put("fallback_reason", nativeFailureCode(native))
@@ -138,6 +140,23 @@ internal class AgentStructuredDeviceTools(
                 "app_state_control" -> text(appStateControl(args))
                 else -> null
             }
+    }
+
+    /**
+     * 历史索引只认绝对时间，不认 `days`。
+     *
+     * 原始便签路径自己解析 `days`；回退到索引时若照原样传，`days` 会被忽略，
+     * 「最近 7 天的便签」就变成「全部便签」。回退前把 `days` 折算成 `start_time`，
+     * 让两条路径对同一句话给出一致结果。
+     */
+    private fun withResolvedNoteStart(args: JSONObject): JSONObject {
+        if (args.optString("start_time").isNotBlank()) return args
+        val days = args.optInt("days", 0)
+        if (days <= 0) return args
+        val start = OffsetDateTime.now()
+            .minusDays(days.toLong())
+            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        return JSONObject(args.toString()).put("start_time", start)
     }
 
     /** 原始便签不可读且用户未要求只看当前来源时，回退到 DMP 历史索引。 */

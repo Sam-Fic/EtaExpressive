@@ -464,7 +464,7 @@
   <string name="voice_screen_preset_organize">Organize screen</string>
   <string name="voice_screen_preset_organize_prompt">Organize the content in the screenshot attached to this message: extract the key points and restructure them clearly, using only information that appears in the screenshot and making nothing up</string>
   <string name="voice_screen_preset_pickup">Save pickup code</string>
-  <string name="voice_screen_preset_pickup_prompt">Recognize pickup codes (food pickup codes and parcel pickup codes) in the screenshot attached to this message: verify against the local OCR result if one is injected below, otherwise read the screenshot yourself; save each code with the pickup_code tool (search first, skip codes that already exist as pending), then tell the user the codes and their brands</string>
+  <string name="voice_screen_preset_pickup_prompt">Recognize pickup codes (food pickup codes and parcel pickup codes) in the screenshot attached to this message: verify against the local OCR result if one is injected below, otherwise read the screenshot yourself; save all codes in ONE pickup_code save_batch call (pending duplicates are skipped automatically, no need to search first), then tell the user the codes and their brands</string>
   <string name="voice_screen_preset_pickup_local_result">Local OCR result (ready to save):</string>
   <string name="voice_screen_preset_solve">Solve on-screen questions</string>
   <string name="voice_screen_preset_solve_prompt">Solve the questions in the screenshot attached to this message: first state what each question asks, then give the reasoning and the final answer; use only information that appears in the screenshot, say what is missing when a question is incomplete and still answer it on the most reasonable reading, and say so plainly if there is no question in the screenshot</string>
@@ -3104,6 +3104,13 @@
   <string name="trace_action_long_press">Long-press screen</string>
   <string name="trace_action_tap_area">Tap area</string>
   <string name="trace_action_tap_element">Tap element</string>
+  <string name="trace_action_pickup_save">Save pickup code</string>
+  <string name="trace_action_pickup_save_batch">Save %1$d pickup codes</string>
+  <string name="trace_action_pickup_search">Search pickup codes</string>
+  <string name="trace_action_pickup_list">View pickup code list</string>
+  <string name="trace_action_pickup_history">View collected codes</string>
+  <string name="trace_action_pickup_complete">Mark code collected</string>
+  <string name="trace_action_pickup_delete">Delete pickup code</string>
   <string name="trace_action_long_press_element">Long-press element</string>
   <string name="trace_action_swipe">Swipe screen</string>
   <string name="trace_action_scroll">Scroll screen</string>

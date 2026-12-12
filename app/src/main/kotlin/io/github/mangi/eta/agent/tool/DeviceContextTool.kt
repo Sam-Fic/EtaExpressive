@@ -26,6 +26,9 @@ internal object DeviceContextTool {
         val localTime = ZonedDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)
         return JSONObject()
             .put("datetime", localTime.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+            // 同时给出 epoch 毫秒：短信/日程等 Provider 的时间列都是毫秒，
+            // 模型要自己算「N 天前」的边界时不需要再做日期换算（真实会话里这一步花掉了半轮推理）。
+            .put("epoch_ms", localTime.toInstant().toEpochMilli())
             .put("timezone", localTime.zone.id)
             .put(
                 "weekday",
