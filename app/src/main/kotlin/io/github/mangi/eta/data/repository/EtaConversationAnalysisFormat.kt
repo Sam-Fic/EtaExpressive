@@ -39,6 +39,14 @@ internal data class EtaConversationAnalysisDocument(
     val config: EtaConversationAnalysisConfig = EtaConversationAnalysisConfig(),
     /** 因敏感工具策略而从未导出明细（参数 / 结果 / 预览）的工具调用 id。 */
     val withheldToolCallIds: List<String>? = null,
+    /**
+     * 因同一回合执行过敏感工具而未导出思考原文的消息 id。
+     *
+     * 工具结果在落库时就被剔除，但 thinking 文本常直接引用短信/通知正文；
+     * 只导工具明细那一步脱敏，分享出去的文件仍会带着原文。这些 id 对应的 content
+     * 已被替换为占位文本（[io.github.mangi.eta.agent.model.AgentConversationCodec.SENSITIVE_REASONING_OMITTED_TEXT]）。
+     */
+    val withheldReasoningIds: List<String>? = null,
     /** 是否命中存储层的截断；命中时 [truncatedIn] 给出具体位置。 */
     val truncated: Boolean? = null,
     val truncatedIn: List<String>? = null,
@@ -47,7 +55,12 @@ internal data class EtaConversationAnalysisDocument(
 ) {
     companion object {
         const val FORMAT = "eta-conversation-analysis"
-        const val SCHEMA_VERSION = 1
+
+        /**
+         * 2：新增 `withheldReasoningIds`（敏感回合的思考原文不再随导出文件外流）。
+         * 旧版读取仍按 1 解码，缺项视为没有需要隐藏的思考消息。
+         */
+        const val SCHEMA_VERSION = 2
     }
 }
 
@@ -170,6 +183,12 @@ internal data class EtaConversationAnalysisCacheDiagnostics(
     val historyState: String? = null,
     /** 本次写入缓存的 token 数；属于 inputTokens 子集，不是命中。 */
     val cacheCreationTokens: Long = 0,
+    /**
+     * 本轮是否写入了会话粘滞键：official / rule / none；非 OpenAI 兼容协议省略。
+     * 三段前缀都 same 且 [EtaConversationAnalysisUsage.cachedTokens] 为 0 时，
+     * `none` 指向「网关没配粘滞、请求被随机分片」，而不是缓存本身失效。
+     */
+    val cacheKeyState: String? = null,
 )
 
 /** 一回合的 token 账单。 */
@@ -183,12 +202,6 @@ internal data class EtaConversationAnalysisUsage(
     val cacheCreationTokens: Long = 0,
     val contextTokens: Long = 0,
     /**
-    /**
-     * 本轮是否写入了会话粘滞键：official / rule / none；非 OpenAI 兼容协议省略。
-     * 三段前缀都 same 且 [EtaConversationAnalysisUsage.cachedTokens] 为 0 时，
-     * `none` 指向「网关没配粘滞、请求被随机分片」，而不是缓存本身失效。
-     */
-    val cacheKeyState: String? = null,
      * 计费口径：输入 + 输出。缓存命中的部分仍算在输入里。
      * 旧文件缺这一项时按 input + output 补算。
      */

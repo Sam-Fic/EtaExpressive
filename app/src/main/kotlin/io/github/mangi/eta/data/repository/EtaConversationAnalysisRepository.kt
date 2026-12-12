@@ -73,19 +73,34 @@ internal object EtaConversationAnalysisRepository {
         // messages 的 imagesJson 只有预览与引用，需要按同一 path 做一次 join。
         val rawHistory = readHistory(appContext, conversationId, checkpoint)
         val imageMetadata = imageMetadataFromHistory(rawHistory)
-        val messages = rows.map { row -> row.toAnalysisMessage(options.includeImages, imageMetadata) }
-        // history 是模型侧原文，不能整段清空（会破坏导入回放），只替换凭据形态。
-        val history = rawHistory.map(::redactHistoryCredentials)
+        val rawMessages = rows.map { row -> row.toAnalysisMessage(options.includeImages, imageMetadata) }
+        // 同一回合执行过敏感工具时，thinking 原文常直接引用短信/通知正文。
+        // 工具结果早已在落库时剔除，这里补上思考这一块，否则导出的文件仍然带原文。
+        val sensitiveRunIds = sensitiveRunIdsOf(rawMessages)
+        val messages = withholdSensitiveReasoning(rawMessages, sensitiveRunIds)
+        // history 是模型侧原文，不能整段清空（会破坏导入回放），只替换凭据形态；
+        // 敏感回合的 reasoning_content 例外：它和 thinking 行是同一段文字，同样不能带出去。
+        val history = rawHistory.map(::redactHistoryCredentials).map { message ->
+            if (message.reasoningContent.isNotBlank() && message.turnId in sensitiveRunIds) {
+                message.copy(reasoningContent = "")
+            } else {
+                message
+            }
+        }
         val rounds = EtaConversationAnalysisRounds.segment(messages, runIds)
         val summary = EtaConversationAnalysisRounds.summarize(messages, rounds)
         val runtimeRuns = if (options.includeRawRuntimeIo) {
-            loadRuntimeRuns(database.runtimeRunDao(), runIds)
+            loadRuntimeRuns(database.runtimeRunDao(), runIds, sensitiveRunIds)
         } else {
             emptyList()
         }
         val withheldToolCallIds = messages
             .filter { it.type == "tool" && it.detailsWithheld == true }
             .mapNotNull { it.toolCallId ?: it.id }
+            .distinct()
+        val withheldReasoningIds = messages
+            .filter { it.type == "thinking" && it.detailsWithheld == true }
+            .map { it.id }
             .distinct()
         val truncatedItems = truncationItems(messages, history)
         val config = readConfigSnapshot(conversationId)
@@ -120,6 +135,7 @@ internal object EtaConversationAnalysisRepository {
             runtimeRuns = runtimeRuns,
             config = config,
             withheldToolCallIds = withheldToolCallIds.takeIf { it.isNotEmpty() },
+            withheldReasoningIds = withheldReasoningIds.takeIf { it.isNotEmpty() },
             truncated = truncatedItems.isNotEmpty().takeIf { it },
             truncatedIn = truncatedItems.takeIf { it.isNotEmpty() },
         )
@@ -138,6 +154,46 @@ internal object EtaConversationAnalysisRepository {
         toolCallsJson = traceFormatter.redactCredentials(message.toolCallsJson),
         responsesReasoningJson = traceFormatter.redactCredentials(message.responsesReasoningJson),
     )
+
+    /**
+     * 敏感回合的思考原文一律换成占位。
+     *
+     * 判定沿用「工具调用是否被 withheld」：同一 run 里只要有一条敏感工具调用，
+     * 这段思考就可能引用了它的结果。按 run 而不是按消息先后判断，是因为一个回合里
+     * thinking 往往先于工具结果落库，顺序本身说明不了它读到了什么。
+     */
+    private fun withholdSensitiveReasoning(
+        messages: List<EtaConversationAnalysisMessage>,
+        sensitiveRunIds: Set<String>,
+    ): List<EtaConversationAnalysisMessage> {
+        if (sensitiveRunIds.isEmpty()) return messages
+        return messages.map { message ->
+            if (message.type == "thinking" && runIdOf(message.id) in sensitiveRunIds) {
+                message.copy(
+                    content = AgentConversationCodec.SENSITIVE_REASONING_OMITTED_TEXT,
+                    detailsWithheld = true,
+                )
+            } else {
+                message
+            }
+        }
+    }
+
+    /** 出现过敏感工具调用的 run：这些回合的思考/运行时原文都要按敏感内容处理。 */
+    private fun sensitiveRunIdsOf(messages: List<EtaConversationAnalysisMessage>): Set<String> =
+        messages
+            .filter { it.type == "tool" && it.detailsWithheld == true }
+            .mapNotNull { runIdOf(it.id) }
+            .toSet()
+
+    /** 从消息 id 里拆出运行 id：`<run>-tool-…` / `<run>-thinking-…`，其余返回 null。 */
+    private fun runIdOf(messageId: String): String? {
+        for (marker in listOf("-tool-", "-thinking-")) {
+            val index = messageId.indexOf(marker)
+            if (index > 0) return messageId.substring(0, index)
+        }
+        return null
+    }
 
     /**
      * 从 history 的 image_file 部件收集宽高 / MIME，按 `path` 建立索引。
@@ -344,6 +400,7 @@ internal object EtaConversationAnalysisRepository {
                 systemState = diagnostic.systemState,
                 historyState = diagnostic.historyState,
                 cacheCreationTokens = diagnostic.cacheCreationTokens?.toLong()?.coerceAtLeast(0L) ?: 0L,
+                cacheKeyState = diagnostic.cacheKeyState,
             )
         }
         return EtaConversationAnalysisMessage(
@@ -400,7 +457,6 @@ internal object EtaConversationAnalysisRepository {
             // 需按整词匹配：剩余部分为空或以 `-` 开头才算命中。
             val userOld = "user-$oldRunId"
             if (messageId.startsWith(userOld)) {
-                cacheKeyState = diagnostic.cacheKeyState,
                 val rest = messageId.removePrefix(userOld)
                 if (rest.isEmpty() || rest.startsWith("-")) return "user-$newRunId$rest"
             }
@@ -424,6 +480,7 @@ internal object EtaConversationAnalysisRepository {
                 historyState = it.historyState,
                 cacheCreationTokens = it.cacheCreationTokens.takeIf { value -> value > 0 }?.toInt()
                     ?: cacheCreationTokens,
+                cacheKeyState = it.cacheKeyState,
             )
         } ?: cacheCreationTokens?.let {
             io.github.mangi.eta.data.model.UsageDiagnostics(cacheCreationTokens = it)
@@ -474,13 +531,13 @@ internal object EtaConversationAnalysisRepository {
     private suspend fun loadRuntimeRuns(
         dao: RuntimeRunDao,
         runIds: List<String>,
+        sensitiveRunIds: Set<String>,
     ): List<EtaConversationAnalysisRuntimeRun> {
         if (runIds.isEmpty()) return emptyList()
         val results = dao.runtimeResults().associateBy { it.runId }
         val archives = dao.archivedRunHeaders().associateBy { it.runId }
         return runIds.mapNotNull { runId ->
             val result = results[runId]
-                cacheKeyState = it.cacheKeyState,
             val archive = archives[runId]
             if (result == null && archive == null) return@mapNotNull null
             val transcriptJson = result?.transcriptJson ?: archive?.transcriptJson.orEmpty()
@@ -490,8 +547,16 @@ internal object EtaConversationAnalysisRepository {
                 ok = result?.ok ?: archive?.ok ?: false,
                 error = result?.error ?: archive?.error,
                 // 与 history 同一套凭据脱敏：运行时原文里同样可能有 `API_KEY=...` 这类终端回显。
+                // 敏感回合还要去掉思考原文：raw I/O 是可选内容，隐私边界优先。
                 transcript = AgentConversationCodec.decodeTranscript(transcriptJson)
-                    .map(::redactHistoryCredentials),
+                    .map(::redactHistoryCredentials)
+                    .map { message ->
+                        if (runId in sensitiveRunIds) {
+                            message.copy(reasoningContent = "", responsesReasoningJson = "")
+                        } else {
+                            message
+                        }
+                    },
                 events = archive?.let { loadArchiveEvents(dao, it.archiveRunId) } ?: emptyList(),
             )
         }

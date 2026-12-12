@@ -42,6 +42,15 @@ internal object AgentConversationCodec {
     private const val SENSITIVE_TOOL_OMITTED_TEXT =
         "[敏感工具参数与原始结果只在执行它的回合内可见，未写入持久会话；这次调用确实已执行，" +
             "不要据此判断参数未送达或需要重放。需要数据请重新调用对应工具读取。]"
+
+    /**
+     * 敏感回合的思考占位。
+     *
+     * 思考原文经常直接引用短信/通知正文（真实会话里 7 个取件码、驿站和包裹号全在 thinking 里），
+     * 与工具结果属于同一隐私面。导出时替换成这段占位，调用事实仍然保留。
+     */
+    internal const val SENSITIVE_REASONING_OMITTED_TEXT =
+        "[本回合使用过敏感工具，思考原文可能包含短信/通知内容，导出时未保留；工具调用本身确实已执行。]"
     internal const val CHECKPOINT_TOO_LARGE_MESSAGE =
         "受保护会话超过持久化容量上限；未截断或丢弃原消息，请压缩历史后重试"
     private const val COMPACTION_NOTICE =
