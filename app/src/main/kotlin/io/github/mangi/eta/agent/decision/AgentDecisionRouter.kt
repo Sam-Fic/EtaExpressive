@@ -648,7 +648,9 @@ internal object AgentDecisionRouter {
         // 即使判断模型给低 needs_tools 也不判闲聊——闲聊分类会裁掉组索引并清空
         // tools_use_group 枚举，让模型只能谎称「我没有终端工具」（2026-11-14 日志取证）。
         // 判断模型分类错了，词面证据是比它更硬的信号。
-        val literalSignals = AgentToolGroups.predictFromText(request.prompt) { it in gateIds }
+        // 判断模型分类错了，词面证据是比它更硬的信号。这里只要「提到过」就算：
+        // 单个泛名词也足以否定「闲聊」，但它不够格预开整组（那是 predictFromText 的门槛）。
+        val literalSignals = AgentToolGroups.mentionedGroups(request.prompt) { it in gateIds }
         val chatOnly = mode == Prefs.Keys.AGENT_DECISION_MODE_CONTROL &&
             selected.isEmpty() && evaluation.needsTools < AgentDecisionEvaluator.NEEDS_TOOLS_THRESHOLD &&
             !evaluation.needsScreenContext && literalSignals.isEmpty()

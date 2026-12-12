@@ -619,14 +619,14 @@ internal class AgentLocalTools(
         // 打开 server 不再改写请求前缀。没注入 MCP 执行器时退回原生语义
         // （MCP 是硬例外：执行侧没有第二份文档来源，见 mcpViaCall）。
         val viaCall = if (AgentToolGroups.isMcpGroupId(group.id)) mcpViaCall else groupToolsViaCall
-        // 组加载回执按预算带上参数文档：小组一次往返就够，放不下的只留名字（docs_omitted），
-        // 模型按需再取——整组 schema 一次性下发会撞上工具结果入历史上限被拦腰截断。
+        // 组内文档快照：按工具取文档与整组下发共用同一份来源。
         val allDocs = groupDocsOf(group, usable)
         if (requestedTools.isNotEmpty()) {
             val byName = jsonObjects(allDocs).associateBy { it.optString("name") }
             val missing = requestedTools.firstOrNull { it !in byName }
             if (missing != null) return AgentToolGroupCatalog.unknownTool(group, missing, usable)
             val wanted = requestedTools.mapNotNull { byName[it] }
+            // 按工具取文档的回执除文档外只有几百字符，直接用文档上限。
             var selection = AgentToolDocsBudget.select(wanted)
             // 单个工具超预算时不能只给名字：按工具取文档已是最后一步，再返回空集合就是死循环。
             // 这时照旧整份下发（MCP 的外部 schema 可能很大，撞上工具结果上限会被截断，
@@ -636,13 +636,24 @@ internal class AgentLocalTools(
             }
             return AgentToolGroupCatalog.toolDocResult(group, selection, requiresToolCall = viaCall)
         }
+        val usage = if (viaCall) AgentToolGroups.groupUsage(group.id) else null
+        // 组加载只有组名、没有相关性信号：整组装得下才随回执附文档，装不下就整段不附
+        // （按目录序塞前六七条等于赌命中率，硬塞整组又会撞上工具结果入历史上限被拦腰截断）。
+        val docs = if (viaCall) {
+            AgentToolDocsBudget.groupSelection(
+                AgentToolGroupCatalog.receiptCharsWithoutDocs(group, usable, usage, requiresToolCall = true),
+                jsonObjects(allDocs),
+            )
+        } else {
+            null
+        }
         return AgentToolGroupCatalog.result(
             group = group,
             availableTools = usable,
-            usage = if (viaCall) AgentToolGroups.groupUsage(group.id) else null,
+            usage = usage,
             requiresToolCall = viaCall,
             // 原生语义（next_turn）下 schema 本来就会进 `tools`，随回执再发一遍只是白占历史。
-            docs = if (viaCall) AgentToolDocsBudget.select(jsonObjects(allDocs)) else null,
+            docs = docs,
         )
     }
 
@@ -1019,7 +1030,17 @@ internal class AgentLocalTools(
                 }
                 .associateBy { it.optString("name") }
             val hitNames = hits.filter { it.groupId in unlocked }.map { it.name }.distinct()
-            AgentToolDocsBudget.select(hitNames.mapNotNull { byName[it] })
+            // 命中侧带相关性，按**整份回执**剩余空间装子集：matches 本身就能吃掉上千字符。
+            val candidates = hitNames.mapNotNull { byName[it] }
+            AgentToolDocsBudget.select(
+                candidates,
+                AgentToolDocsBudget.roomFor(
+                    AgentToolSearchCatalog.receiptCharsWithoutDocs(
+                        hits, labels, unlocked, unavailable, requiresToolCall = true,
+                    ),
+                    candidates,
+                ),
+            )
         } else {
             null
         }
