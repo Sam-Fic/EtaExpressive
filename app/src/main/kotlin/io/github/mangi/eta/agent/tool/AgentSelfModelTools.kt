@@ -311,7 +311,9 @@ internal class AgentSelfModelTools(private val context: Context) {
             .put("action", "fetch_models")
             .put("provider", providerSummary(provider))
             .put("candidates", candidates.size)
+            // API Key 目录不再删除远端缺失条目，只标记下架；removed 恒为 0，missing 才是下架数。
             .put("removed", sync.removedCount)
+            .put("missing", sync.missingCount)
             .put("added", added)
             .put("new_model_count", fresh.size)
             .put("new_models", listed)

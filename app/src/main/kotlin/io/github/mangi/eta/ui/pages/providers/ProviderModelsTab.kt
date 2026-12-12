@@ -220,10 +220,12 @@ internal fun ProviderModelsTab(
                                         RuntimeConfigRepository.syncToRemotePreferences(EtaApp.serviceInstance)
                                     }
                                     val syncMessage = if (syncResult.applied) {
+                                        // API Key 目录不再删除远端缺失的条目，只标记下架；
+                                        // 摘要说「同步 N 个 · M 个远端已下架」，不再报「移除」。
                                         context.getString(
-                                            R.string.provider_models_sync_summary,
+                                            R.string.provider_models_sync_summary_missing,
                                             syncResult.fetchedCount,
-                                            syncResult.removedCount,
+                                            syncResult.missingCount,
                                         )
                                     } else null
                                     val existingKeys = ModelRepository.modelsByProvider(provider.id)

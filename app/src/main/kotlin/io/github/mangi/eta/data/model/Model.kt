@@ -82,6 +82,20 @@ data class Model(
     val isSceneSelectable: Boolean
         get() = isComposerUsable || supportsSpeechSynthesis
 
+    /**
+     * 自动导入的条目在当前远端目录里已经不存在。
+     *
+     * 远端目录收缩时不再删除本地行（用户可能仍在使用），只把来源改成
+     * [ModelSource.REMOTE_STALE] 并在管理页标注；远端重新返回时由同步恢复成
+     * [ModelSource.REMOTE]。
+     */
+    val isRemoteMissing: Boolean
+        get() = source == ModelSource.REMOTE_STALE
+
+    /** 决策（System One）类型模型：判断模型选择器的候选来源。 */
+    val isDecisionModel: Boolean
+        get() = DecisionModels.matches(this)
+
     val supportsReasoning: Boolean
         get() = effectiveReasoning == true
 
@@ -97,5 +111,14 @@ data class Model(
 enum class ModelSource {
     MANUAL,
     REMOTE,
+
+    /**
+     * 曾由远端目录自动导入，但当前远端目录不再返回它。
+     *
+     * 复用 `source` 列表达「远端缺失」是为了不新增 Room 列：`source` 已是 TEXT，
+     * `ProviderModelEntity.toDomain()` 用 `valueOf` + `runCatching` 解析，加枚举值
+     * 零迁移；新列则要升 schema 版本、补迁移与 schema json。
+     */
+    REMOTE_STALE,
     CATALOG,
 }
