@@ -23,12 +23,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 
@@ -52,9 +54,9 @@ internal class HapiRemoteAdapter : RemoteAgentProtocolAdapter {
     override val protocolId: String = PROTOCOL_ID
 
     override val capabilities: RemoteCapabilities = RemoteCapabilities(
-        // 审批（S4）还没接：HAPI 的待审批项在 session.agentState.requests 里，
-        // 不在消息流里，不能靠现有提问通道顶替。
-        supportsPrompt = false,
+        // 待审批（`session.agentState.requests`）在 S4 接上了：它不在消息流里，
+        // 但确实是「有东西等你点」的一条提问，和远端问句走同一张卡。
+        supportsPrompt = true,
         supportsSessions = true,
         // 模型切换要按 session 的 flavor 走不同的 model 列表，暂不支持。
         supportsModelSwitch = false,
@@ -154,8 +156,34 @@ private class HapiRemoteSession(
     @Volatile private var sessionThinking = false
     @Volatile private var sessionModelLabel: String? = null
 
+    /**
+     * 当前会话的 flavor（`claude` / `codex` / `pi`…）。
+     *
+     * 审批回复的**请求体形状**由它决定（见 [HapiApproval]）：Claude 系认 `allowTools`、
+     * Codex 系认 `decision`。用错形状不会报错，只会「点了没反应」，所以必须留着。
+     */
+    @Volatile private var sessionFlavor: String? = null
+
+    /**
+     * 待审批请求：`requestId → 请求`。
+     *
+     * 来自 `session.agentState.requests`，**不在消息流里**。这是唯一权威来源——提交审批时
+     * hub 也拿它查表（不在表里就 404），所以工具卡上的 `toolCallId` 不能当请求 id 用。
+     *
+     * 整块替换而不是字段级合并：它代表「此刻有哪些确认等着」，合并会让已经答完的请求
+     * 永远留在卡片上。用不可变 Map 整体换掉，读侧无需加锁。
+     */
+    @Volatile private var pendingRequests: Map<String, HapiPermissionRequest> = emptyMap()
+
+    /** `agentState` 的版本号闸门：补丁乱序到达时挡住旧的，免得已答的确认弹回来。 */
+    @Volatile private var agentStateVersion: Long = 0L
+
+    /** 已经提醒过「去电脑上回答」的请求 id，避免每次重算都再弹一次。 */
+    private val notedQuestions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private var sessionsRefreshJob: Job? = null
     private var messagesRefreshJob: Job? = null
+    private var stateRefreshJob: Job? = null
     private var localIdSeq = 0L
 
     private val connectJob: Job = scope.launch { connect() }
@@ -266,6 +294,8 @@ private class HapiRemoteSession(
             // `Last-Event-ID` 只能补 hub 保留窗口内的那一段。这里无条件补拉一次尾巴：
             // 合并按 id 幂等，补重了也不会多出气泡，补漏了才是真的丢。
             scheduleMessagesRefresh()
+            // 待审批同理：断线期间弹出来的确认没有任何补发机制，只能重新读一次会话详情。
+            scheduleSessionStateRefresh()
         }
 
         override fun onStreamData(id: String?, data: String) {
@@ -324,6 +354,8 @@ private class HapiRemoteSession(
             "connection-changed" -> {
                 if ((envelope.body["data"] as? JsonObject)?.text("resume") == "gap") {
                     scheduleMessagesRefresh()
+                    // 缺口里也可能丢掉了一整条待审批请求，它没有任何补发机制。
+                    scheduleSessionStateRefresh()
                 }
             }
 
@@ -382,7 +414,50 @@ private class HapiRemoteSession(
             }
         }
         data["model"]?.textOrNull()?.let { if (it != sessionModelLabel) { sessionModelLabel = it; changed = true } }
-        if (changed) emitSnapshot()
+        // agentState 是**整块替换**，且只在版本前进时采纳：补丁可能乱序到达
+        // （重连补发、并发客户端），拿旧版本覆盖会把已经答过的确认重新弹出来。
+        val agentVersion = data["agentStateVersion"]?.longOrNull()
+        val agentState = data["agentState"]
+        if (
+            agentState != null && agentState !is JsonNull &&
+            (agentVersion == null || agentVersion > agentStateVersion)
+        ) {
+            val decoded = runCatching {
+                hapiJson.decodeFromJsonElement(HapiAgentState.serializer(), agentState)
+            }.getOrNull()
+            if (decoded != null) {
+                if (agentVersion != null) agentStateVersion = agentVersion
+                if (replacePendingRequests(decoded.requests.orEmpty())) changed = true
+            }
+        }
+        if (changed) syncApprovals()
+    }
+
+    /**
+     * 换掉待审批表；返回是否真的变了。
+     *
+     * 比较内容而不是引用：`session-updated` 一次回合里会连着来好几帧都带同一个
+     * `agentState`，每帧都重画一次会让确认卡上的选择反复重置。
+     */
+    private fun replacePendingRequests(next: Map<String, HapiPermissionRequest>): Boolean {
+        if (next == pendingRequests) return false
+        pendingRequests = next
+        return true
+    }
+
+    /**
+     * 待审批变化后重算一次：提醒缺答案的提问，再投影成快照上的那张卡。
+     *
+     * 提醒走 `Notify` 而不是 `SystemNote`：HAPI 每次重算都是**整份替换转录本**，
+     * 塞进转录本的通知活不过下一条消息；snackbar 恰好出现在需要它的那一刻。
+     */
+    private fun syncApprovals() {
+        HapiApproval.questionNote(pendingRequests)?.let { note ->
+            if (notedQuestions.add(note.requestId)) {
+                onEvent(RemoteAgentEvent.Notify("warning", note.text))
+            }
+        }
+        emitSnapshot()
     }
 
     /**
@@ -407,8 +482,9 @@ private class HapiRemoteSession(
                 // abort 之后那条工具永远等不到结果，`aborted` 用来压掉这一项。
                 running = sessionThinking ||
                     (sessionActive && !aborted && HapiDecode.hasUnfinishedTool(ordered)),
-                // 审批在 S4（`session.agentState.requests`），这里先不给。
-                prompt = null,
+                // 待审批的确认卡。和消息一样走「整批重算」：请求表变了就重投影一次，
+                // 不维护「已弹出/已消除」的状态机——那种状态机在重连补发时必然错位。
+                prompt = HapiApproval.prompt(sessionFlavor, pendingRequests),
                 contextUsage = HapiDecode.contextUsage(ordered),
                 modelLabel = sessionModelLabel,
                 held = emptyList(),
@@ -484,6 +560,65 @@ private class HapiRemoteSession(
         emitSnapshot()
     }
 
+    /**
+     * 补拉一次当前会话的**完整**会话对象。
+     *
+     * 只有这一个端点带 `agentState`：列表接口不返回它，`session-updated` 补丁又只在
+     * 「变化时」发——切会话、断线重连这两条路上，待审批请求不会自己送上门。
+     */
+    private fun scheduleSessionStateRefresh() {
+        if (activeSessionId == null) return
+        stateRefreshJob?.cancel()
+        stateRefreshJob = scope.launch {
+            delay(MESSAGES_REFRESH_DEBOUNCE_MS)
+            loadSessionState()
+        }
+    }
+
+    private suspend fun loadSessionState() {
+        val http = http ?: return
+        val auth = auth ?: return
+        val sessionId = activeSessionId ?: return
+        val text = try {
+            http.getText(listOf("api", "sessions", sessionId), auth)
+        } catch (e: HapiHttpException) {
+            // 会话可能已经被归档删掉：这不是「连接坏了」，如实记一笔就够。
+            AndroidAgentLogger.warn("HAPI session state failed: HTTP ${e.code}")
+            return
+        } catch (t: Throwable) {
+            AndroidAgentLogger.warn("HAPI session state failed: ${t.javaClass.simpleName}")
+            return
+        }
+        val session = runCatching {
+            hapiJson.decodeFromString(HapiSessionResponse.serializer(), text)
+        }.getOrNull()?.session ?: return
+        // 请求期间切走了：拿旧会话的待审批填新会话，会让人对着别的会话的确认点按钮。
+        if (activeSessionId != sessionId) return
+        adoptSession(session, authoritative = true)
+        syncApprovals()
+    }
+
+    /**
+     * 用一条会话对象对齐运行态。
+     *
+     * [authoritative] 为真表示「这就是全部事实」——`agentState` 缺失即没有待审批；
+     * 为假（列表项）时缺 `agentState` 不代表没有，不能顺手清空。
+     */
+    private fun adoptSession(session: HapiSession, authoritative: Boolean) {
+        sessionActive = session.active
+        sessionThinking = session.thinking
+        session.metadata?.flavor?.takeIf { it.isNotBlank() }?.let { sessionFlavor = it }
+        session.model?.takeIf { it.isNotBlank() }?.let { sessionModelLabel = it }
+
+        val state = session.agentState
+        if (state == null && !authoritative) return
+        // 版本闸门：列表/详情可能比补丁更旧，别把刚答完的确认又装回来。
+        val version = session.agentStateVersion
+        if (version != null && version < agentStateVersion) return
+        if (version != null) agentStateVersion = version
+        replacePendingRequests(state?.requests.orEmpty())
+    }
+
     private suspend fun refreshSessions() {
         val http = http ?: return
         val auth = auth ?: return
@@ -503,12 +638,8 @@ private class HapiRemoteSession(
         val ordered = page.sessions.sortedByDescending { it.updatedAt ?: it.createdAt ?: 0L }
 
         // 列表里的会话对象是**完整**的，比补丁可靠：用它把运行态对齐一次。
-        val current = ordered.firstOrNull { it.id == activeSessionId }
-        if (current != null) {
-            sessionActive = current.active
-            sessionThinking = current.thinking
-            current.model?.takeIf { it.isNotBlank() }?.let { sessionModelLabel = it }
-        }
+        // 注意列表**不含** `agentState`，所以这里不能当「没有待审批」用。
+        ordered.firstOrNull { it.id == activeSessionId }?.let { adoptSession(it, authoritative = false) }
 
         onEvent(
             RemoteAgentEvent.SessionsUpdated(
@@ -633,6 +764,63 @@ private class HapiRemoteSession(
         emitSnapshot()
     }
 
+    /**
+     * 回答一条待审批。
+     *
+     * `id` 是 `agentState.requests` 的**键**（requestId），界面从 [HapiApproval.prompt] 拿到
+     * 的就是它——不是工具卡上的 `toolCallId`，用后者 hub 一定回 404。
+     *
+     * 成功后**不本地清卡**：hub 会用 `session-updated` 把这条从 `requests` 里删掉，那条补丁
+     * 顺带重画界面。抢着本地清会让「其实没答上」也看起来像成功了。
+     */
+    override suspend fun answerPrompt(id: String, value: String?) {
+        val http = http ?: return
+        val auth = auth ?: return
+        val sessionId = activeSessionId ?: return
+        val request = pendingRequests[id]
+        if (request == null) {
+            // 已经答过，或别的客户端（电脑 / 另一个手机）处理掉了。
+            forgetRequest(id)
+            onEvent(RemoteAgentEvent.Notify("warning", "这条确认已经处理过了"))
+            return
+        }
+        val reply = HapiApproval.reply(sessionFlavor, request.tool, request.arguments, value)
+        if (reply == null) {
+            // 只可能是状态过期（卡片还停在旧会话上）或界面回了我们没给过的值。
+            onEvent(RemoteAgentEvent.Notify("warning", "该确认只接受按钮选择"))
+            return
+        }
+        val path = if (reply.approve) "approve" else "deny"
+        try {
+            http.postJson(
+                listOf("api", "sessions", sessionId, "permissions", id, path),
+                auth,
+                reply.body.toString(),
+            )
+        } catch (e: HapiHttpException) {
+            when {
+                e.code == HTTP_NOT_FOUND -> {
+                    forgetRequest(id)
+                    onEvent(RemoteAgentEvent.Notify("warning", "该确认已失效（可能已在别处处理）"))
+                }
+                // 会话休眠：审批请求绑在那个 agent 进程上，进程没了就答不成了。
+                e.isSessionInactive() ->
+                    onEvent(RemoteAgentEvent.Notify("warning", "远程会话已休眠，无法提交确认"))
+                else -> onEvent(RemoteAgentEvent.Notify("error", "确认提交失败：HTTP ${e.code}"))
+            }
+        } catch (t: Throwable) {
+            AndroidAgentLogger.warn("HAPI approval failed: ${t.javaClass.simpleName}")
+            onEvent(RemoteAgentEvent.Notify("error", "确认提交失败，请检查连接"))
+        }
+    }
+
+    /** 从本地待审批表里摘掉一条（服务端已经没有了），并重画界面。 */
+    private fun forgetRequest(id: String) {
+        if (pendingRequests[id] == null) return
+        pendingRequests = pendingRequests - id
+        emitSnapshot()
+    }
+
     /** 会话休眠 → resume 一次 → 用同一个 localId 重发一次。任一步失败即返回 false。 */
     private suspend fun resumeAndResend(
         http: HapiHttp,
@@ -693,10 +881,12 @@ private class HapiRemoteSession(
      */
     private suspend fun migrateActiveSession(from: String, to: String) {
         if (activeSessionId != from) return
+        // 换了 sessionId 就是另一条会话记录：待审批绑在旧的 agent 进程上，一并作废。
+        resetSessionScopedState()
         activeSessionId = to
         messages.clear()
-        sessionThinking = false
         onEvent(RemoteAgentEvent.Reset)
+        loadSessionState()
         loadLatestMessages()
         refreshSessions()
     }
@@ -733,19 +923,33 @@ private class HapiRemoteSession(
             if (messages.size == 0) loadLatestMessages()
             return
         }
+        // 进入任何一次重算之前先清干净：待审批表、版本闸门、提醒去重都属于旧会话，
+        // 留着会让新会话的界面挂着一张别人会话的确认卡。
+        resetSessionScopedState()
         activeSessionId = path
         messages.clear()
         // 没落位的乐观行属于上一个会话：留着会在新会话里凭空多出几个气泡。
         outbox.clear()
-        aborted = false
-        sessionActive = false
-        sessionThinking = false
-        sessionModelLabel = null
         onEvent(RemoteAgentEvent.Reset)
+        // 先对齐运行态再拉消息：快照里 running 与卡片都依赖 flavor / agentState，
+        // 反过来（先消息后状态）会让首屏的卡片晚一拍出现。
+        loadSessionState()
         loadLatestMessages()
         // 选中的会话可能已经被 hub 归档（active=false），此时发消息会 409；
         // 409 由 sendMessage 自动 resume，这里不必预先判断。
         refreshSessions()
+    }
+
+    /** 会话级缓存：切走就是另一段对话了，任何一项残留都会串味。 */
+    private fun resetSessionScopedState() {
+        sessionActive = false
+        sessionThinking = false
+        sessionModelLabel = null
+        sessionFlavor = null
+        pendingRequests = emptyMap()
+        agentStateVersion = 0L
+        notedQuestions.clear()
+        aborted = false
     }
 
     override suspend fun listSessions() {
@@ -756,6 +960,7 @@ private class HapiRemoteSession(
         connectJob.cancel()
         sessionsRefreshJob?.cancel()
         messagesRefreshJob?.cancel()
+        stateRefreshJob?.cancel()
         stream?.stop()
         stream = null
         _status.value = RemoteConnectionStatus.Disconnected
@@ -788,6 +993,9 @@ private fun kotlinx.serialization.json.JsonElement.textOrNull(): String? =
 
 private fun kotlinx.serialization.json.JsonElement.boolOrNull(): Boolean? =
     (this as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull
+
+private fun kotlinx.serialization.json.JsonElement.longOrNull(): Long? =
+    (this as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
 
 /** `messages-consumed` 顶层的 `localIds`；不是数组或元素不是字符串时返回空。 */
 private fun localIdsOf(envelope: HapiEnvelope): List<String> =

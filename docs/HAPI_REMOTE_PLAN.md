@@ -324,3 +324,70 @@ abort 掉的那个工具永远不会再回 `tool-call-result`，只靠「有 too
 - `messages-consumed` 的 `localIds` 是否覆盖「另一个客户端发的消息」未验证；目前只对
   自己账上的 id 做补拉。
 - `resume` 之后新会话是否重放旧转录本：不重放的话界面会从空白开始（当前按不重放处理）。
+
+## 13. S4 实现落地（已完成）
+
+代码：`agent/remote/hapi/HapiApproval.kt`（投影与回复体，纯逻辑），接线在 `HapiRemoteAdapter.kt`；
+`RemoteSessionStateHolder.setPrompt` 加了一条「同 id 重投不重置草稿」。
+
+### 13.1 权威来源只有一处
+
+待审批在 **`session.agentState.requests`**，不在消息流里。这不是选择题：hub 的
+`POST /permissions/:requestId/approve` 会拿 `agentState.requests[requestId]` 查表，不在表里
+直接 404。所以：
+
+- **id 必须是 requestId**（外层 Map 的键），不是工具卡上的 `toolCallId`——用后者一定 404，
+  而且失败在界面上看起来只是「点了没反应」。
+- 列表接口 `GET /api/sessions` **不返回** `agentState`，只有单会话详情 `GET /api/sessions/:id` 带。
+  所以切会话、断线重连这两条路要专门补拉一次详情，否则确认卡永远不出现。
+
+### 13.2 回复体形状由 flavor 决定
+
+`permissionReplyStyle` 是 hub 自己的概念，抄过来用：
+
+| flavor | 「始终允许」发什么 |
+|---|---|
+| `claude` | `{"allowTools":["Bash(ls -la)"]}`（Bash 精确到命令，其余是工具名） |
+| `codex` / `cursor` / `gemini` / `grok` / `kimi` / `copilot` / `opencode` | `{"decision":"approved_for_session"}` |
+| 其他（`pi` / `agy` / `dsh` / 未知） | **不给这个按钮** |
+
+未知 flavor 不发 `approved_for_session`：那个字段对它的 agent 可能毫无意义，发了等于
+「始终允许」实际退化成「允许一次」，而用户以为已经记住策略了。宁可少一个按钮。
+
+「允许一次」与「拒绝」都发**空体** `{}`：hub 的默认语义，它自家界面的主按钮也这么发。
+
+### 13.3 需要填答案的工具只提醒，不假装能答
+
+`AskUserQuestion` / `ask_user_question` / `CursorAskQuestion` / `request_user_input` 这一族
+要用 `answers` 回复，而 `answers` 的**键名**（问题文本？header？）没有权威来源，线上也没有
+选项结构可依赖。给一张带输入框的卡等于让用户白打一遍字，所以：
+
+- 不投影成确认卡（否则 `isWaitingForAnswer` 会把输入区占住）；
+- 用 `Notify("warning")` 提醒一次「去电脑上回答」，按 requestId 去重。
+
+计划模式三兄弟（`ExitPlanMode` / `exit_plan_mode` / `CursorCreatePlan`）**不在此列**：
+HAPI 在通知口径上把它们归到 input，但回复仍是 approve/deny，所以正常上按钮，只是不给
+「始终允许」——退出计划是一次性决定，不是一条可以记住的工具策略。
+
+提醒走 `Notify` 而不是 `SystemNote`：快照是整份重建，塞进转录本的通知活不过下一条消息。
+
+### 13.4 版本闸门与「不本地抢清」
+
+- `agentState` 是**整块替换**，且只在 `agentStateVersion` 前进时采纳。补丁会乱序到达
+  （重连补发、并发客户端），拿旧版本覆盖会把已经答过的确认重新弹回卡片上。
+- 提交成功后**不本地清卡**：等 hub 的 `session-updated` 把这条从 `requests` 里删掉。
+  抢着清会让「其实没答上」也看起来像成功了。
+- 但 404 要清：那条请求服务端已经没有了（多半在电脑上答过），留着会一直占住输入区。
+  这是唯一会主动作废本地卡片的路径。
+
+### 13.5 待真机确认 / 已知缺口
+
+- 整节 **没有真实报文样本**：手头那个 hub 会话从没触发过确认。字段名与语义全部取自
+  hub 自己的 zod schema 与它家界面源码（`requests: requestId → {tool, toolCallId?,
+  arguments, createdAt?}`、`decision: approved | approved_for_session | denied | abort`）。
+  真机跑到之后应补一份抓包，替换 `HapiFixtureDecodeTest` 里那三条手写帧。
+- `agentState` 显式 `null` 按「未知」处理（不清空）。若 hub 用 `null` 表示「已清空」，
+  卡片会留到用户点一次（那时 404 自愈）。宁可这样，也不要在「未知」时清掉一张真的卡。
+- `answers` 通道（AskUserQuestion 族）未实现，需要一份真实样本才能确定键名。
+- 多客户端并发：另一个客户端答完之后，我们靠 `session-updated` 收敛；如果那条补丁正好
+  落在断线窗口里，卡片会残留到下一次点击。

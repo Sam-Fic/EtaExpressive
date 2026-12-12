@@ -47,8 +47,9 @@ class RemoteProtocolRegistrationTest {
         // 能列会话、能切、能中断——S1 已经做到的部分。
         assertTrue(capabilities.supportsSessions)
         assertTrue(capabilities.supportsInterrupt)
-        // 审批、附件、新建会话、历史分页都还没接：声明成 true 会让界面给出点了没反应的控件。
-        assertFalse(capabilities.supportsPrompt)
+        // S4 接上了 `agentState.requests` → 确认卡，所以提问位可以声明为 true。
+        assertTrue(capabilities.supportsPrompt)
+        // 附件、新建会话、历史分页都还没接：声明成 true 会让界面给出点了没反应的控件。
         assertFalse(capabilities.supportsAttachments)
         assertFalse(capabilities.supportsNewSession)
         assertFalse(capabilities.supportsHistoryPaging)

@@ -1,5 +1,8 @@
 package io.github.mangi.eta.agent.remote.hapi
 
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -116,5 +119,66 @@ class HapiFixtureDecodeTest {
         assertNull(parseHapiEnvelope("不是 JSON"))
         assertNull(parseHapiEnvelope("""{"data":{"a":1}}"""))
         assertEquals("heartbeat", parseHapiEnvelope("""{"type":"heartbeat"}""")?.type)
+    }
+
+    // ─── 审批（S4）─────────────────────────────────────────────────────────────
+    //
+    // 这组没有抓包样本：手头那个 hub 会话没触发过确认。形状取自 hub 自己的 zod
+    // schema（`requests` 是 `requestId → {tool, toolCallId?, arguments, createdAt?}`），
+    // 真机跑到之后应该补一份真报文替换掉这几条。
+
+    @Test
+    fun decodesAgentStateFromSessionPatch() {
+        // `session-updated` 的补丁对象是会话的子集：按整条会话解，字段名对不上会立刻暴露。
+        val frame = """
+            {"type":"session-updated","sessionId":"s1","data":{
+              "agentStateVersion":7,
+              "agentState":{"requests":{"req-1":{
+                "tool":"Bash","toolCallId":"call_1","arguments":{"command":"ls -la"},
+                "createdAt":1797100157678}}},
+              "updatedAt":1797100157706}}
+        """.trimIndent()
+        val data = checkNotNull(checkNotNull(parseHapiEnvelope(frame)).body["data"]).jsonObject
+        val patch = hapiJson.decodeFromJsonElement(HapiSession.serializer(), data)
+
+        assertEquals(7L, patch.agentStateVersion)
+        val request = checkNotNull(patch.agentState?.requests?.get("req-1"))
+        assertEquals("Bash", request.tool)
+        assertEquals("call_1", request.toolCallId)
+        assertEquals(1797100157678L, request.createdAt)
+        assertEquals("ls -la", request.arguments?.jsonObject?.get("command")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun decodesSingleSessionResponse() {
+        val session = hapiJson
+            .decodeFromString(
+                HapiSessionResponse.serializer(),
+                """{"session":{"id":"s1","active":true,"agentStateVersion":3,"agentState":{"requests":{}}}}""",
+            )
+            .session
+
+        assertEquals("s1", session?.id)
+        assertEquals(true, session?.active)
+        assertEquals(emptyMap<String, HapiPermissionRequest>(), session?.agentState?.requests)
+    }
+
+    @Test
+    fun completedRequestsWithUnknownFieldsDoNotBreakDecoding() {
+        // 已答的请求会带 `status` / `decision`，我们不解它们——但上游多给字段绝不能抛，
+        // 一抛就是整条补丁作废，卡片永远消不掉。
+        val session = hapiJson
+            .decodeFromString(
+                HapiSessionResponse.serializer(),
+                """
+                {"session":{"id":"s1","agentState":{
+                  "requests":{},
+                  "completedRequests":{"r":{"tool":"Bash","status":"approved",
+                    "decision":"approved_for_session","completedAt":1797100157678}}}}}""".trimIndent(),
+            )
+            .session
+
+        assertTrue(session?.agentState?.requests?.isEmpty() == true)
+        assertEquals("Bash", session?.agentState?.completedRequests?.get("r")?.tool)
     }
 }

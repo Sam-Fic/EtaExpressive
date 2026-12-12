@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.remote.hapi
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -75,6 +76,13 @@ internal data class HapiSession(
     val pendingRequestsCount: Int = 0,
     val metadata: HapiSessionMetadata? = null,
     val model: String? = null,
+    /**
+     * 待审批状态的版本号。补丁可能乱序到达（重连补发、并发客户端），
+     * 用它挡住旧版本——拿旧版本覆盖会把已经答过的确认重新弹回卡片上。
+     */
+    val agentStateVersion: Long? = null,
+    /** 待审批请求。**只出现在单会话详情里**，列表接口不返回这一块。 */
+    val agentState: HapiAgentState? = null,
 )
 
 @Serializable
@@ -83,6 +91,43 @@ internal data class HapiSessionMetadata(
     val machineId: String = "",
     val flavor: String = "",
     val lifecycleState: String = "",
+)
+
+/**
+ * `session.agentState`：待审批请求的**唯一权威来源**。
+ *
+ * 提交审批时 hub 也拿它校验（`agentState.requests[requestId]` 不在里面就 404），
+ * 所以客户端必须读它，而不是从消息流里的工具卡猜。
+ */
+@Serializable
+internal data class HapiAgentState(
+    /** `requestId → 请求`。整块替换，不做字段级合并。 */
+    val requests: Map<String, HapiPermissionRequest>? = null,
+    val completedRequests: Map<String, HapiPermissionRequest>? = null,
+    val steeringActive: Boolean? = null,
+    val controlledByUser: Boolean? = null,
+)
+
+/**
+ * 一条待审批请求。
+ *
+ * 线上只有 `{tool, toolCallId, arguments, createdAt}` 四个字段——**没有** `id`（id 是
+ * 外层 Map 的键）、没有提示语、没有选项。所以「这张卡要问什么」只能由 [tool] 与
+ * [arguments] 现场拼出来，见 `HapiApproval`。
+ */
+@Serializable
+internal data class HapiPermissionRequest(
+    val tool: String = "",
+    val toolCallId: String? = null,
+    /** 工具入参原样；不同工具形状完全不同，交给 `HapiApproval` 挑字段。 */
+    val arguments: JsonElement? = null,
+    val createdAt: Long? = null,
+)
+
+/** `GET /api/sessions/:id`：`{ "session": {...} }`，比列表项多出 `agentState`。 */
+@Serializable
+internal data class HapiSessionResponse(
+    val session: HapiSession? = null,
 )
 
 /**
