@@ -478,6 +478,119 @@ class AgentRuntimeWireTest {
     }
 
     @Test
+    fun legacyDeviceDirectToolFlagStillNarrowsDeviceAndPersonalGroups() {
+        // MiAIPlus（超级小爱中转器）仍按 3.4.x 的键名发请求，且默认「终端和敏感工具」为关：
+        // 漏读这份旧契约会让它声明的「关」静默失效，运行时按用户默认值放行敏感工具。
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "run-miaiplus",
+            prompt = "整理今天的日程",
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://api.openai.com/v1",
+                apiKey = "test-key",
+                model = "gpt-test",
+                systemPrompt = "你是手机 Agent",
+            ),
+            images = emptyList(),
+        )
+        val legacyBundle = AgentRuntimeWire.toLegacyBundle(request, emptyHistoryDescriptor()).apply {
+            remove("device_tools")
+            remove("personal_tools")
+            putBoolean("device_direct_tools", true)
+            putBoolean("device_sensitive_read_tools", false)
+            putBoolean("device_sensitive_action_tools", false)
+            putBoolean("subagent_tools", true)
+            putBoolean("auto_compaction_enabled", true)
+        }
+
+        val config = AgentRuntimeWire.runRequestFromBundle(legacyBundle).config
+
+        assertEquals(true, config.deviceTools)
+        assertEquals(false, config.personalTools)
+    }
+
+    @Test
+    fun modernDeviceKeysWinOverLegacyOnes() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "run-modern",
+            prompt = "查看设备状态",
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://api.openai.com/v1",
+                apiKey = "test-key",
+                model = "gpt-test",
+                systemPrompt = "你是手机 Agent",
+                deviceTools = false,
+                personalTools = true,
+            ),
+            images = emptyList(),
+        )
+        val bundle = AgentRuntimeWire.toLegacyBundle(request, emptyHistoryDescriptor()).apply {
+            putBoolean("device_direct_tools", true)
+            putBoolean("device_sensitive_read_tools", false)
+        }
+
+        val config = AgentRuntimeWire.runRequestFromBundle(bundle).config
+
+        assertEquals(false, config.deviceTools)
+        assertEquals(true, config.personalTools)
+    }
+
+    @Test
+    fun headerOnlyDrainKeepsRunIdentityAndDropsResultBodies() {
+        val completed = AgentRuntimeWire.CompletedRun(
+            handoff = AgentRuntimeWire.EntryHandoff(
+                id = "run-miaiplus",
+                source = AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE,
+                payload = """{"type":"external_archive","version":1,"userText":"任务","conversationKey":"miaiplus:run-miaiplus","title":"任务"}""",
+            ),
+            result = AgentRuntimeWire.RunResult(
+                runId = "run-miaiplus",
+                ok = true,
+                content = "很长的回答正文",
+                reasoningContent = "推理",
+                transcript = listOf(
+                    AgentModelClient.ConversationMessage(role = "assistant", content = "很长的回答正文"),
+                ),
+            ),
+            createdAt = 1L,
+        )
+
+        val headers = AgentRuntimeWire.completedRunsToBundle(listOf(completed), headersOnly = true)
+        val entry = headers.getParcelableArrayList("results", android.os.Bundle::class.java)!!.single()
+        val result = entry.getBundle("result")!!
+
+        assertEquals("run-miaiplus", result.getString("run_id"))
+        assertEquals(true, result.getBoolean("ok"))
+        assertFalse(result.containsKey("content"))
+        assertFalse(result.containsKey("reasoning_content"))
+        assertFalse(result.containsKey("transcript_json"))
+        // 遗留清理靠 handoff 判归属，handoff 必须完整保留。
+        assertEquals(
+            "miaiplus:run-miaiplus",
+            AgentRuntimeWire.completedRunFromBundle(entry).let { decoded ->
+                AgentExternalArchivePayload.from(decoded.handoff.payload)!!.conversationKey
+            },
+        )
+
+        val full = AgentRuntimeWire.completedRunsToBundle(listOf(completed)).let { bundle ->
+            AgentRuntimeWire.completedRunFromBundle(
+                bundle.getParcelableArrayList("results", android.os.Bundle::class.java)!!.single(),
+            )
+        }
+        assertEquals("很长的回答正文", full.result.content)
+    }
+
+    @Test
+    fun completeResultRefsFlagIsReadFromDrainRequest() {
+        assertTrue(
+            AgentRuntimeWire.completeResultRefsFromBundle(
+                android.os.Bundle().apply { putBoolean("complete_result_refs", true) },
+            ),
+        )
+        assertFalse(AgentRuntimeWire.completeResultRefsFromBundle(android.os.Bundle()))
+        assertFalse(AgentRuntimeWire.completeResultRefsFromBundle(null))
+    }
+
+    @Test
     fun browserToolArgumentsSummaryOmitsSensitiveInputAndUrlParts() {
         val summary = AgentModelClient.summarizeBrowserToolArguments(
             """{"action":"type","url":"https://user:password@example.com/private?q=token#fragment","text":"secret input"}"""

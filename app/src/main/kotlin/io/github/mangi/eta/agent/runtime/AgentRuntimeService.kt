@@ -630,7 +630,12 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 }
 
                 AgentRuntimeWire.MSG_DRAIN_RESULTS -> {
-                    sendDrainedResults(msg.replyTo)
+                    // complete_result_refs：外部入口只要结果头（run_id + handoff）做遗留清理，
+                    // 不读正文。缺省为完整结果，保持既有入口行为。
+                    sendDrainedResults(
+                        msg.replyTo,
+                        headersOnly = AgentRuntimeWire.completeResultRefsFromBundle(msg.data),
+                    )
                 }
 
                 AgentRuntimeWire.MSG_XIAOMI_TOOLS_BRIDGE_RESULT -> {
@@ -824,18 +829,33 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         ) {
             val prepared = runCatching {
                 val request = AgentRuntimeImageTransfer.materialize(incoming)
-                if (!AgentRuntimeRequestConfigResolver.requiresRuntimeConfig(request)) {
-                    request
-                } else {
-                    // 账号登录的令牌只在本进程解密，绝不能从调用方的 Bundle 读取。
-                    val runtimeConfig = runBlocking {
-                        RuntimeConfigRepository.oauthRuntimeConfigFor(
-                            providerId = request.config.providerId,
-                            authMode = request.config.authMode,
-                            modelName = request.config.model,
+                when {
+                    // 外部 Agent 只发任务、不带模型凭证：由本进程按用户当前选择接上模型与提示词。
+                    // 仅替换服务商/模型/提示词，入口声明的工具组仍只做收紧（见 AgentRuntimePolicy）。
+                    AgentRuntimeRequestConfigResolver.requiresSavedRuntimeConfig(request) -> {
+                        val saved = runBlocking { RuntimeConfigRepository.currentRuntimeConfig() }
+                            ?: throw RuntimeConfigUnavailableException()
+                        AndroidAgentLogger.info(
+                            "Agent runtime external entry uses saved model: " +
+                                "source=${request.handoff?.source.orEmpty()} " +
+                                "provider=${saved.providerId}",
                         )
-                    } ?: throw RuntimeConfigUnavailableException()
-                    AgentRuntimeRequestConfigResolver.applyRuntimeConfig(request, runtimeConfig)
+                        AgentRuntimeRequestConfigResolver.applySavedRuntimeConfig(request, saved)
+                    }
+
+                    // 账号登录的令牌只在本进程解密，绝不能从调用方的 Bundle 读取。
+                    AgentRuntimeRequestConfigResolver.requiresRuntimeConfig(request) -> {
+                        val runtimeConfig = runBlocking {
+                            RuntimeConfigRepository.oauthRuntimeConfigFor(
+                                providerId = request.config.providerId,
+                                authMode = request.config.authMode,
+                                modelName = request.config.model,
+                            )
+                        } ?: throw RuntimeConfigUnavailableException()
+                        AgentRuntimeRequestConfigResolver.applyRuntimeConfig(request, runtimeConfig)
+                    }
+
+                    else -> request
                 }
             }
             mainHandler.post {
@@ -1408,14 +1428,14 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         }
     }
 
-    private fun sendDrainedResults(replyTo: Messenger?) {
+    private fun sendDrainedResults(replyTo: Messenger?, headersOnly: Boolean = false) {
         if (replyTo == null) return
         resultWorker.submit {
             if (destroyed) return@submit
             val results = AgentRuntimeResultStore.list(applicationContext)
             if (destroyed) return@submit
             val msg = Message.obtain(null, AgentRuntimeWire.MSG_DRAIN_RESULTS_RESPONSE)
-            msg.data = AgentRuntimeWire.completedRunsToBundle(results)
+            msg.data = AgentRuntimeWire.completedRunsToBundle(results, headersOnly = headersOnly)
             replyTo.send(msg)
         }
     }

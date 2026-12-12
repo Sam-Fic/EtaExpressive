@@ -234,6 +234,20 @@ internal object AgentRuntimeWire {
     private const val KEY_SCREEN_TOOLS = "screen_tools"
     private const val KEY_DEVICE_TOOLS = "device_tools"
     private const val KEY_PERSONAL_TOOLS = "personal_tools"
+    /**
+     * 3.4.x 时代的设备工具键名，只在现代键缺失时兜底读取。
+     *
+     * 外部集成（MiAIPlus 的超级小爱中转器）仍按这份旧契约发请求：`device_direct_tools`
+     * 对应设备组（直达+写操作），`device_sensitive_read_tools` 对应个人数据组
+     * （短信、联系人、通话记录、日志等敏感读取）。漏读会让入口声明的「关」静默失效，
+     * 即入口以为自己没开敏感工具，运行时却按用户默认值放行。
+     */
+    private const val LEGACY_DEVICE_DIRECT_TOOLS = "device_direct_tools"
+    private const val LEGACY_DEVICE_SENSITIVE_READ_TOOLS = "device_sensitive_read_tools"
+    // 旧契约另有 device_sensitive_action_tools（敏感写操作）。本模块把直达与写操作合并在同一个
+    // 设备组里，无法按粒度拆分；入口若只开写操作、关直达，就按「关」处理——这条路径只会收紧。
+    /** 入口只要结果头（run_id／终态），不要回答正文、推理与 transcript。 */
+    private const val KEY_COMPLETE_RESULT_REFS = "complete_result_refs"
     private const val KEY_THINKING_ENABLED = "thinking_enabled"
     private const val KEY_SUPPORTS_VISION = "supports_vision"
     private const val KEY_SUPPORTS_VIDEO = "supports_video"
@@ -661,12 +675,16 @@ internal object AgentRuntimeWire {
                 } else {
                     true
                 },
-                deviceTools = if (bundle.containsKey(KEY_DEVICE_TOOLS)) {
-                    bundle.getBoolean(KEY_DEVICE_TOOLS)
-                } else {
-                    true
-                },
-                personalTools = bundle.getBoolean(KEY_PERSONAL_TOOLS, false),
+                deviceTools = bundle.booleanFlag(
+                    KEY_DEVICE_TOOLS,
+                    LEGACY_DEVICE_DIRECT_TOOLS,
+                    default = true,
+                ),
+                personalTools = bundle.booleanFlag(
+                    KEY_PERSONAL_TOOLS,
+                    LEGACY_DEVICE_SENSITIVE_READ_TOOLS,
+                    default = false,
+                ),
                 thinkingEnabled = bundle.getBoolean(KEY_THINKING_ENABLED),
                 supportsVision = bundle.getBoolean(KEY_SUPPORTS_VISION, false),
                 supportsVideo = bundle.getBoolean(KEY_SUPPORTS_VIDEO, false),
@@ -828,10 +846,14 @@ internal object AgentRuntimeWire {
         putString(KEY_RUN_ID, runId)
         putBoolean(KEY_OK, ok)
         putBoolean(KEY_VIRTUAL_DELIVERY_COMPLETED, virtualDeliveryCompleted)
+        headersOnly: Boolean = false,
         putString(
             KEY_CONTENT,
             content.boundedText(
                 if (compactForDrain) MAX_DRAIN_CONTENT_CHARS else MAX_RESULT_CONTENT_CHARS
+        // 只要结果头的调用方（遗留结果清理）不读正文：省掉正文、推理与 transcript，
+        // 让一页 8 条结果稳住 Binder 事务预算，长会话也不会把清理请求顶爆。
+        if (headersOnly) return@apply
             ),
         )
         putString(
@@ -863,9 +885,12 @@ internal object AgentRuntimeWire {
 
     fun toBundle(completedRun: CompletedRun): Bundle = completedRun.toBundle(compactForDrain = false)
 
-    private fun CompletedRun.toBundle(compactForDrain: Boolean): Bundle = Bundle().apply {
+    private fun CompletedRun.toBundle(
+        compactForDrain: Boolean,
+        headersOnly: Boolean = false,
+    ): Bundle = Bundle().apply {
         putBundle(KEY_HANDOFF, toBundle(handoff))
-        putBundle(KEY_RESULT, result.toBundle(compactForDrain))
+        putBundle(KEY_RESULT, result.toBundle(compactForDrain, headersOnly = headersOnly))
         putLong(KEY_CREATED_AT, createdAt)
     }
 
@@ -876,10 +901,19 @@ internal object AgentRuntimeWire {
             createdAt = bundle.getLong(KEY_CREATED_AT)
         )
 
-    fun completedRunsToBundle(results: List<CompletedRun>): Bundle = Bundle().apply {
+    /**
+     * 未确认结果的一页。
+     *
+     * [headersOnly] 来自请求里的 `complete_result_refs`：外部入口（MiAIPlus）只用 run_id
+     * 与 handoff 判断哪条是自己的遗留结果并确认，不读正文，因此不必为它编码正文。
+     */
+    fun completedRunsToBundle(
+        results: List<CompletedRun>,
+        headersOnly: Boolean = false,
+    ): Bundle = Bundle().apply {
         putParcelableArrayList(
             KEY_RESULTS,
-            ArrayList(results.map { it.toBundle(compactForDrain = true) }),
+            ArrayList(results.map { it.toBundle(compactForDrain = true, headersOnly = headersOnly) }),
         )
     }
 
@@ -887,6 +921,9 @@ internal object AgentRuntimeWire {
         bundle.getParcelableArrayList(KEY_RESULTS, Bundle::class.java)
             .orEmpty()
             .map(::completedRunFromBundle)
+    fun completeResultRefsFromBundle(bundle: Bundle?): Boolean =
+        bundle?.getBoolean(KEY_COMPLETE_RESULT_REFS, false) == true
+
 
     fun ackBundle(runId: String): Bundle = Bundle().apply {
         putString(KEY_RUN_ID, runId)
@@ -1552,6 +1589,14 @@ internal object AgentRuntimeWire {
 
     private fun Bundle.optionalInt(key: String): Int? =
         if (containsKey(key)) getInt(key) else null
+
+    /** 现代键优先；只发过 3.4.x 旧键的入口按旧键取值，两键都缺席时才落到默认值。 */
+    private fun Bundle.booleanFlag(modernKey: String, legacyKey: String, default: Boolean): Boolean =
+        when {
+            containsKey(modernKey) -> getBoolean(modernKey)
+            containsKey(legacyKey) -> getBoolean(legacyKey)
+            else -> default
+        }
 
     private fun validatedXiaomiToolsBridgeCatalog(raw: String?): String {
         val value = raw.orEmpty()
