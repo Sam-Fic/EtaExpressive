@@ -54,7 +54,8 @@ import io.github.mangi.eta.ui.haptics.TouchHaptics
 internal fun TopBarOverflowMenu(
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onRefreshKimiWeb: () -> Unit,
@@ -136,7 +137,8 @@ internal fun TopBarMenuItems(
     dismiss: () -> Unit,
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -179,7 +181,7 @@ internal fun TopBarMenuItems(
     // 条目总数与各段起点按实际显示的行算，隐藏段落后首行 / 末行的圆角仍落在真正的首尾行上。
     val sectionFirstCount = if (showSearchHistory) 2 else 1
     val sectionSecondCount = if (showAgentCapability) 2 else 1
-    val sectionThirdCount = 5
+    val sectionThirdCount = if (kimiWebLabel != null) 5 else 4
     val sectionFourthCount = if (showConversationTools) 3 else 0
     val sectionFifthCount = if (showTrash) 1 else 0
     val sectionSixthCount = if (canStopKimiWeb) 1 else 0
@@ -299,16 +301,19 @@ internal fun TopBarMenuItems(
             ) {
                 Icon(Icons.Rounded.AccountTree, contentDescription = null)
             }
-            TopBarMenuItem(
-                text = kimiWebLabel,
-                index = thirdSectionStart + 4,
-                count = itemCount,
-                onClick = { dismiss(); onLaunchKimiWeb() },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kimi_code),
-                    contentDescription = null,
-                )
+            // 未安装时（label 为 null）整行不出现：安装入口已统一收进「设置 → Linux 环境」。
+            if (kimiWebLabel != null) {
+                TopBarMenuItem(
+                    text = kimiWebLabel,
+                    index = thirdSectionStart + 4,
+                    count = itemCount,
+                    onClick = { dismiss(); onLaunchKimiWeb() },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_kimi_code),
+                        contentDescription = null,
+                    )
+                }
             }
         }
 

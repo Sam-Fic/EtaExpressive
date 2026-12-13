@@ -85,7 +85,8 @@ internal fun Material3HomeTopBar(
     onBackToConsole: () -> Unit = {},
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,

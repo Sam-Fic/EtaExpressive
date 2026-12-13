@@ -19,6 +19,14 @@ internal data class KimiWebUiState(
         KimiWebPhase.RUNNING -> R.string.capability_kimi_open
         KimiWebPhase.FAILED -> R.string.capability_kimi_retry
     })
+
+    /**
+     * 顶栏菜单行文案：未安装时返回 null，菜单不渲染该行。
+     * Kimi 的安装入口统一收进「设置 → Linux 环境 → 可选工具」，
+     * 顶栏只保留装好之后的快捷启动，避免菜单里出现伪安装入口。
+     */
+    fun menuLabel(context: Context): String? =
+        if (phase == KimiWebPhase.NOT_INSTALLED) null else actionLabel(context)
 }
 
 /**
