@@ -131,6 +131,21 @@ internal data class HapiSessionResponse(
 )
 
 /**
+ * `POST /api/sessions/:id/upload` 的响应。
+ *
+ * 成功只有 `{"success":true,"path":"/tmp/hapi-blobs/<sid>-<rand>/<ts>-<uuid>-<name>"}`——
+ * **没有 id、没有 size、没有原始文件名**，落盘名是服务端改写的。失败是
+ * `{"success":false,"error":"…"}`，且 [HapiHttp] 已经把非 2xx 变成异常，所以这里
+ * 只可能遇到「2xx 但 success=false」。
+ */
+@Serializable
+internal data class HapiUploadResponse(
+    val success: Boolean = false,
+    val path: String? = null,
+    val error: String? = null,
+)
+
+/**
  * SSE 一帧的通用外壳。
  *
  * 这里刻意只用 `JsonObject` 而不为每种类型建 DTO：HAPI 的 `data` 字段**不统一**

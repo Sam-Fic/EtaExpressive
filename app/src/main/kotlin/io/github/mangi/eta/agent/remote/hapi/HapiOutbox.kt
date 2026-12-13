@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.remote.hapi
 
+import io.github.mangi.eta.agent.remote.RemoteAttachment
+
 /**
  * 已发出、但还没在消息流里落位的用户消息。
  *
@@ -37,6 +39,14 @@ internal class HapiOutbox(
         val localId: String,
         val text: String,
         val at: Long,
+        /**
+         * 随这条消息发出的附件。
+         *
+         * 存下来是因为**乐观行要显示图片**：HAPI 把附件只放在 agent 的输入块里，
+         * 落表之后回来的那条消息里通常没有图片数据——不留一份在这儿，用户发完图
+         * 就看不到自己发过什么了。
+         */
+        val attachments: List<RemoteAttachment> = emptyList(),
     )
 
     /** 插入顺序即发出顺序，[pending] 依赖它。 */
@@ -48,10 +58,15 @@ internal class HapiOutbox(
     val size: Int get() = byLocalId.size
 
     /** 记下一条刚发出的消息。同 id 重记按新内容覆盖（重发同一 localId 是幂等语义）。 */
-    fun record(localId: String, text: String, at: Long) {
+    fun record(
+        localId: String,
+        text: String,
+        at: Long,
+        attachments: List<RemoteAttachment> = emptyList(),
+    ) {
         if (localId.isBlank()) return
         byLocalId.remove(localId)
-        byLocalId[localId] = Entry(localId, text, at)
+        byLocalId[localId] = Entry(localId, text, at, attachments)
         while (byLocalId.size > capacity) {
             val oldest = byLocalId.keys.first()
             byLocalId.remove(oldest)

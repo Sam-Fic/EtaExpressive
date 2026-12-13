@@ -124,6 +124,26 @@ class HapiOutboxTest {
     }
 
     @Test
+    fun anAttachmentOnlyMessageStillShowsItsAttachmentWithoutAnEmptyTextBubble() {
+        // 只发一张图时 text 是空串：留成 "" 会让界面画一个空气泡，抹成 null 才对。
+        val outbox = HapiOutbox()
+        val image = io.github.mangi.eta.agent.remote.RemoteAttachment(
+            id = "/tmp/hapi-blobs/s1-x/1-abc-a.png",
+            name = "a.png",
+            kind = "image",
+            mimeType = "image/png",
+            size = 1024L,
+            url = "/tmp/hapi-blobs/s1-x/1-abc-a.png",
+        )
+        outbox.record("eta-1", "", 5_000L, listOf(image))
+
+        val turn = HapiDecode.transcript(emptyList(), outbox.pending(5_100L)).single()
+
+        assertEquals(null, turn.text)
+        assertEquals(listOf("a.png"), turn.attachments.map { it.name })
+    }
+
+    @Test
     fun reconcilingSwapsTheOptimisticTurnForTheRealOneWithoutDuplicatingIt() {
         val outbox = HapiOutbox()
         outbox.record("eta-1", "你好", 5_000L)

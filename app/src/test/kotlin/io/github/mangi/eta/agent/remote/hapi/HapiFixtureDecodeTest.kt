@@ -1,8 +1,10 @@
 package io.github.mangi.eta.agent.remote.hapi
 
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -180,5 +182,94 @@ class HapiFixtureDecodeTest {
 
         assertTrue(session?.agentState?.requests?.isEmpty() == true)
         assertEquals("Bash", session?.agentState?.completedRequests?.get("r")?.tool)
+    }
+
+    // ─── 附件 / 文件 / 机器（S5）───────────────────────────────────────────────
+    //
+    // 这一组全是**真 hub 抓包**（0.37.3，本机 127.0.0.1:3006），脱敏后落在
+    // `resources/hapi/`。与 S4 那三条手写帧不同，这些字段名不该再靠猜。
+
+    @Test
+    fun decodesUploadResponseIntoAPath() {
+        val raw = fixture("upload_response.json")
+        val path = checkNotNull(HapiAttachments.uploadedPath(raw)) { "真实上传响应里应有 path" }
+
+        assertTrue("落盘路径在 hub 的上传目录下：$path", path.startsWith("/tmp/hapi-blobs/"))
+        // 服务端会把落盘名改写成 `<ts>-<uuid>-<原名>`，所以原始文件名必须我们自己留——
+        // 从 path 反推只会得到一个带时间戳的名字。
+        assertTrue("落盘名带服务端前缀：$path", path.substringAfterLast('/').contains("-eta-probe.txt"))
+        assertTrue(path.substringAfterLast('/').substringBefore("-eta-probe.txt").isNotBlank())
+    }
+
+    @Test
+    fun filesListingCarriesBothTheNameAndTheDirectoryPart() {
+        val obj = hapiJson.parseToJsonElement(fixture("files_response.json")).jsonObject
+        assertEquals(true, obj["success"]?.jsonPrimitive?.content?.toBoolean())
+        val files = checkNotNull(obj["files"]).jsonArray
+        assertTrue(files.isNotEmpty())
+
+        // `fileName` 是最后一段、`filePath` 是目录段：两者拆开给，界面不用自己 split。
+        val nested = files.map { it.jsonObject }.first { it["filePath"]?.jsonPrimitive?.content?.isNotEmpty() == true }
+        val name = nested.getValue("fileName").jsonPrimitive.content
+        val dir = nested.getValue("filePath").jsonPrimitive.content
+        assertEquals("$dir/$name", nested.getValue("fullPath").jsonPrimitive.content)
+    }
+
+    @Test
+    fun singleFileContentIsBase64WithItsSize() {
+        val obj = hapiJson.parseToJsonElement(fixture("file_response.json")).jsonObject
+        assertEquals(true, obj["success"]?.jsonPrimitive?.content?.toBoolean())
+        val decoded = java.util.Base64.getDecoder().decode(obj.getValue("content").jsonPrimitive.content)
+        assertEquals("# readme\n", String(decoded))
+        assertEquals(decoded.size.toLong(), obj.getValue("size").jsonPrimitive.longOrNull)
+        assertNotNull(obj["modified"])
+    }
+
+    @Test
+    fun directoryListingPutsDirectoriesFirst() {
+        val entries = hapiJson.parseToJsonElement(fixture("directory_response.json"))
+            .jsonObject.getValue("entries").jsonArray.map { it.jsonObject }
+        assertTrue("真实目录里有子目录与文件各一", entries.size >= 2)
+        val firstFile = entries.indexOfFirst { it["type"]?.jsonPrimitive?.content == "file" }
+        val lastDir = entries.indexOfLast { it["type"]?.jsonPrimitive?.content == "directory" }
+        assertTrue("真实样本里应同时有目录与文件", firstFile >= 0 && lastDir >= 0)
+        assertTrue("目录应排在文件之前", lastDir < firstFile)
+    }
+
+    @Test
+    fun gitStatusFailureStillCarriesTheRawCommandOutput() {
+        // hub 不做解析：成功给 git 原文，失败给 exitCode + stderr。
+        // 拿 `success` 一个字段判断会丢掉「为什么失败」，而那正是界面上唯一能说清的部分。
+        val obj = hapiJson.parseToJsonElement(fixture("git_status_error.json")).jsonObject
+        assertEquals(false, obj["success"]?.jsonPrimitive?.content?.toBoolean())
+        assertEquals(128L, obj["exitCode"]?.jsonPrimitive?.longOrNull)
+        assertTrue(obj.getValue("stderr").jsonPrimitive.content.contains("not a git repository"))
+        assertTrue(obj.getValue("error").jsonPrimitive.content.contains("git status --porcelain=v2"))
+    }
+
+    @Test
+    fun machineListCarriesWorkspaceRootsAndAgentFlavors() {
+        val machine = hapiJson.parseToJsonElement(fixture("machines.json"))
+            .jsonObject.getValue("machines").jsonArray.first().jsonObject
+        val metadata = machine.getValue("metadata").jsonObject
+
+        assertTrue("新建会话只允许在 workspaceRoots 下选目录", metadata.getValue("workspaceRoots").jsonArray.isNotEmpty())
+        assertEquals(true, machine["active"]?.jsonPrimitive?.content?.toBoolean())
+
+        // agent 列表来自该 runner 自报，不能写死：换台机器这份表就不同。
+        val flavors = machine.getValue("runnerState").jsonObject
+            .getValue("capabilities").jsonObject
+            .getValue("agentConfigs").jsonArray
+            .map { it.jsonObject.getValue("flavor").jsonPrimitive.content }
+        assertTrue("真实 runner 应报出 claude 与 codex：$flavors", flavors.containsAll(listOf("claude", "codex")))
+    }
+
+    @Test
+    fun machineDirectoryListingMarksGitRepos() {
+        // 会话级 `directory` 没有 `isGitRepo`，机器级多了这一位——建会话选目录全靠它打标。
+        val entries = hapiJson.parseToJsonElement(fixture("list_directory_response.json"))
+            .jsonObject.getValue("entries").jsonArray.map { it.jsonObject }
+        assertTrue(entries.isNotEmpty())
+        assertTrue("每个条目都应带 isGitRepo", entries.all { it.containsKey("isGitRepo") })
     }
 }

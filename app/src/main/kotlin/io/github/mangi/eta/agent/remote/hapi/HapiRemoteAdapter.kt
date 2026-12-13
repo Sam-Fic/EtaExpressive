@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.remote.hapi
 
 import io.github.mangi.eta.agent.remote.RemoteAgentEvent
 import io.github.mangi.eta.agent.remote.RemoteAgentProtocolAdapter
+import io.github.mangi.eta.agent.remote.RemoteAttachment
 import io.github.mangi.eta.agent.remote.RemoteCapabilities
 import io.github.mangi.eta.agent.remote.RemoteConnectionStatus
 import io.github.mangi.eta.agent.remote.RemoteConnectionSupervisor
@@ -27,11 +28,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 
 /**
@@ -60,8 +59,9 @@ internal class HapiRemoteAdapter : RemoteAgentProtocolAdapter {
         supportsSessions = true,
         // 模型切换要按 session 的 flavor 走不同的 model 列表，暂不支持。
         supportsModelSwitch = false,
-        // 附件（S5）走 base64 单发，未接。
-        supportsAttachments = false,
+        // 附件（S5）：`POST /sessions/:id/upload` 收 base64，回落盘 path；发消息时
+        // `attachments[]` 带的就是这串 path，hub 自己去读文件。
+        supportsAttachments = true,
         supportsInterrupt = true,
         // 历史分页：`latest` 首页已接（S2），但往回翻页的**请求参数名**未实测——
         // `nextBeforeSeq`/`nextBeforeAt` 是响应里的游标，不能倒推查询参数。
@@ -180,6 +180,20 @@ private class HapiRemoteSession(
 
     /** 已经提醒过「去电脑上回答」的请求 id，避免每次重算都再弹一次。 */
     private val notedQuestions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * 上传过的附件：`path → 原始文件名 / mime / 大小`。
+     *
+     * key 是**服务端回落盘路径**，也就是 `uploadAttachment` 返回给界面的 id。发消息时
+     * 要用它拼 `attachments[]`（hub 的 schema 要求 `{id, filename, mimeType, size, path}`
+     * 全在），而 path 里那个文件名已经被服务端改写成 `<ts>-<uuid>-<原名>`，
+     * 反推不回原始名字。
+     *
+     * 只活在这条连接里：上传落点（`/tmp/hapi-blobs/…`）本身也会被系统 tmp 清理，
+     * 不是长期存储。找不到就说明这条附件过期了，宁可让用户重选，也不要发一个
+     * 服务端读不到的路径过去。
+     */
+    private val uploads = LinkedHashMap<String, HapiUploadedFile>()
 
     private var sessionsRefreshJob: Job? = null
     private var messagesRefreshJob: Job? = null
@@ -703,8 +717,6 @@ private class HapiRemoteSession(
      * 所以必须搬导航（见 [migrateActiveSession]）。
      */
     override suspend fun sendMessage(text: String, attachmentIds: List<String>): Boolean {
-        // 附件走 base64 单发（S5），现在明确拒绝而不是静默丢掉内容。
-        if (attachmentIds.isNotEmpty()) return false
         val http = http ?: return false
         val auth = auth ?: return false
         val sessionId = activeSessionId
@@ -713,19 +725,28 @@ private class HapiRemoteSession(
             return false
         }
 
+        // 附件 id 就是上传返回的 path。表里缺一条就不发：hub 只认本会话上传目录里的
+        // 路径，发一个它读不到的过去，用户看到的是消息发出去了、图却没到。
+        val files = attachmentIds.mapNotNull { uploads[it] }
+        if (files.size != attachmentIds.size) {
+            onEvent(RemoteAgentEvent.SystemNote("附件已失效，请重新选择后再发"))
+            return false
+        }
+        if (text.isBlank() && files.isEmpty()) return false
+
         // localId 只生成一次：休眠恢复之后要用**同一个**重发。万一第一次其实已经入表，
         // 同一个 localId 让服务端认出是同一条，不会写出两条一模一样的消息。
         val localId = "eta-${System.currentTimeMillis()}-${localIdSeq++}"
-        outbox.record(localId, text, System.currentTimeMillis())
+        outbox.record(localId, text, System.currentTimeMillis(), files.map { it.toRemoteAttachment() })
         aborted = false
         // 立刻把乐观行并进快照：不这么做，下一条别人的消息到达时整份重建会把它抹掉。
         emitSnapshot()
 
         return try {
-            postMessage(http, auth, sessionId, text, localId)
+            postMessage(http, auth, sessionId, text, localId, files)
             true
         } catch (e: HapiHttpException) {
-            if (e.isSessionInactive() && resumeAndResend(http, auth, sessionId, text, localId)) {
+            if (e.isSessionInactive() && resumeAndResend(http, auth, sessionId, text, localId, files)) {
                 true
             } else {
                 if (e.isSessionInactive()) {
@@ -750,12 +771,13 @@ private class HapiRemoteSession(
         sessionId: String,
         text: String,
         localId: String,
+        attachments: List<HapiUploadedFile> = emptyList(),
     ) {
-        val body = buildJsonObject {
-            put("text", text)
-            put("localId", localId)
-        }.toString()
-        http.postJson(listOf("api", "sessions", sessionId, "messages"), auth, body)
+        http.postJson(
+            listOf("api", "sessions", sessionId, "messages"),
+            auth,
+            HapiAttachments.messageBody(text, localId, attachments),
+        )
     }
 
     /** 发送失败：把乐观行撤掉，界面那句话已经由 state holder 说了。 */
@@ -763,6 +785,72 @@ private class HapiRemoteSession(
         outbox.reconcile(localId)
         emitSnapshot()
     }
+
+    // ─── 附件 ───────────────────────────────────────────────────────────────
+
+    /**
+     * 上传一个附件，返回它的**落盘路径**——这串路径同时就是之后发消息时用的 id。
+     *
+     * 三点和别的协议不同，都是实测出来的：
+     *
+     * 1. **体是 base64 一个字段**，不是 multipart；`filename`/`mimeType` 都必填且非空
+     *    （空 mime 直接 `400 Invalid body`）。
+     * 2. **返回里只有 path**，没有 id、没有 size，落盘名还被服务端改写成
+     *    `<ts>-<uuid>-<原名>`。所以原始文件名必须由我们自己留着（[uploads]），
+     *    否则界面只能显示一串乱码名。
+     * 3. **上限 50 MiB**，而且这同一份预算在发消息时被整条 prompt 的所有附件共享。
+     *    在本地先拦一次，比让服务端回一句 `File too large (max 50MB)` 更好定位。
+     *
+     * 失败一律抛：调用方（`RemoteCoordinator.attachImage`）用 `runCatching` 包着，
+     * 拿到 null 会走「附件读取失败」那条提示。
+     */
+    override suspend fun uploadAttachment(name: String, mime: String, bytes: ByteArray): String {
+        val http = http ?: error("尚未连接 hub")
+        val auth = auth ?: error("尚未连接 hub")
+        val sessionId = activeSessionId ?: error("还没有选中的远程会话")
+        if (bytes.size > HapiAttachments.MAX_BYTES) {
+            onEvent(RemoteAgentEvent.Notify("error", "附件超过 50 MB，hub 不接受"))
+            error("attachment too large: ${bytes.size}")
+        }
+        val raw = http.postJson(
+            listOf("api", "sessions", sessionId, "upload"),
+            auth,
+            HapiAttachments.uploadBody(name, mime, bytes),
+        )
+        val path = HapiAttachments.uploadedPath(raw)
+            ?: error("upload rejected: ${HapiAttachments.errorMessage(raw)}")
+        uploads[path] = HapiUploadedFile(
+            filename = HapiAttachments.fileName(name),
+            mimeType = HapiAttachments.mimeType(mime),
+            size = bytes.size.toLong(),
+            path = path,
+        )
+        return path
+    }
+
+    /**
+     * 不实现下载。
+     *
+     * 上传落点在 `/tmp/hapi-blobs/…`，落在会话工作目录**之外**——而唯一能读文件的
+     * `GET /api/sessions/:id/file?path=` 会拒掉工作目录外的路径（实测
+     * `Access denied: … is outside the working directory`）。所以没有一条合法通路
+     * 能把这些字节取回来；装作能读只会在界面上留一堆破图。
+     *
+     * 之所以要显式覆盖：默认实现抛的是「这协议不支持附件」，而这里附件是支持的，
+     * 差的只是「回读」这一半，说清楚才不会让人以为附件根本没接。
+     */
+    override suspend fun fetchAttachment(id: String): ByteArray =
+        throw UnsupportedOperationException("HAPI 的上传目录在会话工作目录之外，没有回读通路")
+
+    /** 附件在界面侧的形态：`kind=image` 才会被画成图，其余是文件条。 */
+    private fun HapiUploadedFile.toRemoteAttachment(): RemoteAttachment = RemoteAttachment(
+        id = path,
+        name = filename,
+        kind = if (mimeType.startsWith("image/")) "image" else "file",
+        mimeType = mimeType,
+        size = size,
+        url = path,
+    )
 
     /**
      * 回答一条待审批。
@@ -828,10 +916,11 @@ private class HapiRemoteSession(
         sessionId: String,
         text: String,
         localId: String,
+        attachments: List<HapiUploadedFile> = emptyList(),
     ): Boolean {
         val resumedId = resumeSession(http, auth, sessionId) ?: return false
         return try {
-            postMessage(http, auth, resumedId, text, localId)
+            postMessage(http, auth, resumedId, text, localId, attachments)
             true
         } catch (e: HapiHttpException) {
             AndroidAgentLogger.warn("HAPI resend failed: HTTP ${e.code} ${e.body.take(120)}")
@@ -949,6 +1038,8 @@ private class HapiRemoteSession(
         pendingRequests = emptyMap()
         agentStateVersion = 0L
         notedQuestions.clear()
+        // 附件是按会话目录存的（上传落点由服务端按 session 分），切会话就不该再认。
+        uploads.clear()
         aborted = false
     }
 

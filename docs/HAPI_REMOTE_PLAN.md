@@ -391,3 +391,101 @@ HAPI 在通知口径上把它们归到 input，但回复仍是 approve/deny，�
 - `answers` 通道（AskUserQuestion 族）未实现，需要一份真实样本才能确定键名。
 - 多客户端并发：另一个客户端答完之后，我们靠 `session-updated` 收敛；如果那条补丁正好
   落在断线窗口里，卡片会残留到下一次点击。
+
+## 14. S5 取证（已完成，真 hub 实测）
+
+环境：hub `0.37.3`，本机 `127.0.0.1:3006`。除 git 成功分支（会话目录恰好不是 git 仓库）外，
+下面每一条都是对着活 hub 跑出来的，不是从二进制读出来的。
+
+### 14.1 端点与实测形状
+
+| 端点 | 请求 | 实测响应 |
+|---|---|---|
+| `POST /api/sessions/:id/upload` | `{filename(1..255), content(base64), mimeType(1..255)}`，三者必填 | `{"success":true,"path":"/tmp/hapi-blobs/<sid>-<rand>/<ts>-<uuid>-<name>"}` |
+| `POST /api/sessions/:id/upload/delete` | `{path}` | `{"success":true}`；路径不在本会话上传目录内则 `{success:false,error:"Invalid upload path"}` |
+| `POST /api/sessions/:id/uploads` | `{filename, size, mimeType}` 分块上传第一步 | `{success, uploadId, chunkSize}` |
+| `GET /api/sessions/:id/files?query=&limit=` | 默认 `limit=200` | `{"success":true,"files":[{"fileName","filePath","fullPath","fileType":"file","size","modified"}],"pathSearch":true}` |
+| `GET /api/sessions/:id/file?path=&maxBytes=` | `maxBytes` 上限 10 MiB | `{"success":true,"content":"<base64>","size":11,"modified":…}`；越界 `{success:false,error:"Access denied: …"}` |
+| `GET /api/sessions/:id/directory?path=` | `path` 可空＝工作目录 | `{"success":true,"entries":[{"name","type":"directory|file|other","size","modified"}]}`，已按目录优先 + 名字排序 |
+| `GET /api/sessions/:id/git-status` | — | `{success,stdout,stderr,exitCode}`，`stdout` 是 `git status --porcelain=v2 --branch --untracked-files=all` 的**原文** |
+| `GET /api/sessions/:id/git-diff-numstat?staged=` | `staged=true/false` | `git diff [--cached] --numstat` 原文 |
+| `GET /api/sessions/:id/git-diff-file?path=&staged=` | — | `git diff [--cached] --no-ext-diff -- <path>` 原文 |
+| `GET /api/machines` | — | `{"machines":[{id,namespace,seq,createdAt,updatedAt,active,activeAt,metadata,metadataVersion,runnerState}]}` |
+| `POST /api/machines/:id/list-directory` | `{path, includeHidden?}` | `{"success":true,"entries":[{name,type,size,modified,"isGitRepo"}]}` —— **比会话级多 `isGitRepo`** |
+| `POST /api/machines/:id/paths/exists` | `{paths:[…]}`（≤1000） | `{"exists":{"<path>":true},"outsideWorkspaceRoots":["/nope"]}` |
+| `POST /api/machines/:id/spawn` | `{directory, agent, model?, effort?, permissionMode?, startingMode?, …}` | `{"type":"success","sessionId":"…"}`；**失败也是 200**，必须读 `type` |
+
+`agent` 取值实测为本机 runner 的 `metadata.runnerState.capabilities.agentConfigs[].flavor`：
+`agy` / `claude` / `codex` / `dsh` / `copilot` / `cursor` / `gemini` / `grok` / `kimi` /
+`opencode` / `pi`。**不能写死**：换一台机器、换一个 hub 版本，这份表就不同。
+
+### 14.2 附件在 hub 里的真实归宿（决定 ETA 怎么用）
+
+hub 收到消息后把 `attachments[]` 交给 adapter，只有两条路：
+
+```js
+if (!adapter.supportsImagePrompts()) {
+  let a = attachments.map(h => `@${h.path}`).join(" ")
+  return [{type:"text", text: text ? `${a}\n\n${text}` : a}]        // 退化成路径文本
+}
+for (let a of attachments) {
+  if (!insideUploadDir(a.path, sessionId)) throw …                   // 只认本会话上传目录
+  let bytes = await readUpload(a.path, BUDGET - used)                // 逐个别累加，总预算 50 MiB
+  blocks.push({type:"image", data: bytes.toString("base64"), mimeType: a.mimeType})
+}
+```
+
+三条要记住的：
+
+1. **附件只是一个路径**。`POST /upload` 回的就是 `path`，发消息时带 `{id, filename, mimeType,
+   size, path}`，hub 自己读文件。所以 ETA 的 `uploadAttachment` 返回 `path` 当 id 最省事——
+   不需要额外的「id → 文件」映射表（只留一份 `path → 原始文件名/mime/size` 供发消息时拼体）。
+2. **不看文件类型**。只要 agent 声明支持图片输入，任何文件都会被塞成 `{type:"image"}` 块；
+   不支持就把 `@/tmp/hapi-blobs/…` 写进文本。所以对 `pi` 这类不支持图片输入的 agent，
+   附件实际等价于「把路径告诉它」——能读就赚，读不了是 hub 的行为，不是 ETA 能修的。
+3. **50 MiB 是整条 prompt 的总预算**（`BUDGET - used` 逐累减），不是每个文件。多张图会互相挤，
+   挤到的那张只发一条 notice。
+
+上传结果里的文件名被改写过（`<ts>-<uuid>-<原名>`），所以界面要显示**原始** filename，
+不能从 path 里反推。
+
+### 14.3 新建会话必须走三跳
+
+`machines` → `list-directory`（逐层，带 `isGitRepo`）→ `spawn`。没有「列目录树」的捷径：
+`workspaceRoots`（实测 `["/home/sam/WorkBuddy"]`）只是起点，`paths/exists` 会明确告诉你
+哪些路径在 roots 之外（`outsideWorkspaceRoots`）——那正是「用户手打了一个绝对路径」时要拦的地方。
+
+`spawn` 失败仍是 HTTP 200，`{type:"error", message, code}`，其中 `code` 有
+`runner_upgrade_required`（runner 太旧、没有 `agent-availability` 能力）与
+`spawn_remit_not_supported`（body 里带了 `message`/`text` 之类——这个端点只建空会话，
+不接首条消息）。
+
+### 14.4 文件与 Git：hub 只转发命令原文
+
+`git-status` 的 `stdout` 就是 `--porcelain=v2` 的文本，`git-diff-numstat` 就是 numstat 的
+三列文本。**hub 不做任何解析**。这意味着：
+
+- 协议层成本≈0（原样 GET，原样塞给界面）；
+- 但界面成本是全仓最高的一块——porcelain v2 的状态码、rename 的 `X`/`Y` 两列、numstat 的
+  `-` 二进制标记、逐文件 diff 的高亮，全要客户端自己写。
+
+所以这一块即便做，也应该**先只做「改动了哪些文件 + 增删行数」**，diff 原文按等宽文本展示，
+不做语法高亮与并排视图。
+
+### 14.5 对 ETA 的三条决定
+
+1. **附件先做**：`supportsAttachments = true`，`uploadAttachment` 走 `POST /upload` 并把
+   `path` 当 id，`sendMessage` 拼 `attachments[]`。界面链路（选图 → 上传 → 待发预览 → 随消息发出）
+   `RemoteCoordinator` 已经有，不用改 UI。
+2. **新建会话要新界面**：机器（下拉）+ 目录（逐层浏览，`isGitRepo` 打标）+ agent（下拉，
+   来自该 runner 的 `agentConfigs`）。接口要加**带参**的 `spawnSession`，不能塞进无参的
+   `newSession()`——`newSession()` 的语义是「照旧再来一个」，这里要选三样东西。
+3. **文件 / Git 单列一块**：协议层几乎免费，界面才是主体。在没决定「先做文件树还是先做
+   diff 列表」之前不写，避免做出一个半吊子浏览器。
+
+### 14.6 上传落点不在 `~/.hapi`
+
+实测上传目录是 `/tmp/hapi-blobs/<sessionId>-<rand>/`，**会随系统 tmp 清理消失**。所以：
+
+- 不能把它当长期存储（历史消息里引用的附件可能已经没了）；
+- 我们的 `fetchAttachment(id)` 应该接受「读不到」这个结果，界面显示占位而不是崩。

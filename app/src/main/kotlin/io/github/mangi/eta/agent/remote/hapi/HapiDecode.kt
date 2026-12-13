@@ -170,7 +170,9 @@ internal object HapiDecode {
         pending.map { entry ->
             RemoteTurn(
                 role = ROLE_USER,
-                text = entry.text,
+                // 只有附件没有文字时 text 是空串：界面按「图片气泡」画，不按空气泡。
+                text = entry.text.takeIf { it.isNotBlank() },
+                attachments = entry.attachments,
                 ts = entry.at.takeIf { it > 0L },
             )
         }

@@ -49,8 +49,10 @@ class RemoteProtocolRegistrationTest {
         assertTrue(capabilities.supportsInterrupt)
         // S4 接上了 `agentState.requests` → 确认卡，所以提问位可以声明为 true。
         assertTrue(capabilities.supportsPrompt)
-        // 附件、新建会话、历史分页都还没接：声明成 true 会让界面给出点了没反应的控件。
-        assertFalse(capabilities.supportsAttachments)
+        // S5 接上了 `POST /sessions/:id/upload`（base64 → 落盘 path），所以附件位也是 true。
+        // 注意「能上传」不等于「能回读」：上传目录在会话工作目录之外，没有合法下载通路。
+        assertTrue(capabilities.supportsAttachments)
+        // 新建会话、历史分页还没接：声明成 true 会让界面给出点了没反应的控件。
         assertFalse(capabilities.supportsNewSession)
         assertFalse(capabilities.supportsHistoryPaging)
     }
