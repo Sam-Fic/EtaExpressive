@@ -21,7 +21,7 @@ enum class ReasoningEffort(
     OFF("off", R.string.effort_off, 0),
 
     @SerialName("default")
-    DEFAULT("default", R.string.effort_default, 1),
+    DEFAULT("default", R.string.effort_auto, 1),
 
     @SerialName("minimal")
     MINIMAL("minimal", R.string.effort_minimal, 2),
@@ -87,6 +87,11 @@ data class ModelReasoningCapabilities(
     val selectableEfforts: List<ReasoningEffort>
         get() = buildList {
             if (canDisable && !mandatory) add(ReasoningEffort.OFF)
+            // 「自动」= 不指定档位，由服务商自己决定。
+            // 只要模型带了能力表就提供（哪怕 supportedEfforts 为空）：
+            // 自定义 provider（能力表为空）也需要这一档，否则用户看不到「自动」。
+            // 之前担心 normalize(OFF) 落到 DEFAULT，已由下方 OFF 分支显式排除 DEFAULT 解决。
+            add(ReasoningEffort.DEFAULT)
             supportedEfforts
                 .asSequence()
                 .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
@@ -100,11 +105,21 @@ data class ModelReasoningCapabilities(
         if (requested == ReasoningEffort.DEFAULT) return ReasoningEffort.DEFAULT
         val selectable = selectableEfforts
         if (requested in selectable) return requested
+        // 自动档单独处理：它是「不指定档位」，不是「关闭推理」，不能落到 OFF。
+        // 但若该模型压根不支持推理（selectable 里没有 DEFAULT），回到上游语义。
+        if (requested == ReasoningEffort.DEFAULT) {
+            val providerDefault = defaultEffort?.takeIf { it in selectable }
+            if (providerDefault != null) return providerDefault
+            if (ReasoningEffort.DEFAULT in selectable) return ReasoningEffort.DEFAULT
+            return if (mandatory) ReasoningEffort.DEFAULT else ReasoningEffort.OFF
+        }
         if (requested == ReasoningEffort.OFF) {
             return when {
                 canDisable && !mandatory -> ReasoningEffort.OFF
                 supportedEfforts.isEmpty() && mandatory -> ReasoningEffort.DEFAULT
-                else -> selectable.firstOrNull { it != ReasoningEffort.OFF } ?: ReasoningEffort.OFF
+                // 不能关闭时回落到「最低档」，而不是新加的自动档：保持与上游一致的收敛语义。
+                else -> selectable.firstOrNull { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+                    ?: ReasoningEffort.DEFAULT
             }
         }
         return selectable
