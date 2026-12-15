@@ -105,14 +105,6 @@ data class ModelReasoningCapabilities(
         if (requested == ReasoningEffort.DEFAULT) return ReasoningEffort.DEFAULT
         val selectable = selectableEfforts
         if (requested in selectable) return requested
-        // 自动档单独处理：它是「不指定档位」，不是「关闭推理」，不能落到 OFF。
-        // 但若该模型压根不支持推理（selectable 里没有 DEFAULT），回到上游语义。
-        if (requested == ReasoningEffort.DEFAULT) {
-            val providerDefault = defaultEffort?.takeIf { it in selectable }
-            if (providerDefault != null) return providerDefault
-            if (ReasoningEffort.DEFAULT in selectable) return ReasoningEffort.DEFAULT
-            return if (mandatory) ReasoningEffort.DEFAULT else ReasoningEffort.OFF
-        }
         if (requested == ReasoningEffort.OFF) {
             return when {
                 canDisable && !mandatory -> ReasoningEffort.OFF
