@@ -3692,4 +3692,7 @@
   <string name="decision_model_custom_body_field_label">請求體模板（JSON）</string>
   <string name="decision_model_custom_body_hint">留空即使用內建請求體。</string>
   <string name="decision_model_custom_body_invalid">模板替換後不是合法 JSON。</string>
+  <string name="provider_reasoning_auto_tiers">自動辨識支援的檔位</string>
+  <string name="provider_reasoning_auto_tiers_on">提供全部檔位</string>
+  <string name="provider_reasoning_auto_tiers_off">僅勾選此模型支援的檔位</string>
 </resources>
