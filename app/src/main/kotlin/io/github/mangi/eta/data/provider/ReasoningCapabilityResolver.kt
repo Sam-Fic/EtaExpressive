@@ -29,11 +29,12 @@ internal object ReasoningCapabilityResolver {
         if (model.reasoningOverride == true) {
             val override = model.reasoningCapabilitiesOverride
             if (override != null && (hasUsableEffortTiers(override) || isToggleOnly(override))) {
-                return allReasoningCapabilities(
+                // 用户/供应商声明的 supportedEfforts 必须保留：以前这里用 allReasoningCapabilities()
+                // 把档位表替换成全部档位，导致「声明只支持 medium/high」的模型也能选到极高，
+                // 发过去被服务商拒绝，随后在同一轮里反复重连、重新思考。
+                return override.copy(
                     canDisable = override.canDisable || !override.mandatory,
-                    mandatory = override.mandatory,
-                    supportsBudget = override.supportsBudget,
-                    maxBudgetTokens = override.maxBudgetTokens,
+                    defaultEnabled = true,
                     defaultEffort = override.defaultEffort ?: ReasoningEffort.MEDIUM,
                 )
             }
@@ -42,11 +43,10 @@ internal object ReasoningCapabilityResolver {
 
         val declared = model.reasoningCapabilities
         if (declared != null && (hasUsableEffortTiers(declared) || isToggleOnly(declared) || declared.mandatory)) {
-            return allReasoningCapabilities(
+            // 同上：以声明为准。声明里没有的档位不应出现在可选列表里。
+            return declared.copy(
                 canDisable = declared.canDisable || !declared.mandatory,
-                mandatory = declared.mandatory,
-                supportsBudget = declared.supportsBudget,
-                maxBudgetTokens = declared.maxBudgetTokens,
+                defaultEnabled = true,
                 defaultEffort = declared.defaultEffort ?: ReasoningEffort.MEDIUM,
             )
         }
