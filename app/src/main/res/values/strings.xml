@@ -3727,4 +3727,7 @@
   <string name="decision_model_custom_body_field_label">Request body template (JSON)</string>
   <string name="decision_model_custom_body_hint">Leave empty to use the built-in body.</string>
   <string name="decision_model_custom_body_invalid">Template is not valid JSON after substitution.</string>
+  <string name="provider_reasoning_auto_tiers">Auto-detect reasoning tiers</string>
+  <string name="provider_reasoning_auto_tiers_on">All reasoning tiers are offered</string>
+  <string name="provider_reasoning_auto_tiers_off">Only the checked tiers are offered</string>
 </resources>

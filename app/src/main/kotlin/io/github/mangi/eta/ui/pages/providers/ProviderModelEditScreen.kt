@@ -46,6 +46,7 @@ import io.github.mangi.eta.ui.adaptive.EtaDialog
 import io.github.mangi.eta.ui.adaptive.EtaDialogActions
 import io.github.mangi.eta.ui.adaptive.EtaScaffold
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
+import io.github.mangi.eta.ui.adaptive.EtaSegmentedCheckboxRow
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 import io.github.mangi.eta.ui.components.TopBarIconButton
 import io.github.mangi.eta.ui.haptics.TouchHaptics
@@ -158,6 +159,26 @@ private fun ModelEditPage(
             }
         )
     }
+    // 手动档位：默认自动（= 全部档位）；关闭自动后由用户勾选该模型真正支持的档位。
+    var reasoningAutoTiers by rememberSaveable(model.id, isNew) {
+        val existing = model.reasoningCapabilitiesOverride
+            ?.supportedEfforts.orEmpty()
+            .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+        mutableStateOf(existing.isEmpty() || existing.containsAll(allReasoningEffortTiers))
+    }
+    var reasoningManualTiers by rememberSaveable(model.id, isNew) {
+        val existing = model.reasoningCapabilitiesOverride
+            ?.supportedEfforts.orEmpty()
+            .filter { it != ReasoningEffort.OFF && it != ReasoningEffort.DEFAULT }
+        mutableStateOf(
+            (existing.takeIf { it.isNotEmpty() } ?: allReasoningEffortTiers)
+                .joinToString(",") { it.wireValue }
+        )
+    }
+    // 自动模式下「自动识别支持的档位」固定为开启（行本身禁用，只做展示）。
+    LaunchedEffect(reasoningOverrideActive) {
+        if (!reasoningOverrideActive) reasoningAutoTiers = true
+    }
     val automaticVision = remember(model.id, modelId, model.attachment, model.inputModalities) {
         modelId.trim() == model.modelId && VisionChatModels.automaticSupport(model)
     }
@@ -179,6 +200,14 @@ private fun ModelEditPage(
     fun resetAutomaticReasoning() {
         reasoningOverrideActive = false
         reasoningEnabled = automaticReasoning != null
+        reasoningAutoTiers = true
+        reasoningManualTiers = allReasoningEffortTiers.joinToString(",") { it.wireValue }
+    }
+
+    fun selectedManualTiers(): List<ReasoningEffort> {
+        val chosen = reasoningManualTiers.split(',')
+            .mapNotNull { wire -> allReasoningEffortTiers.firstOrNull { it.wireValue == wire } }
+        return chosen.takeIf { it.isNotEmpty() } ?: allReasoningEffortTiers
     }
 
     fun updated(): Model = model.copy(
@@ -191,12 +220,16 @@ private fun ModelEditPage(
         attachment = model.attachment.takeIf { modelId.trim() == model.modelId },
         inputModalities = if (modelId.trim() == model.modelId) model.inputModalities else listOf(Model.TEXT_MODALITY),
         reasoningOverride = reasoningEnabled.takeIf { reasoningOverrideActive },
-        reasoningCapabilitiesOverride = if (reasoningOverrideActive && reasoningEnabled) {
+        // 自动识别 = 不写能力覆盖表，交给 ReasoningCapabilityResolver 按
+        // 模型/供应商声明 → 官方目录 → 全档位 的顺序解析；只有手动勾选才落 override。
+        reasoningCapabilitiesOverride = if (reasoningOverrideActive && reasoningEnabled && !reasoningAutoTiers) {
+            val manualTiers = selectedManualTiers()
             (model.effectiveReasoningCapabilities ?: suggestedReasoning).copy(
-                supportedEfforts = allReasoningEffortTiers,
+                supportedEfforts = manualTiers,
                 defaultEffort = model.effectiveReasoningCapabilities
                     ?.defaultEffort
-                    ?.takeIf { it != ReasoningEffort.OFF }
+                    ?.takeIf { it != ReasoningEffort.OFF && it in manualTiers }
+                    ?: manualTiers.minByOrNull { it.rank }
                     ?: suggestedReasoning.defaultEffort
                     ?: ReasoningEffort.MEDIUM,
                 defaultEnabled = true,
@@ -333,6 +366,46 @@ private fun ModelEditPage(
                     },
                     enabled = !busy,
                 )
+                }
+                item {
+                EtaSwitchRow(
+                    checked = reasoningAutoTiers,
+                    onCheckedChange = { checked ->
+                        // 自动模式下直接操作本开关：顺带进入手动覆盖模式，
+                        // 不必先去关掉再打开「支持推理」才能勾选档位。
+                        if (!reasoningOverrideActive) {
+                            reasoningOverrideActive = true
+                            reasoningEnabled = true
+                        }
+                        reasoningAutoTiers = checked
+                    },
+                    title = stringResource(R.string.provider_reasoning_auto_tiers),
+                    summary = stringResource(
+                        if (reasoningAutoTiers) R.string.provider_reasoning_auto_tiers_on
+                        else R.string.provider_reasoning_auto_tiers_off
+                    ),
+                    // 自动模式下默认仍为开启；仅当「支持推理」关闭时不可操作。
+                    enabled = !busy && reasoningEnabled,
+                )
+                }
+                if (reasoningOverrideActive && reasoningEnabled && !reasoningAutoTiers) {
+                    val chosen = selectedManualTiers().toSet()
+                    allReasoningEffortTiers.forEach { tier ->
+                        item(key = "reasoning-tier-" + tier.wireValue) {
+                            EtaSegmentedCheckboxRow(
+                                checked = tier in chosen,
+                                onCheckedChange = { checked ->
+                                    val next = if (checked) chosen + tier else chosen - tier
+                                    val finalSet = next.ifEmpty { setOf(tier) }
+                                    reasoningManualTiers = allReasoningEffortTiers
+                                        .filter { it in finalSet }
+                                        .joinToString(",") { it.wireValue }
+                                },
+                                title = stringResource(tier.labelRes),
+                                enabled = !busy,
+                            )
+                        }
+                    }
                 }
                 item {
                 EtaSwitchRow(

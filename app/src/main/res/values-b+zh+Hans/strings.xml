@@ -3692,4 +3692,7 @@
   <string name="decision_model_custom_body_field_label">请求体模板（JSON）</string>
   <string name="decision_model_custom_body_hint">留空即使用内置请求体。</string>
   <string name="decision_model_custom_body_invalid">模板替换后不是合法 JSON。</string>
+  <string name="provider_reasoning_auto_tiers">自动识别支持的档位</string>
+  <string name="provider_reasoning_auto_tiers_on">提供全部档位</string>
+  <string name="provider_reasoning_auto_tiers_off">仅勾选该模型支持的档位</string>
 </resources>
