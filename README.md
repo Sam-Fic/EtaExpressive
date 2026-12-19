@@ -1,8 +1,7 @@
 # EtaExpressive
 
 <div align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-" alt="EtaExpressive" width="128" height="128">
+  <img src="docs/assets/eta-icon.svg" alt="EtaExpressive" width="128" height="128">
 </div>
 
 [English](README_EN.md)
