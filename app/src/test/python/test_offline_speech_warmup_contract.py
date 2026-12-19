@@ -68,6 +68,16 @@ class OfflineSpeechWarmupContractTest(unittest.TestCase):
         self.assertIn('reset(recreate = finished)', cache)
         self.assertIn('vad.clear()', cache)
 
+    def test_native_load_failure_degrades_instead_of_crashing_process(self):
+        # 安装包缺 sherpa JNI 库（或 ABI 不匹配）时，触碰引擎类会在静态初始化抛
+        # UnsatisfiedLinkError（LinkageError，不是 Exception）。装载边界必须把它降级成
+        # 普通异常，否则 Error 会逃出只兜 Exception 的听写/语音协程，把整个主进程崩掉——
+        # 真机表现就是助手浮窗「弹一下就没」（5.8.0 实测：缺 libsherpa-onnx-jni.so）。
+        cache = read(OFFLINE / 'OfflineSpeechEngineCache.kt')
+        create = cache[cache.index('private fun createEngine('):cache.index('internal object OfflineSpeechEngineCache')]
+        self.assertIn('error is LinkageError', create)
+        self.assertIn('throw IllegalStateException(null, error)', create)
+
     def test_invalidation_follows_pack_voice_and_memory_pressure(self):
         prewarm = read(OFFLINE / 'OfflineSpeechPrewarm.kt')
         self.assertIn('OfflineSpeechPack.state', prewarm)
