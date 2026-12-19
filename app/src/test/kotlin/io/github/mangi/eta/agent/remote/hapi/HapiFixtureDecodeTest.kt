@@ -272,4 +272,34 @@ class HapiFixtureDecodeTest {
         assertTrue(entries.isNotEmpty())
         assertTrue("每个条目都应带 isGitRepo", entries.all { it.containsKey("isGitRepo") })
     }
+
+    @Test
+    fun realMachineListDecodesIntoASpawnableHost() {
+        // 不只是「能解析」：这条要求它经 HapiSpawn 之后确实是一台**现在就能建会话**的机器。
+        // 真实 runner 报了 agent-availability，缺这一条 hub 会直接拒绝 spawn。
+        val hosts = HapiSpawn.hosts(fixture("machines.json"))
+
+        assertEquals(1, hosts.size)
+        val host = hosts.single()
+        assertNull("真实样本应能直接建会话：${host.blocker}", host.blocker)
+        assertTrue("起始目录来自 workspaceRoots", host.roots.isNotEmpty())
+        assertTrue("agent 清单不能为空", host.agents.isNotEmpty())
+        assertTrue(
+            "真实 runner 应报出 claude 与 codex：${host.agents.map { it.id }}",
+            host.agents.map { it.id }.containsAll(listOf("claude", "codex")),
+        )
+    }
+
+    @Test
+    fun realMachineDirectoryListingDecodesIntoAbsolutePaths() {
+        val root = "/workspace"
+        val entries = HapiSpawn.entries(fixture("list_directory_response.json"), root)
+
+        assertTrue(entries.isNotEmpty())
+        // 服务端只回名字，路径是客户端拼的；拼错的话下一次列举会 404。
+        assertTrue(entries.all { it.path.startsWith("$root/") })
+        assertTrue(entries.all { it.isDirectory })
+        // 目录优先：真实样本全是目录，取反断言「文件不该跑到目录前面」。
+        assertEquals(entries.sortedBy { it.name.lowercase() }, entries)
+    }
 }

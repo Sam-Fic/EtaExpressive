@@ -90,7 +90,7 @@
 
 ### S5 · 可选迭代（不阻塞首版）
 
-附件（base64，注意 `Bun.serve` 请求体上限 68 MB，比声明的 512 MiB 更早撞墙）、新建会话（需加能力位 + 带参 spawn，只做加法，pi/opencode 一行不改）、文件与 Git 只读（全新界面，成本高于协议层任何一段）。
+附件（base64，注意 `Bun.serve` 请求体上限 68 MB，比声明的 512 MiB 更早撞墙）、新建会话（需加能力位 + 带参 spawn，只做加法——pi/OpenCode 各补一行能力位即可，落地方案见 §15）、文件与 Git 只读（全新界面，成本高于协议层任何一段）。
 
 **首版建议交付 S0–S4**：能连、能看、能发、能批，这才是可用闭环。
 
@@ -489,3 +489,142 @@ for (let a of attachments) {
 
 - 不能把它当长期存储（历史消息里引用的附件可能已经没了）；
 - 我们的 `fetchAttachment(id)` 应该接受「读不到」这个结果，界面显示占位而不是崩。
+
+## 15. S5-B 实现落地（已完成）
+
+「+」在 HAPI 上不再是一个帧，而是三跳 REST：`GET /api/machines` →
+`POST /api/machines/:id/list-directory` → `POST /api/machines/:id/spawn`。
+
+### 15.1 为什么能力位多一位，而不是在协调器里按协议 id 特判
+
+同一个「+」，两种语义：
+
+- **pi / OpenCode**：服务端只有它自己、一个目录一个服务，新建就是「照旧再来一个」——
+  发一帧 `new_session` 就完了，没有任何可选项；
+- **HAPI**：底下可能挂着多台机器，每台的目录与 agent 清单都不同，必须先问三件事。
+
+`RemoteCapabilities` 因此多了 `newSessionNeedsTarget`（在 `supportsNewSession` 之后）。
+`RemoteCoordinator.requestNewSession` 是**唯一的分叉点**：为 true 就置起
+`newSessionPickerServer` 让界面弹选择器，否则走原来的无参 `newSession()`。
+界面只渲染，不做判断——否则「某个入口忘了判」会成为第二种分叉。
+
+`newSession()` 的语义一个字没动。带参的建会话是**另一个方法** `spawnSession(hostId,
+directory, agent)`：把「挑三样东西」塞进无参方法，会让 pi 那条路凭空多出三个它永远
+用不上的参数。
+
+### 15.2 三个新方法的默认实现
+
+```kotlin
+suspend fun newSessionHosts(): List<RemoteHost> = emptyList()
+suspend fun listHostDirectory(hostId: String, path: String): List<RemoteDirectoryEntry> = emptyList()
+suspend fun spawnSession(hostId: String, directory: String, agent: String): String? = null
+```
+
+默认值全部「什么也没有」，符合接口既有的分档策略（`docs` 里那条：协议本来就没有的能力
+不该变成必须补的空实现）。三者**都不吞异常**：读不到机器清单和「这台服务器没有机器」
+是两件事，前者要给用户重试按钮。
+
+### 15.3 空 `workspaceRoots` 不是错误
+
+hub 侧的判定是 `isWithinSpawnRoots(r) { !hasWorkspaceRoots() || NF(r, roots) }`——**空表
+恒真，等于不限制**。所以客户端也不能把空表读成「这台机器不能建」，否则会给一个完全
+可用的 hub 打上红标。`HapiSpawn.hosts` 的处理是：空表退回 `homeDir` 当浏览起点，
+两者都空才判 `NoDirectory`。
+
+同理，`RemotePath.inside` 对空 roots 恒真——这是服务端的语义，不是客户端的漏洞。
+
+### 15.4 spawn 体只带两个字段
+
+```json
+{ "directory": "/abs/path", "agent": "claude" }
+```
+
+- **不带 `model` / `effort` / `permissionMode`**：hub 用 `ea({...}, defaults)` 把缺的字段
+  补成它自己的 spawn 默认值。我们随手填一个，就会把用户在电脑上配好的默认覆盖掉，
+  而手机上并没有「改回来」的入口。
+- **不带 `message` / `text`**：hub 有 `HG(m)` 检查，body 里出现这类字段直接回 400 +
+  `code: "spawn_remit_not_supported"`，原文是「Machine spawn creates an empty composer」。
+  这个端点只建空会话，首条消息得等会话建好之后再走 S3 的发送路径。
+
+`HapiSpawnTest.spawnBodyCarriesOnlyDirectoryAndAgent` 用 `assertFalse(body.contains("model"))`
+这类断言把这条锁住——将来谁想「顺手加个模型选择」，测试会先红。
+
+### 15.5 失败也是 HTTP 200，只能读 `type`
+
+`spawn` 的响应：成功 `{"type":"success","sessionId":"…"}`，失败
+`{"type":"error","message":"…","code":"…"}`，**两者状态码都是 200**。
+实测到的 `code` 有 `agent_unavailable` / `outside_workspace_roots` /
+`runner_upgrade_required` / `spawn_remit_not_supported` /
+`hub_spawn_defaults_unavailable` / `invalid_permission_mode`。
+
+所以 `HapiSpawn.spawnedSessionId` 只读 `type`，并把服务端的 `message` 原话抛给界面——
+`directory is outside workspace roots` 比一句「新建失败」有用得多。`type=success` 但没有
+`sessionId` 也算失败：少一个 id 就不知道该切到哪条会话，当成空串往下走会在界面上留一条
+幽灵会话。
+
+**非 2xx 是另一种形状**：路由守卫与 zod 校验回的是 `{"error":"…"}`，而
+`HapiHttpException.message` 只有 `HTTP 400`。所以适配器在这三跳外面包了一层
+`readable { }`，用 `HapiSpawn.failureMessage` 把 body 里的那句话捞出来再抛——否则用户
+看到的是一个没有任何信息量的状态码。认不出来就退回状态码，不编句子。
+
+### 15.6 blocker 的判定顺序有实际后果
+
+```
+缺 agent-availability → runner 没 running → 没 agent → 没目录
+```
+
+顺序不能换。runner 停掉时 `agentConfigs` 本来就是空的，先判「没 agent」会把一个
+「升级/开机就好」说成「这台机器什么都没有」——两种情况下用户要做的事完全不同。
+
+`agent-availability` 是 hub 侧 `spawn` 路由的第一道闸：没有这条能力直接回
+`runner_upgrade_required`。在客户端先认出来，用户看到的是「升级一下」而不是「新建失败」。
+
+### 15.7 界面：一个对话框，不是三个页面
+
+三样东西互相约束（换机器要重选目录、目录决定会话的 cwd、agent 决定能跑什么）。分成三页
+会让「回去改一个」变成三次返回；挤在一屏里，改哪一项都只多一次点击。
+
+- **机器下拉**：建不了的机器**仍然显示**（`supportingText` 给原因、文字用
+  `onSurfaceVariant`），但 `onClick` 里 `if (host.spawnable)` 才切换。让它可见是为了
+  说明原因，不是为了让人选中之后再被拒一次。
+  `SelectableDropdownMenuItem` **没有 `enabled` 参数**（`javap` 过 `MenuKt`），禁用态只能
+  这样表达。
+- **目录**：当前路径 + 「上一级」+ 子目录列表，git 仓库带 `git` 尾标。没有「选中」这个
+  动作——当前所在的目录就是新建位置，少一次点击，也少一个「选中了但没确认」的状态。
+  「上一级」的边界在**客户端**算：`RemotePath.parent(current)?.takeIf {
+  RemotePath.inside(it, roots) }`，走到根就禁用。`inside` 必须挡住 `/workspace-other`
+  这种同前缀兄弟目录，只 `startsWith` 会放过它。
+  多个 `workspaceRoots` 时另给一行 root 切换——`parent` 只沿同一支往上，没有这一行，
+  第二个 root 以后的目录在界面上根本到不了。
+- **换目录只有一个入口**（`enter(path)`），它在改路径的同时把 `entriesLoading` **同步**
+  置起。等到 `LaunchedEffect` 跑起来再置，中间会有一帧「空列表 + 不在加载」，界面闪一下
+  「这里没有子目录」；路径没变时整段跳过，否则会清空列表却因为键没变而不重新拉取，
+  界面永远停在「读取中」。
+- **加载态**走 `EtaLoadingSlot(progress = null, size = DenseIconSize)`（RULES §2.4 的
+  无分母档），不自绘 `CircularProgressIndicator`；间距与图标尺寸一律取 `EtaDimens`。
+- **agent 下拉**：选项来自该机器 `runnerState.capabilities.agentConfigs[].flavor`，
+  **不能写死**（本机实测 11 个，别的机器/版本不同）。展示名只做首字母大写，不编品牌全名。
+
+两个 `LaunchedEffect` 分别管「读机器」与「读目录」，重试都靠**计数器**（`hostsAttempt` /
+`dirAttempt`）而不是「先清空再填回去」——后者依赖时序，会和 `LaunchedEffect` 的相等判定打架。
+
+目录列举失败**抛**而不是回空表：空表和「这个目录是空的」在界面上长得一模一样，用户会以为
+自己选错了目录。
+
+### 15.8 落位顺序
+
+`spawnRemoteSession` 的顺序是「关选择器 → 记 `requestedPath` → 广播 `newSessionReady` →
+`switchSession`」。**必须先记 `requestedPath` 再切**：`current` 一变会触发会话列表刷新，
+不先记上，`resolveSessionMigration` 会把它当成「服务端自己迁移了」再落位一次。
+
+### 15.9 待真机确认
+
+- `GET /api/machines` 的完整响应只在开发机上抓过一次，`runnerState.capabilities` 之外的
+  字段（`active` 与 `runnerState.status` 谁更权威）没有跨版本样本；
+- 多台机器时「默认选第一台 spawnable」是否合手，要真机点一遍才知道；
+- `list-directory` 的 `includeHidden:false` 在 Windows runner 上是否也生效（分隔符与隐藏
+  属性的定义不同）；
+- 大目录（几千个条目）下 `LazyColumn` 的表现未测，必要时加分页；
+- 报文形状本身已经从 hub 二进制的路由处理函数里逐字读过（`agent`、`directory` 两个字段名
+  都在 `r.post("/machines/:id/spawn")` 的处理体里），但**没有发过一次真实 spawn 请求**。
+  若真机回 `agent_unavailable`，先怀疑 flavor 名字与 `agentConfigs` 里的对不上。

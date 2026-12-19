@@ -6,7 +6,9 @@ import io.github.mangi.eta.agent.remote.RemoteAttachment
 import io.github.mangi.eta.agent.remote.RemoteCapabilities
 import io.github.mangi.eta.agent.remote.RemoteConnectionStatus
 import io.github.mangi.eta.agent.remote.RemoteConnectionSupervisor
+import io.github.mangi.eta.agent.remote.RemoteDirectoryEntry
 import io.github.mangi.eta.agent.remote.RemoteFailure
+import io.github.mangi.eta.agent.remote.RemoteHost
 import io.github.mangi.eta.agent.remote.RemoteHttpClient
 import io.github.mangi.eta.agent.remote.RemoteServerAddress
 import io.github.mangi.eta.agent.remote.RemoteServerConfig
@@ -67,8 +69,11 @@ internal class HapiRemoteAdapter : RemoteAgentProtocolAdapter {
         // `nextBeforeSeq`/`nextBeforeAt` 是响应里的游标，不能倒推查询参数。
         // 猜错的代价是「翻页静默无反应」，比不做更糟，等有样本再开。
         supportsHistoryPaging = false,
-        // 新建会话要挑机器 + 目录 + agent（S5），手机上暂不支持。
-        supportsNewSession = false,
+        // 新建会话（S5-B）：`GET /machines` → `POST /machines/:id/list-directory` →
+        // `POST /machines/:id/spawn`。三跳都是 REST，hub 侧不需要任何配合。
+        supportsNewSession = true,
+        // 同一个「+」，这里要先挑机器 + 目录 + agent，pi 那边是「照旧再来一个」。
+        newSessionNeedsTarget = true,
     )
 
     override fun open(
@@ -1045,6 +1050,61 @@ private class HapiRemoteSession(
 
     override suspend fun listSessions() {
         refreshSessions()
+    }
+
+    // ─── 新建会话（S5-B）─────────────────────────────────────────────────────
+    //
+    // 三跳：机器 → 目录 → spawn。判定与拼装全在 `HapiSpawn` 里，这里只发请求。
+    // 三个方法都**不吞异常**：读不到机器清单和「没有机器」是两件事，界面要能分开说。
+
+    private fun requireHttp(): Pair<HapiHttp, HapiAuth> {
+        val http = http ?: throw IllegalStateException("尚未连接 hub")
+        val auth = auth ?: throw IllegalStateException("尚未连接 hub")
+        return http to auth
+    }
+
+    /**
+     * 把非 2xx 的响应体提成可读消息再抛。
+     *
+     * `HapiHttpException.message` 只有 `HTTP 400`，而 hub 在 body 里给的是一句话
+     * （`{"error":"AGY only supports remote mode"}`）——那才是用户要看的。只包这三跳，
+     * 其余路径的异常处置早已定型，不去动。
+     */
+    private suspend fun <T> readable(block: suspend () -> T): T = try {
+        block()
+    } catch (e: HapiHttpException) {
+        throw IllegalStateException(HapiSpawn.failureMessage(e.body) ?: e.message.orEmpty(), e)
+    }
+
+    override suspend fun newSessionHosts(): List<RemoteHost> = readable {
+        val (http, auth) = requireHttp()
+        HapiSpawn.hosts(http.getText(listOf("api", "machines"), auth))
+    }
+
+    override suspend fun listHostDirectory(hostId: String, path: String): List<RemoteDirectoryEntry> = readable {
+        val (http, auth) = requireHttp()
+        val raw = http.postJson(
+            listOf("api", "machines", hostId, "list-directory"),
+            auth,
+            HapiSpawn.listDirectoryBody(path),
+        )
+        HapiSpawn.entries(raw, path)
+    }
+
+    /**
+     * 建一个空会话，返回新会话 id。
+     *
+     * **不切过去**：切换由协调器走 [switchSession]，那里还要把「本端请求过切换」记上，
+     * 否则 `current` 一变就会被当成「服务端自己迁移了」再落位一次。
+     */
+    override suspend fun spawnSession(hostId: String, directory: String, agent: String): String = readable {
+        val (http, auth) = requireHttp()
+        val raw = http.postJson(
+            listOf("api", "machines", hostId, "spawn"),
+            auth,
+            HapiSpawn.spawnBody(directory, agent),
+        )
+        HapiSpawn.spawnedSessionId(raw)
     }
 
     override fun close() {

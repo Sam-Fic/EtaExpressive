@@ -25,6 +25,8 @@ internal class OpencodeRemoteAdapter : RemoteAgentProtocolAdapter {
         supportsInterrupt = true,
         supportsHistoryPaging = true,
         supportsNewSession = true,
+        // OpenCode 服务端也是「一个目录一个服务」，新建没有机器/目录/agent 可选。
+        newSessionNeedsTarget = false,
     )
 
     override fun open(

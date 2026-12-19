@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mangi.eta.agent.remote.RemoteConnectionStatus
+import io.github.mangi.eta.agent.remote.RemoteDirectoryEntry
 import io.github.mangi.eta.agent.remote.RemoteFailure
+import io.github.mangi.eta.agent.remote.RemoteHost
 import io.github.mangi.eta.agent.remote.RemoteHttpClient
 import io.github.mangi.eta.agent.remote.RemoteServerConfig
 import io.github.mangi.eta.agent.remote.RemoteSession
@@ -110,6 +112,16 @@ internal class RemoteCoordinator(
     /** 解析完成的新会话落位目标；由 AgentAppRoot 收集并切 selectedTarget（服务端已切好，无需再发 switch_session）。 */
     private val _newSessionReady = MutableSharedFlow<ChatTarget.Remote>(extraBufferCapacity = 1)
     val newSessionReady: SharedFlow<ChatTarget.Remote> = _newSessionReady.asSharedFlow()
+
+    /**
+     * 需要挑目标的协议（HAPI）在按「+」后弹出的三步选择器：值是服务器 id，null 表示没开。
+     *
+     * 为什么这个状态在这里而不是在界面里：新建会话的**入口只有一个**（[requestNewSession]），
+     * 它要同时服务两种语义——pi 的直接发帧、HAPI 的挑机器/目录/agent。让入口自己决定
+     * 走哪条路，界面只负责渲染，就不会出现「某个页面忘了判断」的第二种分叉。
+     */
+    var newSessionPickerServer by mutableStateOf<String?>(null)
+        private set
 
     private val drafts = mutableMapOf<String, TextFieldState>()
 
@@ -302,21 +314,30 @@ internal class RemoteCoordinator(
     fun conversationKey(target: ChatTarget.Remote): String = "remote:${target.serverId}:${target.path}"
 
     /**
-     * 「+」新建远程会话：发 new_session 帧，等服务端把新会话置为 current 后经
-     * [newSessionReady] 通知落位（服务端已切好，落位无需再发 switch_session）。
+     * 「+」新建远程会话。两条路，由协议能力决定：
+     *
+     * - [RemoteCapabilities.newSessionNeedsTarget] 为真（HAPI）：开三步选择器，
+     *   机器 / 目录 / agent 由用户在对话框里挑，真正建会话走 [spawnRemoteSession]；
+     * - 否则（pi / OpenCode）：发一帧 new_session，等服务端把新会话置为 current 后经
+     *   [newSessionReady] 通知落位（服务端已切好，落位无需再发 switch_session）。
+     *
      * 帧送不出去（断连）时清请求并在转录本上留提示；旧版服务端会静默忽略未知帧，
      * 请求挂住无表现（两端同步升级，可接受）。
      */
     fun requestNewSession(serverId: String) {
         val connection = connections[serverId] ?: return
-        // 协议不支持「在手机上新建」（HAPI 建会话要先挑机器、目录和 agent）：
-        // 明确说一句。不拦的话会落到下面那句「连接不可用」上——那是另一回事，
-        // 而且会把用户支去查网络。
-        if (capabilitiesOf(serverId)?.supportsNewSession == false) {
+        val capabilities = capabilitiesOf(serverId)
+        // 协议不支持「在手机上新建」：明确说一句。不拦的话会落到下面那句「连接不可用」上
+        // ——那是另一回事，而且会把用户支去查网络。
+        if (capabilities?.supportsNewSession == false) {
             connection.holder.notice(
                 appContext.getString(R.string.remote_new_session_unsupported),
                 isError = true,
             )
+            return
+        }
+        if (capabilities?.newSessionNeedsTarget == true) {
+            newSessionPickerServer = serverId
             return
         }
         newSessionRequest = NewSessionRequest(serverId, sessionsById[serverId]?.current)
@@ -324,9 +345,61 @@ internal class RemoteCoordinator(
             val delivered = runCatching { connection.session.newSession() }.getOrDefault(false)
             if (!delivered && newSessionRequest?.serverId == serverId) {
                 newSessionRequest = null
-                connection.holder.notice("新建会话失败：与远程服务器的连接不可用", isError = true)
+                connection.holder.notice(
+                    appContext.getString(R.string.remote_new_session_offline),
+                    isError = true,
+                )
             }
         }
+    }
+
+    /** 关掉三步选择器（用户取消或已建成）。 */
+    fun dismissNewSessionPicker() {
+        newSessionPickerServer = null
+    }
+
+    /**
+     * 选择器第一跳：这台服务器能建会话的机器。
+     *
+     * 失败**向上抛**（不像 [requestNewSession] 那样吞成一句提示）：选择器要能显示
+     * 具体原因并给重试按钮，把异常变成一句「读取失败」就分不出「连不上」和「没有机器」。
+     */
+    suspend fun newSessionHosts(serverId: String): List<RemoteHost> {
+        val connection = connections[serverId]
+            ?: throw IllegalStateException(appContext.getString(R.string.remote_new_session_offline))
+        return connection.session.newSessionHosts()
+    }
+
+    /** 选择器第二跳：某台机器上某一层目录。 */
+    suspend fun hostDirectory(serverId: String, hostId: String, path: String): List<RemoteDirectoryEntry> {
+        val connection = connections[serverId]
+            ?: throw IllegalStateException(appContext.getString(R.string.remote_new_session_offline))
+        return connection.session.listHostDirectory(hostId, path)
+    }
+
+    /**
+     * 选择器第三跳：真的建。成功即切过去并关闭选择器。
+     *
+     * 顺序是「先记 requestedPath，再广播落位，最后才发切换」：切换会触发一次会话列表
+     * 刷新，那时 `current` 已经变成新 id，不先把 requestedPath 记上，
+     * [resolveSessionMigration] 会把它当成「服务端自己迁移了」再落位一次。
+     */
+    suspend fun spawnRemoteSession(
+        serverId: String,
+        hostId: String,
+        directory: String,
+        agent: String,
+    ): ChatTarget.Remote {
+        val connection = connections[serverId]
+            ?: throw IllegalStateException(appContext.getString(R.string.remote_new_session_offline))
+        val path = connection.session.spawnSession(hostId, directory, agent)
+            ?: throw IllegalStateException(appContext.getString(R.string.remote_new_session_failed))
+        newSessionPickerServer = null
+        connection.requestedPath = path
+        val target = ChatTarget.Remote(serverId, path)
+        _newSessionReady.tryEmit(target)
+        scope.launch { connection.session.switchSession(path) }
+        return target
     }
 
     /** 显式点了某个会话行：丢弃挂起中的新建请求，避免稍后的落位把用户刚点的选择顶掉。 */

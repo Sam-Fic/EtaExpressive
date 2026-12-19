@@ -266,3 +266,104 @@ internal data class HapiResumeResponse(
     val type: String = "",
     val sessionId: String = "",
 )
+
+// ─── 新建会话（S5-B）────────────────────────────────────────────────────────
+//
+// 三跳：`GET /api/machines` → `POST /api/machines/:id/list-directory` →
+// `POST /api/machines/:id/spawn`。字段全部按实测报文取（见 `docs/HAPI_REMOTE_PLAN.md` §14.1）。
+
+/** `GET /api/machines`：`{ machines: [...] }`，不是裸数组。 */
+@Serializable
+internal data class HapiMachinePage(
+    val machines: List<HapiMachine> = emptyList(),
+)
+
+/**
+ * 一台机器。
+ *
+ * [active] 是「runner 还连着 hub」，[runnerState.status] 是「runner 进程在跑」。
+ * 两者都不是 spawn 能否成功的充分条件（真正的前置是 `metadata.capabilities` 里有
+ * `agent-availability`，hub 会先查这一条），所以只用来打「离线」标，不做拦截。
+ */
+@Serializable
+internal data class HapiMachine(
+    val id: String = "",
+    val active: Boolean = false,
+    val activeAt: Long? = null,
+    val metadata: HapiMachineMetadata? = null,
+    val runnerState: HapiRunnerState? = null,
+)
+
+@Serializable
+internal data class HapiMachineMetadata(
+    val host: String? = null,
+    val platform: String? = null,
+    val homeDir: String? = null,
+    /** 允许建会话的目录白名单；**空表在 hub 侧等于不限制**。 */
+    val workspaceRoots: List<String> = emptyList(),
+    /** runner 自报的能力清单，`agent-availability` 是能 spawn 的前置。 */
+    val capabilities: List<String> = emptyList(),
+)
+
+@Serializable
+internal data class HapiRunnerState(
+    val status: String = "",
+    val capabilities: HapiRunnerCapabilities? = null,
+)
+
+/**
+ * runner 的能力面。
+ *
+ * [agentConfigs] 是**可选 agent 的唯一来源**：不同机器、不同 hub 版本给出的清单不同
+ * （本机实测 11 个），写死一份会在别人机器上直接选不到。每个元素的 `fields` 描述该
+ * agent 的模型/权限等表单，ETA 暂时只用 `flavor`，其余字段靠 `ignoreUnknownKeys` 忽略。
+ */
+@Serializable
+internal data class HapiRunnerCapabilities(
+    val agentConfigs: List<HapiAgentConfig> = emptyList(),
+)
+
+@Serializable
+internal data class HapiAgentConfig(
+    val flavor: String = "",
+)
+
+/**
+ * `POST /api/machines/:id/list-directory` 的响应。
+ *
+ * 与**会话级**的 `/sessions/:id/directory` 差一个 [HapiDirectoryEntry.isGitRepo]：
+ * 机器级多这一个字段，而「这个目录是不是 git 仓库」正是选目录时唯一想看的标记。
+ */
+@Serializable
+internal data class HapiDirectoryResponse(
+    val success: Boolean = false,
+    val entries: List<HapiDirectoryEntry> = emptyList(),
+    val error: String? = null,
+)
+
+@Serializable
+internal data class HapiDirectoryEntry(
+    val name: String = "",
+    /** `directory` / `file` / `other`。 */
+    val type: String = "",
+    val size: Long? = null,
+    val modified: Long? = null,
+    /** 只有机器级列举才有；会话级恒为 null。 */
+    val isGitRepo: Boolean? = null,
+)
+
+/**
+ * `POST /api/machines/:id/spawn` 的响应。
+ *
+ * **失败也是 HTTP 200**，所以不能靠状态码判断，必须读 [type]：成功是
+ * `{"type":"success","sessionId":"…"}`，失败是 `{"type":"error","message":"…","code":"…"}`。
+ * [code] 实测有 `agent_unavailable` / `outside_workspace_roots` /
+ * `runner_upgrade_required` / `spawn_remit_not_supported`。
+ */
+@Serializable
+internal data class HapiSpawnResponse(
+    val type: String = "",
+    val sessionId: String? = null,
+    val message: String? = null,
+    val code: String? = null,
+)

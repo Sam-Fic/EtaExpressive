@@ -55,6 +55,8 @@ internal class PiRemoteAdapter : RemoteAgentProtocolAdapter {
         supportsInterrupt = true,
         supportsHistoryPaging = true,
         supportsNewSession = true,
+        // pi 的服务端只有它自己，新建就是「照旧再来一个」，没有机器/目录/agent 可选。
+        newSessionNeedsTarget = false,
     )
 
     override fun open(

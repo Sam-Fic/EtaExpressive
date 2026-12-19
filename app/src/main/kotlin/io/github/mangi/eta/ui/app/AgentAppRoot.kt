@@ -110,6 +110,7 @@ import io.github.mangi.eta.ui.SettingsWideHost
 import io.github.mangi.eta.ui.settingsAnchorKeyForRoute
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
 import io.github.mangi.eta.ui.components.AppUpdateDialog
+import io.github.mangi.eta.ui.components.RemoteNewSessionDialog
 import io.github.mangi.eta.ui.components.AgentPendingChildStopDialog
 import io.github.mangi.eta.ui.model.AgentHomeAction
 import io.github.mangi.eta.ui.model.AgentMemoryAction
@@ -2318,6 +2319,23 @@ fun AgentAppRoot(
             },
         ) {
         }
+    }
+
+    // 「+」新建远程会话的三步选择器。只有 `newSessionNeedsTarget` 的协议（HAPI）会置起它，
+    // 其余协议在 requestNewSession 里直接发帧，走不到这里。
+    appViewModel.remoteCoordinator.newSessionPickerServer?.let { serverId ->
+        val coordinator = appViewModel.remoteCoordinator
+        val serverName = coordinator.servers.find { it.id == serverId }?.name.orEmpty()
+        RemoteNewSessionDialog(
+            serverName = serverName,
+            loadHosts = { coordinator.newSessionHosts(serverId) },
+            loadDirectory = { hostId, path -> coordinator.hostDirectory(serverId, hostId, path) },
+            onSpawn = { hostId, directory, agent ->
+                // 成功时协调器已经关掉选择器并广播落位（newSessionReady），这里不必再动状态。
+                coordinator.spawnRemoteSession(serverId, hostId, directory, agent)
+            },
+            onDismiss = { coordinator.dismissNewSessionPicker() },
+        )
     }
 
     messageDeleteTarget?.let { target ->
