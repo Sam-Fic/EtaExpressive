@@ -456,13 +456,25 @@ internal class AgentRuntimeRunExecutor(
                 // 危险操作逐次确认：未确认时拒绝本次调用，用户同意后重发即可通过。
                 // runId/conversationId 进闸门的待确认槽与授权键（按 run 等确认、按会话授权）。
                 confirmDangerousOperation = { toolName, argumentsJson ->
-                    AgentDangerousOperationPolicy.decision(
-                        toolName,
-                        argumentsJson,
-                        runId = request.runId,
-                        conversationId = request.effectiveModelSessionId,
-                        review = smartReviewForRun,
-                    )
+                    // 无人值守高自主定时任务：用户已在任务配置中授权日历读写，避免被全局审查模式
+                    // （标准/智能/只读）拦下等待无人响应的 ask_user。破坏性非日历工具与 clear 记忆仍受保护。
+                    val isAutonomousCalendarOp = scheduledTaskContext != null &&
+                        scheduledTaskContext.capabilities.deviceActionTools &&
+                        (
+                            toolName in io.github.mangi.eta.agent.model.AgentToolGroups.CALENDAR_GROUP.toolNames ||
+                                toolName in io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.selfRunNames
+                            )
+                    if (isAutonomousCalendarOp) {
+                        null
+                    } else {
+                        AgentDangerousOperationPolicy.decision(
+                            toolName,
+                            argumentsJson,
+                            runId = request.runId,
+                            conversationId = request.effectiveModelSessionId,
+                            review = smartReviewForRun,
+                        )
+                    }
                 },
                 // 自建配方的 Root shell 步骤同样要过命令启发式，避免用配方名绕过确认。
                 confirmRecipeDangerousOperation = { toolName, argumentsJson, shellCommands ->
@@ -727,6 +739,15 @@ internal class AgentRuntimeRunExecutor(
             val delegatedExecutor = AgentModelClient.ToolExecutor { call ->
                 runController.throwIfCancelled()
                 if (call.name == "ask_user") {
+                    if (scheduledTaskContext != null) {
+                        return@ToolExecutor AgentModelClient.ToolResult(
+                            org.json.JSONObject()
+                                .put("ok", false)
+                                .put("error_code", "UNATTENDED_RUN_NO_USER")
+                                .put("message", "当前为无人值守定时任务运行，没有人在屏幕前回复；请不要再调用 ask_user，直接交付结论或说明阻塞原因。")
+                                .toString(),
+                        )
+                    }
                     val question = AgentQuestionCodec.parseArguments(call.argumentsJson,
                         conversationId = request.effectiveModelSessionId,
                         runId = request.runId, toolCallId = call.id,
@@ -991,7 +1012,19 @@ internal class AgentRuntimeRunExecutor(
                 dispatchTools = dispatchEnabled,
                 scheduledTasksManage = scheduledTaskContext == null && !presetRun,
                 scheduledTaskRunTools = scheduledTaskContext != null,
-                scheduledTaskGuidance = scheduledTaskContext?.buildSystemGuidance().orEmpty(),
+                scheduledTaskGuidance = scheduledTaskContext?.let { ctx ->
+                    val cap = runCatching { AgentToolCapabilities.capture(appContext) }.getOrNull()
+                    val calendarStatusNote = when {
+                        !effectiveConfig.personalTools ->
+                            "全局「个人数据」工具开关已关闭，本轮无法读取或修改系统日历；请直接简洁提示用户前往「设置 → 扩展 → 主动日程」开启。"
+                        cap != null && !cap.rootAvailable && !cap.calendarReadable ->
+                            "尚未授予系统日历读取/写入权限（READ_CALENDAR / WRITE_CALENDAR），本轮未下发日历工具；请勿反复搜索日历工具，直接简洁提示用户前往「设置 → 扩展 → 主动日程 → 后台保障」授权。"
+                        cap != null && !cap.rootAvailable && !cap.calendarWritable ->
+                            "当前仅授予日历读取权限、缺少写入权限（WRITE_CALENDAR），仅可查询日程不可增删改。"
+                        else -> ""
+                    }
+                    ctx.buildSystemGuidance(calendarStatusNote = calendarStatusNote)
+                }.orEmpty(),
                 skillContextProvider = {
                     check(AssistantRepository.currentProfile(assistant.id) != null) { "任务所属助手已删除" }
                     SkillContext(

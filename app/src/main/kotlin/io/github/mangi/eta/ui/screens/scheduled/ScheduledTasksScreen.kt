@@ -1,19 +1,25 @@
 package io.github.mangi.eta.ui.screens.scheduled
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,10 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.scheduler.ProactiveCompanion
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskHealthChecker
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskRunner
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
 import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
@@ -44,7 +54,8 @@ import kotlinx.coroutines.launch
  * DOT 主动日程规划与定时任务列表页（独立路由 `AppRoute.ScheduledTasks`）。
  *
  * 使用本仓 M3E 分段列与官方图标口径：
- * - 后台权限健康提醒（仅在有缺失项时显示）；
+ * - 后台保障（通知、电池优化、精确闹钟、系统日历读写权限一键授权、个人数据工具总开关），
+ *   并在从系统设置返回时自动刷新；
  * - 专属「日程伙伴」会话直达入口与三大内置预设一键总开关；
  * - 预设任务组（早间规划简报 / 晚间复盘预排 / 动态心跳跟进）；
  * - 自定义定时任务组（点击进详情，行尾开关即时启停）。
@@ -60,14 +71,31 @@ internal fun ScheduledTasksScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val tasks by ScheduledTaskRepository.tasks.collectAsState()
     val activeTaskIds by ScheduledTaskRunner.activeTaskIds.collectAsState()
     var health by remember { mutableStateOf(ScheduledTaskHealthChecker.inspect(context)) }
 
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        health = ScheduledTaskHealthChecker.inspect(context)
+    }
+
     LaunchedEffect(Unit) {
         ScheduledTaskRepository.ensureProactivePresets(context)
         health = ScheduledTaskHealthChecker.inspect(context)
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                health = ScheduledTaskHealthChecker.inspect(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val presetTasks = remember(tasks) { tasks.filter { it.isProactivePreset } }
@@ -102,6 +130,36 @@ internal fun ScheduledTasksScreen(
                         bottom = EtaSegmentedGroupSpacing,
                     ),
                 ) {
+                    if (!health.personalToolsEnabled) {
+                        item {
+                            EtaClickableRow(
+                                title = "「个人数据」工具开关未开启",
+                                summary = "开启后 Agent 才能读取和写入系统日历与提醒",
+                                leading = { PreferenceIcon(icon = Icons.Rounded.Tune) },
+                                onClick = {
+                                    Prefs.putBoolean(Prefs.Keys.AGENT_PERSONAL_TOOLS, true)
+                                    health = ScheduledTaskHealthChecker.inspect(context)
+                                },
+                            )
+                        }
+                    }
+                    if (!health.calendarReady) {
+                        item {
+                            EtaClickableRow(
+                                title = "系统日历读写权限未开启",
+                                summary = "点此直接授权，否则早晚简报与心跳读不到日程",
+                                leading = { PreferenceIcon(icon = Icons.Rounded.CalendarMonth) },
+                                onClick = {
+                                    calendarPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.READ_CALENDAR,
+                                            Manifest.permission.WRITE_CALENDAR,
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
                     if (!health.notificationsEnabled) {
                         item {
                             EtaClickableRow(

@@ -3,6 +3,7 @@ package io.github.mangi.eta.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -150,6 +151,27 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
                                 ).show()
                             }
                         },
+                    )
+                }
+                item(key = "alerts_device_capability") {
+                    val isXiaomi = io.github.mangi.eta.agent.live.MiuiIslandFocus.isXiaomiDevice()
+                    val islandReady = io.github.mangi.eta.agent.live.MiuiIslandFocus.islandTerminalSupported()
+                    val promotedReady = android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA
+                    val statusSummary = when (notifyStyle) {
+                        LiveActivityStyle.NATIVE -> "当前为原生普通通知，不启用胶囊/岛形态"
+                        LiveActivityStyle.XIAOMI_ISLAND ->
+                            if (islandReady) "当前设备支持小米超级岛"
+                            else if (isXiaomi) "小米焦点协议未就绪或未授权"
+                            else "非小米机型，建议切到「官方实时活动 / 流体云」"
+                        LiveActivityStyle.COLOROS_FLUID ->
+                            if (promotedReady) "当前设备支持 Android 16+ 官方实时活动"
+                            else "系统版本低于 Android 16，已自动退回原生通知"
+                    }
+                    io.github.mangi.eta.ui.adaptive.EtaClickableRow(
+                        title = "当前设备实时通知状态",
+                        summary = statusSummary,
+                        leading = { PreferenceIcon(icon = Icons.Rounded.HealthAndSafety) },
+                        showChevron = false,
                     )
                 }
             }

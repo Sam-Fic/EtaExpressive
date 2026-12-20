@@ -1,9 +1,13 @@
 package io.github.mangi.eta.ui.screens.scheduled
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.ChatBubble
@@ -76,6 +80,7 @@ internal fun ScheduledTaskDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showClearMemoDialog by remember { mutableStateOf(false) }
+    var showMemoDetailDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(taskId) {
         ScheduledTaskRepository.ensureProactivePresets(context)
@@ -217,10 +222,16 @@ internal fun ScheduledTaskDetailScreen(
                 item {
                     EtaClickableRow(
                         title = if (task.memo.isBlank()) "暂无记录" else "已保存 ${task.memo.length} 字",
-                        summary = task.memo.ifBlank { "用于记录上次提醒游标与已检查状态，避免重复打扰" }.take(240),
+                        summary = if (task.memo.isBlank()) {
+                            "用于记录上次提醒游标与已检查状态，避免重复打扰"
+                        } else {
+                            task.memo.replace('\n', ' ').trim().let { text ->
+                                if (text.length > 140) "${text.take(140)}…" else text
+                            }
+                        },
                         leading = { PreferenceIcon(icon = Icons.AutoMirrored.Rounded.StickyNote2) },
-                        showChevron = false,
-                        onClick = if (task.memo.isNotBlank()) { { showClearMemoDialog = true } } else null,
+                        showChevron = task.memo.isNotBlank(),
+                        onClick = if (task.memo.isNotBlank()) { { showMemoDetailDialog = true } } else null,
                     )
                 }
             }
@@ -287,6 +298,34 @@ internal fun ScheduledTaskDetailScreen(
             }
         }
     }
+
+    EtaDialog(
+        show = showMemoDetailDialog,
+        title = "任务小记事本（Memo）",
+        onDismissRequest = { showMemoDetailDialog = false },
+        actions = {
+            EtaDialogActions(
+                confirmText = "清空",
+                cancelText = "关闭",
+                destructive = true,
+                onCancel = { showMemoDetailDialog = false },
+                onConfirm = {
+                    showMemoDetailDialog = false
+                    showClearMemoDialog = true
+                },
+            )
+        },
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(text = task?.memo.orEmpty())
+            }
+        },
+    )
 
     EtaDialog(
         show = showClearMemoDialog,

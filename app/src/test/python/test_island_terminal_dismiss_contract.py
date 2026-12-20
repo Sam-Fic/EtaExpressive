@@ -168,9 +168,10 @@ class IslandTerminalDismissContractTest(unittest.TestCase):
         self.assertIn("live_activity_group_alerts_title", alerts)
         self.assertIn("live_completion_enable_title", alerts)
         self.assertIn("live_activity_notify_style_title", alerts)
+        self.assertIn("alerts_device_capability", alerts)
         # 两个 EtaSegmentedColumn 摊进同一个 LazyColumn，条目 key 重复会直接崩。
         keys = [part.split('"', 1)[0] for part in screen.split('item(key = "')[1:]]
-        self.assertEqual(6, len(keys), "6 = 2 个组容器条目 + 4 行设置项")
+        self.assertEqual(7, len(keys), "7 = 2 个组容器条目 + 5 行设置项（含当前设备实时通知状态）")
         self.assertEqual(len(keys), len(set(keys)), f"设置项 key 重复：{keys}")
         for locale, keyword in (
             ("values", "running card"),

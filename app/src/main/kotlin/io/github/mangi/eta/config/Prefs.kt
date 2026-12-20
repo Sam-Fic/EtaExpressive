@@ -521,12 +521,13 @@ internal object Prefs {
         localAgent?.edit()?.putString(Keys.LIVE_ACTIVITY_STYLE, style.persistedValue)?.apply()
     }
 
-    /** 缺少配置时保持既有默认（超级岛；非小米设备由消费方门控落回原生）。 */
+    /** 缺少配置时按机型自动选择（小米→超级岛，非小米 Android 16+→官方实时活动，其余→原生）。 */
     fun liveActivityStyle(): LiveActivityStyle = liveActivityStyle(localAgent)
 
     fun liveActivityStyle(preferences: SharedPreferences?): LiveActivityStyle =
         LiveActivityStyle.resolve(
-            runCatching { preferences?.getString(Keys.LIVE_ACTIVITY_STYLE, null) }.getOrNull(),
+            persistedValue = runCatching { preferences?.getString(Keys.LIVE_ACTIVITY_STYLE, null) }.getOrNull(),
+            fallback = LiveActivityStyle.defaultForDevice(),
         )
 
     /** App 进程调用：初始化不依赖 Xposed Service 的 Agent 配置。 */

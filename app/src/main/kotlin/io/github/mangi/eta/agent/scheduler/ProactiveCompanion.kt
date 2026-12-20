@@ -15,6 +15,10 @@ import io.github.mangi.eta.data.model.ScheduledTaskSessionMode
 import io.github.mangi.eta.data.model.ScheduledTaskTriggerKind
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,6 +38,16 @@ internal object ProactiveCompanion {
     const val KIND_MORNING = "morning_brief"
     const val KIND_EVENING = "evening_review"
     const val KIND_HEARTBEAT = "dynamic_heartbeat"
+
+    /**
+     * 后台写入专属会话（如早晚简报/动态心跳）后发送会话 ID，
+     * 通知主界面 [io.github.mangi.eta.ui.app.AgentAppState] 从 Room 热刷新，避免内存缓存覆盖。
+     */
+    private val _conversationUpdates = MutableSharedFlow<String>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val conversationUpdates: SharedFlow<String> = _conversationUpdates.asSharedFlow()
 
     private const val MAX_HISTORY_MESSAGES = 16
     private const val MAX_HISTORY_CHARS = 8_000
@@ -157,12 +171,20 @@ internal object ProactiveCompanion {
                     ),
                 ),
             )
-        } else if (existing.deletedAt != null) {
+            _conversationUpdates.tryEmit(conversationId)
+        } else if (existing.deletedAt != null || (conversationId == CONVERSATION_ID && !existing.isPinned)) {
             dao.updateConversationMetadata(
                 listOf(
-                    ConversationDaoMetadata(existing.copy(deletedAt = null, updatedAt = now)),
+                    ConversationDaoMetadata(
+                        existing.copy(
+                            deletedAt = null,
+                            isPinned = existing.isPinned || conversationId == CONVERSATION_ID,
+                            updatedAt = now,
+                        ),
+                    ),
                 ),
             )
+            _conversationUpdates.tryEmit(conversationId)
         }
     }
 
@@ -205,7 +227,8 @@ internal object ProactiveCompanion {
         ensureConversationExists(context, conversationId, title)
         val dao = EtaDatabase.get(context).conversationDao()
         val now = System.currentTimeMillis()
-        var nextIndex = dao.messageCount(conversationId)
+        // 取已有最大 sort_index + 1，避免删除或并发导致的 UNIQUE(conversation_id, sort_index) 冲突。
+        var nextIndex = (dao.messagesForConversation(conversationId).maxOfOrNull { it.sortIndex } ?: -1) + 1
         val newMessages = mutableListOf<ConversationMessageEntity>()
         if (!triggerNote.isNullOrBlank()) {
             newMessages += ConversationMessageEntity(
@@ -230,9 +253,16 @@ internal object ProactiveCompanion {
         dao.insertMessages(newMessages)
         dao.conversationMetadata(conversationId)?.let { meta ->
             dao.updateConversationMetadata(
-                listOf(meta.copy(updatedAt = now, hasCompletionMarker = true)),
+                listOf(
+                    meta.copy(
+                        updatedAt = now,
+                        hasCompletionMarker = true,
+                        isPinned = meta.isPinned || conversationId == CONVERSATION_ID,
+                    ),
+                ),
             )
         }
+        _conversationUpdates.tryEmit(conversationId)
     }
 
     private fun ConversationDaoMetadata(entity: ConversationEntity) =

@@ -56,7 +56,10 @@ internal data class ScheduledTaskRunContext(
         }
 
     /** 构建注入模型系统提示的无人值守运行契约、高自主日历协议与任务小记事本。 */
-    fun buildSystemGuidance(zone: ZoneId = ZoneId.systemDefault()): String {
+    fun buildSystemGuidance(
+        zone: ZoneId = ZoneId.systemDefault(),
+        calendarStatusNote: String = "",
+    ): String {
         val nowText = Instant.ofEpochMilli(startedAt).atZone(zone).format(DATETIME_FORMATTER)
         val triggerDesc = when (triggerSource) {
             ScheduledTaskTriggerSource.SCHEDULE -> "按计划准点自动触发"
@@ -85,7 +88,7 @@ internal data class ScheduledTaskRunContext(
                 .append("；当前本地时间：").append(nowText)
                 .append("；时区：").append(zone.id).append("）。\n")
             append("执行规则：\n")
-            append("1. 这是无人值守运行，没有人在屏幕前回复追问。请直接交付最终结论，不要只给计划、不要说“好的我来查”、不要向用户反问澄清；确实缺少关键条件或权限时，直接简洁说明阻塞原因。\n")
+            append("1. 这是无人值守运行，没有人在屏幕前回复追问。请不要调用 ask_user；直接交付最终结论，不要只给计划、不要说“好的我来查”；确实缺少关键条件或权限时，直接简洁说明阻塞原因。\n")
             append("2. ").append(deliveryDesc).append('\n')
             append("3. 可使用 scheduled_task_update_memo 更新本任务的私有小记事本（用于保存上次检查游标、已播报条目或关键状态，供下次定时运行对比避免重复提醒；严禁写入密钥或敏感凭据）。\n")
             if (isProactivePreset || capabilities.deviceActionTools) {
@@ -95,6 +98,9 @@ internal data class ScheduledTaskRunContext(
             }
             if (!capabilities.guiTools) {
                 append("5. 本任务未启用应用界面（GUI）操作，请仅使用当前公开的后台工具完成任务。\n")
+            }
+            if (calendarStatusNote.isNotBlank()) {
+                append("6. 系统能力现状：").append(calendarStatusNote).append('\n')
             }
             if (memo.isNotBlank()) {
                 append("\n<scheduled_task_memo>\n")

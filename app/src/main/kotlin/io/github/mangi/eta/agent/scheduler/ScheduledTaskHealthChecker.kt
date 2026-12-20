@@ -8,20 +8,32 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import io.github.mangi.eta.agent.device.CalendarPermissions
+import io.github.mangi.eta.agent.device.RootAccess
+import io.github.mangi.eta.config.Prefs
 
 /**
- * 定时任务后台运行健康自检（移植自上游 `Mangi-11/Eta`）。
+ * 定时任务后台运行健康自检（移植自上游 `Mangi-11/Eta`，并扩展日历与个人数据开关检查）。
  *
- * 检查通知权限、电池优化豁免与精确闹钟权限，供管理页展示可操作提示。
+ * 检查通知权限、电池优化豁免、精确闹钟权限、日历读写权限与「个人数据」工具总开关，
+ * 供管理页展示可操作提示。
  */
 internal object ScheduledTaskHealthChecker {
     data class HealthSnapshot(
         val notificationsEnabled: Boolean,
         val ignoringBatteryOptimizations: Boolean,
         val exactAlarmsAllowed: Boolean,
+        val calendarReadAllowed: Boolean,
+        val calendarWriteAllowed: Boolean,
+        val personalToolsEnabled: Boolean,
     ) {
+        val calendarReady: Boolean get() = calendarReadAllowed && calendarWriteAllowed
         val allHealthy: Boolean
-            get() = notificationsEnabled && ignoringBatteryOptimizations && exactAlarmsAllowed
+            get() = notificationsEnabled &&
+                ignoringBatteryOptimizations &&
+                exactAlarmsAllowed &&
+                calendarReady &&
+                personalToolsEnabled
     }
 
     fun inspect(context: Context): HealthSnapshot {
@@ -29,6 +41,7 @@ internal object ScheduledTaskHealthChecker {
         val notificationManager = app.getSystemService(NotificationManager::class.java)
         val powerManager = app.getSystemService(PowerManager::class.java)
         val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val rootAvailable = RootAccess.isGranted
         return HealthSnapshot(
             notificationsEnabled = notificationManager?.areNotificationsEnabled() ?: false,
             ignoringBatteryOptimizations = powerManager?.isIgnoringBatteryOptimizations(app.packageName) ?: false,
@@ -37,6 +50,9 @@ internal object ScheduledTaskHealthChecker {
             } else {
                 true
             },
+            calendarReadAllowed = rootAvailable || CalendarPermissions.granted(app, write = false),
+            calendarWriteAllowed = rootAvailable || CalendarPermissions.granted(app, write = true),
+            personalToolsEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_PERSONAL_TOOLS),
         )
     }
 

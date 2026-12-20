@@ -150,6 +150,7 @@ import io.github.mangi.eta.ui.model.ConversationFolderUi
 import io.github.mangi.eta.ui.model.ConversationPaneUiState
 import io.github.mangi.eta.ui.model.ConversationSummaryUi
 import io.github.mangi.eta.ui.model.DISPATCH_CONSOLE_CONVERSATION_ID
+import io.github.mangi.eta.ui.model.PROACTIVE_COMPANION_CONVERSATION_ID
 import io.github.mangi.eta.ui.model.filterForFolder
 import io.github.mangi.eta.ui.model.MessageEditUiState
 import io.github.mangi.eta.ui.model.PendingConversationMentionUi
@@ -475,6 +476,12 @@ internal class AgentAppState(
                 handleDispatchStartedNotice(notice)
             }
         }
+        // DOT 主动日程伴侣后台写入新消息后热刷新 Room，避免点进会话看到陈旧内存缓存。
+        scope.launch {
+            io.github.mangi.eta.agent.scheduler.ProactiveCompanion.conversationUpdates.collect { convId ->
+                reloadExternalConversation(convId, selectAfter = false)
+            }
+        }
     }
 
     /**
@@ -667,6 +674,14 @@ internal class AgentAppState(
     /** 调度台在侧栏是系统级条目：不可删除、不可取消置顶。 */
     private fun isDispatchConsoleConversation(conversationId: String): Boolean =
         conversationId == dispatchConsoleId()
+
+    /** DOT 主动日程伙伴专属会话判定。 */
+    private fun isProactiveCompanionConversation(conversationId: String): Boolean =
+        conversationId == PROACTIVE_COMPANION_CONVERSATION_ID
+
+    /** 系统级受保护条目（调度台 + 日程伙伴）：不可移出未分类、不可取消置顶、不可删除/进回收站。 */
+    private fun isProtectedSystemConversation(conversationId: String): Boolean =
+        isDispatchConsoleConversation(conversationId) || isProactiveCompanionConversation(conversationId)
 
     /** 当前选中会话是否为调度台本身；顶栏「回到调度台」按钮以此为显隐依据。 */
     val currentIsDispatchConsole: Boolean
@@ -3670,11 +3685,78 @@ internal class AgentAppState(
 
     fun selectConversation(conversationId: String) = selectConversationContent(conversationId) {}
 
+    private fun reloadExternalConversation(conversationId: String, selectAfter: Boolean) {
+        scope.launch {
+            val loadedPair = runInterruptible(Dispatchers.IO) {
+                val meta = io.github.mangi.eta.data.db.EtaDatabase.get(appContext)
+                    .conversationDao().conversationEntity(conversationId) ?: return@runInterruptible null
+                if (meta.deletedAt != null) return@runInterruptible null
+                val state = AgentConversationStore.loadConversation(appContext, conversationId)
+                    ?: return@runInterruptible null
+                meta to orderedTerminalState(state)
+            } ?: return@launch
+            val (meta, loadedState) = loadedPair
+            val existing = conversationsById[conversationId]
+            // 若主界面正在该会话流式回复中，不覆盖正在生成的消息列表。
+            if (existing?.isStreaming == true) return@launch
+            conversationTitles = conversationTitles + (conversationId to meta.title)
+            conversationCreatedAt = conversationCreatedAt + (conversationId to meta.createdAt)
+            conversationUpdatedAt = conversationUpdatedAt + (conversationId to meta.updatedAt)
+            conversationPinned = if (meta.isPinned || conversationId == PROACTIVE_COMPANION_CONVERSATION_ID) {
+                conversationPinned + conversationId
+            } else {
+                conversationPinned - conversationId
+            }
+            if (meta.hasCompletionMarker && selectedConversationId != conversationId) {
+                conversationCompletionMarkers = conversationCompletionMarkers + conversationId
+            }
+            conversationDeletedAt = conversationDeletedAt - conversationId
+            conversationsById = conversationsById + (conversationId to loadedState)
+            if (selectAfter) {
+                applySelectedConversation(conversationId, loadedState)
+            } else if (selectedConversationId == conversationId) {
+                homeState = loadedState.withCurrentGptSpeedBinding()
+                refreshConversationSummaries()
+            } else {
+                refreshConversationSummaries()
+            }
+        }
+    }
+
     private fun selectConversationContent(conversationId: String, onSelected: () -> Unit) {
         if (rejectConversationArchiveMutation(protectStoppingRun = false)) return
         if (homeState.messageEdit != null) cancelMessageEdit()
         val version = ++conversationSelectionVersion
         conversationSelectionJob?.cancel()
+        // 专属日程伙伴可能刚由后台定时任务写入 Room（尚不在内存表里或内存已陈旧）：始终强制从库拉取。
+        if (conversationId == PROACTIVE_COMPANION_CONVERSATION_ID) {
+            val current = conversationsById[conversationId]
+            if (current?.isStreaming == true) {
+                applySelectedConversation(conversationId, current)
+                onSelected()
+                return
+            }
+            conversationSelectionJob = scope.launch {
+                val loadedPair = runInterruptible(Dispatchers.IO) {
+                    val meta = io.github.mangi.eta.data.db.EtaDatabase.get(appContext)
+                        .conversationDao().conversationEntity(conversationId) ?: return@runInterruptible null
+                    if (meta.deletedAt != null) return@runInterruptible null
+                    val loaded = AgentConversationStore.loadConversation(appContext, conversationId)
+                        ?: return@runInterruptible null
+                    meta to orderedTerminalState(loaded)
+                } ?: return@launch
+                if (version != conversationSelectionVersion || conversationArchiveBusy) return@launch
+                val (meta, loaded) = loadedPair
+                conversationTitles = conversationTitles + (conversationId to meta.title)
+                conversationCreatedAt = conversationCreatedAt + (conversationId to meta.createdAt)
+                conversationUpdatedAt = conversationUpdatedAt + (conversationId to meta.updatedAt)
+                conversationPinned = conversationPinned + conversationId
+                conversationDeletedAt = conversationDeletedAt - conversationId
+                applySelectedConversation(conversationId, loaded)
+                onSelected()
+            }
+            return
+        }
         val state = conversationsById[conversationId] ?: return
         // 回收站里的会话不能被选中：入口只应来自恢复操作。
         if (conversationId in conversationDeletedAt) return
@@ -3812,9 +3894,9 @@ internal class AgentAppState(
     fun moveConversationToFolder(conversationId: String, folderId: String?) {
         if (rejectConversationArchiveMutation(protectStoppingRun = false)) return
         if (conversationId !in conversationsById) return
-        // 调度台是系统条目：分类归属是普通会话的整理属性，一律不动（入口已在侧栏藏掉，
+        // 调度台与日程伙伴是系统条目：分类归属是普通会话的整理属性，一律不动（入口已在侧栏藏掉，
         // 这里防的是历史遗留归属与其他调用方）；顺带幂等清掉残留条目。
-        if (isDispatchConsoleConversation(conversationId)) {
+        if (isProtectedSystemConversation(conversationId)) {
             if (conversationId in conversationFolderIds) {
                 conversationFolderIds = conversationFolderIds - conversationId
                 refreshConversationSummaries()
@@ -3834,8 +3916,8 @@ internal class AgentAppState(
     fun toggleConversationPinned(conversationId: String) {
         if (rejectConversationArchiveMutation(protectStoppingRun = false)) return
         if (conversationId !in conversationsById) return
-        // 调度台是系统条目：置顶强制成立，不接受取消（只补齐状态，不翻转）。
-        if (isDispatchConsoleConversation(conversationId)) {
+        // 调度台与日程伙伴是系统条目：置顶强制成立，不接受取消（只补齐状态，不翻转）。
+        if (isProtectedSystemConversation(conversationId)) {
             if (conversationId !in conversationPinned) {
                 conversationPinned = conversationPinned + conversationId
                 refreshConversationSummaries()
@@ -3859,11 +3941,14 @@ internal class AgentAppState(
                 withConversationArchive {
                     val source = conversationsById
                     val timestamps = conversationUpdatedAt
-                    // 调度台是系统条目：清空全部会话时保留它（内容、标题、置顶状态都留着）。
-                    // 文件夹归属不保留：调度台不参与分类，冷启动 ensureDispatchConsoleSelected
-                    // 也会幂等清理历史遗留条目。
+                    // 调度台与日程伙伴是系统条目：清空全部会话时保留它们（内容、标题、置顶状态都留着）。
+                    // 文件夹归属不保留：系统条目不参与分类。
                     val consoleId = dispatchConsoleId()?.takeIf { it in source }
-                    val ids = source.keys.filter { it != consoleId }
+                    val keptSystemIds = buildSet {
+                        consoleId?.let(::add)
+                        if (PROACTIVE_COMPANION_CONVERSATION_ID in source) add(PROACTIVE_COMPANION_CONVERSATION_ID)
+                    }
+                    val ids = source.keys.filter { it !in keptSystemIds }
                     if (ids.isEmpty()) return@withConversationArchive
                     val aggregate = runInterruptible(Dispatchers.IO) {
                         var usage = ConversationTokenUsageUi()
@@ -3886,25 +3971,26 @@ internal class AgentAppState(
                     }
                     check(conversationsById === source && conversationUpdatedAt === timestamps) { "会话已变化，请重试" }
                     ids.forEach(::cancelConversationExecution)
-                    val keptState = consoleId?.let(source::get)
-                    val keptDraft = consoleId?.let { conversationDrafts.field(it).text.toString() }
-                    val keptUpdatedAt = consoleId?.let { conversationUpdatedAt[it] ?: System.currentTimeMillis() }
-                    val keptCreatedAt = consoleId?.let { conversationCreatedAt[it] }
-                    val keptTitle = consoleId?.let {
-                        conversationTitles[it]?.takeIf(String::isNotBlank) ?: dispatchConsoleTitle()
+                    val keptConversations = keptSystemIds.mapNotNull { id -> source[id]?.let { id to it } }.toMap()
+                    val keptDrafts = keptSystemIds.associateWith { conversationDrafts.field(it).text.toString() }
+                    val keptUpdatedAt = keptSystemIds.associateWith { conversationUpdatedAt[it] ?: System.currentTimeMillis() }
+                    val keptCreatedAt = keptSystemIds.mapNotNull { id -> conversationCreatedAt[id]?.let { id to it } }.toMap()
+                    val keptTitles = keptSystemIds.associateWith { id ->
+                        conversationTitles[id]?.takeIf(String::isNotBlank)
+                            ?: if (id == consoleId) dispatchConsoleTitle() else "日程伙伴"
                     }
-                    val keptMarkerIds = consoleId?.takeIf { it in conversationCompletionMarkers }?.let { setOf(it) } ?: emptySet()
+                    val keptMarkerIds = keptSystemIds.filter { it in conversationCompletionMarkers }.toSet()
                     // Commit before deleting drafts/images or changing UI. Once committed,
                     // cancellation must not leave UI representing rows that no longer exist.
                     withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         AgentConversationStore.save(
                             appContext,
                             selectedConversationId = null,
-                            conversationsById = if (consoleId != null && keptState != null) mapOf(consoleId to keptState) else emptyMap(),
-                            titles = consoleId?.let { mapOf(it to (keptTitle ?: "")) } ?: emptyMap(),
-                            updatedAt = consoleId?.let { mapOf(it to (keptUpdatedAt ?: 0L)) } ?: emptyMap(),
+                            conversationsById = keptConversations,
+                            titles = keptTitles,
+                            updatedAt = keptUpdatedAt,
                             folderIds = emptyMap(),
-                            pinnedIds = consoleId?.let { setOf(it) } ?: emptySet(),
+                            pinnedIds = keptSystemIds,
                             completionMarkerIds = keptMarkerIds,
                             folders = conversationFolders,
                         )
@@ -3920,13 +4006,13 @@ internal class AgentAppState(
                                 pendingRetiredHeatmap = pendingRetiredHeatmap + (day to ((pendingRetiredHeatmap[day] ?: 0) + count))
                             }
                             conversationDrafts.clear()
-                            if (consoleId != null && keptDraft != null) conversationDrafts.replace(consoleId, keptDraft)
-                            conversationsById = if (consoleId != null && keptState != null) mapOf(consoleId to keptState) else emptyMap()
-                            conversationTitles = consoleId?.let { mapOf(it to (keptTitle ?: "")) } ?: emptyMap()
-                            conversationUpdatedAt = consoleId?.let { mapOf(it to (keptUpdatedAt ?: 0L)) } ?: emptyMap()
-                            conversationCreatedAt = consoleId?.let { id -> keptCreatedAt?.let { mapOf(id to it) } } ?: emptyMap()
+                            keptDrafts.forEach { (id, draft) -> conversationDrafts.replace(id, draft) }
+                            conversationsById = keptConversations
+                            conversationTitles = keptTitles
+                            conversationUpdatedAt = keptUpdatedAt
+                            conversationCreatedAt = keptCreatedAt
                             conversationFolderIds = emptyMap()
-                            conversationPinned = consoleId?.let { setOf(it) } ?: emptySet()
+                            conversationPinned = keptSystemIds
                             conversationCompletionMarkers = keptMarkerIds
                             conversationDeletedAt = conversationDeletedAt - ids
                             fileAttachmentOwnerVersion += 1
@@ -3965,8 +4051,8 @@ internal class AgentAppState(
      */
     fun deleteConversation(conversationId: String) {
         if (rejectConversationArchiveMutation()) return
-        // 调度台是系统条目：不进回收站，也不打断它自己的运行。
-        if (isDispatchConsoleConversation(conversationId)) return
+        // 调度台与日程伙伴是系统条目：不进回收站，也不打断它自己的运行。
+        if (isProtectedSystemConversation(conversationId)) return
         cancelConversationExecution(conversationId)
         if (conversationId !in conversationsById || conversationId in conversationDeletedAt) return
         if (selectedConversationId == conversationId) {
@@ -3998,8 +4084,8 @@ internal class AgentAppState(
     fun deleteConversationForever(conversationId: String) {
         if (rejectConversationArchiveMutation()) return
         if (conversationId !in conversationsById) return
-        // 调度台是系统条目：永久删除同样不可用。
-        if (isDispatchConsoleConversation(conversationId)) return
+        // 调度台与日程伙伴是系统条目：永久删除同样不可用。
+        if (isProtectedSystemConversation(conversationId)) return
         val wasSelected = selectedConversationId == conversationId
         conversationState(conversationId)?.let { state ->
             // 归档快照是原会话的副本：退休会把同一份用量重复计入，跳过。
@@ -4042,7 +4128,7 @@ internal class AgentAppState(
     /** 清空回收站：逐个走 [deleteConversationForever]，持久化队列会合并这些快照。 */
     fun emptyTrash() {
         if (rejectConversationArchiveMutation()) return
-        val trashedIds = conversationDeletedAt.keys.filterNot(::isDispatchConsoleConversation)
+        val trashedIds = conversationDeletedAt.keys.filterNot(::isProtectedSystemConversation)
         if (trashedIds.isEmpty()) return
         trashedIds.forEach { id ->
             if (id in conversationsById) deleteConversationForever(id)
@@ -4060,9 +4146,9 @@ internal class AgentAppState(
         if (retentionDays <= 0) return
         val retentionMs = retentionDays * DAY_MILLIS
         val expired = conversationDeletedAt
-            // 调度台本体永不从回收站清理；调度台归档快照也不参与自动过期，保证「随时可接回」。
+            // 调度台与日程伙伴永不从回收站清理；调度台归档快照也不参与自动过期，保证「随时可接回」。
             .filterKeys { id ->
-                !isDispatchConsoleConversation(id) && !isDispatchConsoleArchiveSnapshot(id)
+                !isProtectedSystemConversation(id) && !isDispatchConsoleArchiveSnapshot(id)
             }
             .filterValues { deletedAt -> now - deletedAt >= retentionMs }
             .keys
@@ -4315,7 +4401,7 @@ internal class AgentAppState(
         if (conversationId !in conversationsById) {
             return@withContext historyFailure("CONVERSATION_NOT_FOUND", R.string.appst_history_conversation_not_found, "找不到对话：%1\$s", conversationId)
         }
-        if (!pinned && isDispatchConsoleConversation(conversationId)) {
+        if (!pinned && isProtectedSystemConversation(conversationId)) {
             return@withContext protectedConversationFailure()
         }
         if (rejectConversationArchiveMutation(protectStoppingRun = false)) {
@@ -4330,7 +4416,7 @@ internal class AgentAppState(
         awaitConversationsHydrated()
         val snapshot = historyConversationSnapshot(conversationId)
             ?: return@withContext historyFailure("CONVERSATION_NOT_FOUND", R.string.appst_history_conversation_not_found, "找不到对话：%1\$s", conversationId)
-        if (isDispatchConsoleConversation(conversationId)) {
+        if (isProtectedSystemConversation(conversationId)) {
             return@withContext protectedConversationFailure()
         }
         if (rejectConversationArchiveMutation()) {
@@ -4367,7 +4453,7 @@ internal class AgentAppState(
         if (snapshot.deletedAt == null) {
             return@withContext historyFailure("NOT_IN_TRASH", R.string.appst_history_not_in_trash_purge, "该对话不在回收站中；请先删除再永久清理")
         }
-        if (isDispatchConsoleConversation(conversationId)) {
+        if (isProtectedSystemConversation(conversationId)) {
             return@withContext protectedConversationFailure()
         }
         if (rejectConversationArchiveMutation()) {
@@ -4383,7 +4469,7 @@ internal class AgentAppState(
         if (rejectConversationArchiveMutation()) {
             return@withContext historyFailure("BUSY", R.string.appst_history_busy, "当前有对话归档任务在执行，请稍后再试")
         }
-        val count = conversationDeletedAt.keys.count { !isDispatchConsoleConversation(it) }
+        val count = conversationDeletedAt.keys.count { !isProtectedSystemConversation(it) }
         if (count == 0) return@withContext HistoryMutation(ok = true, deletedConversations = 0)
         emptyTrash()
         HistoryMutation(ok = true, deletedConversations = count)
@@ -4954,8 +5040,8 @@ internal class AgentAppState(
         revised: AgentChatHomeUiState,
     ) {
         if (revised.messages.isEmpty()) {
-            // 调度台是系统会话：删光消息也不移除会话本体，避免侧栏出现「无法再加回来」的缺口。
-            if (isDispatchConsoleConversation(conversationId)) {
+            // 调度台与日程伙伴是系统会话：删光消息也不移除会话本体，避免侧栏出现「无法再加回来」的缺口。
+            if (isProtectedSystemConversation(conversationId)) {
                 updateConversation(conversationId, revised)
                 refreshConversationSummaries()
                 persistConversations()
@@ -9241,6 +9327,7 @@ internal class AgentAppState(
                 isWaitingQuestion = id in conversationWaitingQuestionIds,
                 isDispatchManaged = id in conversationDispatchMarks,
                 isDispatchConsole = id == consoleId,
+                isProactiveCompanion = id == PROACTIVE_COMPANION_CONVERSATION_ID,
                 folderId = conversationFolderIds[id],
                 environment = environment,
             )
@@ -9256,6 +9343,7 @@ internal class AgentAppState(
                         isActiveRun = key.isActiveRun,
                         isWaitingQuestion = key.isWaitingQuestion,
                         isDispatchConsole = key.isDispatchConsole,
+                        isProactiveCompanion = key.isProactiveCompanion,
                     )
                 }
             } else {
@@ -9321,6 +9409,7 @@ internal class AgentAppState(
                     hasCompletionMarker = id in conversationCompletionMarkers,
                     isWaitingQuestion = id in conversationWaitingQuestionIds,
                     isDispatchConsole = id == consoleId,
+                    isProactiveCompanion = id == PROACTIVE_COMPANION_CONVERSATION_ID,
                     folderId = conversationFolderIds[id],
                     // 「今天」分组同样按最后活动判定，否则今天继续聊过的老会话仍被归到旧日期。
                     isToday = ConversationTimeLabels.isToday(
@@ -9335,6 +9424,10 @@ internal class AgentAppState(
             .filterNot { (id, _) -> id in conversationDeletedAt }
             .sortedWith(
                 compareByDescending<Map.Entry<String, AgentChatHomeUiState>> { (id, _) ->
+                    id == consoleId
+                }.thenByDescending { (id, _) ->
+                    id == PROACTIVE_COMPANION_CONVERSATION_ID
+                }.thenByDescending { (id, _) ->
                     id in conversationPinned
                 }.thenByDescending { (id, _) ->
                     // 排序也按最后活动：否则刚聊过的会话会被压在旧会话下面。
@@ -10558,6 +10651,7 @@ internal data class ConversationSummaryKey(
     val isWaitingQuestion: Boolean = false,
     val isDispatchManaged: Boolean = false,
     val isDispatchConsole: Boolean = false,
+    val isProactiveCompanion: Boolean = false,
     val folderId: String?,
     val environment: ConversationSummaryEnvironment,
 )

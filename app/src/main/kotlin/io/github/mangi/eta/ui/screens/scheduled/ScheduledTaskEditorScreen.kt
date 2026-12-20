@@ -232,6 +232,15 @@ internal fun ScheduledTaskEditorScreen(
                                 singleLine = true,
                             )
                         }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("08" to "00", "08" to "30", "12" to "00", "21" to "30", "22" to "00").forEach { (h, m) ->
+                                FilterChip(
+                                    selected = hourText == h && minuteText == m,
+                                    onClick = { hourText = h; minuteText = m },
+                                    label = { Text("$h:$m") },
+                                )
+                            }
+                        }
                         if (triggerKind == ScheduledTaskTriggerKind.WEEKLY) {
                             val labels = listOf(1 to "周一", 2 to "周二", 3 to "周三", 4 to "周四", 5 to "周五", 6 to "周六", 7 to "周日")
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,6 +264,15 @@ internal fun ScheduledTaskEditorScreen(
                             label = { Text("间隔分钟数（最少 5）") },
                             singleLine = true,
                         )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(30 to "30 分钟", 60 to "1 小时", 120 to "2 小时", 240 to "4 小时", 360 to "6 小时").forEach { (mins, label) ->
+                                FilterChip(
+                                    selected = intervalText == mins.toString(),
+                                    onClick = { intervalText = mins.toString() },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
                     }
                     ScheduledTaskTriggerKind.CRON -> {
                         OutlinedTextField(
