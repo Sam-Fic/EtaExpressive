@@ -492,6 +492,10 @@ private fun titleForRoute(route: AppRoute?, currentConversationTitle: String? = 
     is AppRoute.PickupRules -> stringResource(R.string.settings_pickup_rules_title)
     is AppRoute.PickupRuleBrand -> stringResource(R.string.pickup_rules_brand_title)
     is AppRoute.PickupRuleWords -> stringResource(R.string.pickup_rules_words_title)
+    is AppRoute.ScheduledTasks,
+    is AppRoute.ScheduledTaskDetail,
+    is AppRoute.ScheduledTaskEditor,
+    -> stringResource(R.string.settings_scheduled_tasks_title)
     null -> stringResource(R.string.app_name)
 }
 
