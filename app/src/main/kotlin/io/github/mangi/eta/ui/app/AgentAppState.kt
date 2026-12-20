@@ -3687,12 +3687,12 @@ internal class AgentAppState(
 
     private fun reloadExternalConversation(conversationId: String, selectAfter: Boolean) {
         scope.launch {
-            val loadedPair = runInterruptible(Dispatchers.IO) {
+            val loadedPair = withContext(Dispatchers.IO) {
                 val meta = io.github.mangi.eta.data.db.EtaDatabase.get(appContext)
-                    .conversationDao().conversationEntity(conversationId) ?: return@runInterruptible null
-                if (meta.deletedAt != null) return@runInterruptible null
+                    .conversationDao().conversationEntity(conversationId) ?: return@withContext null
+                if (meta.deletedAt != null) return@withContext null
                 val state = AgentConversationStore.loadConversation(appContext, conversationId)
-                    ?: return@runInterruptible null
+                    ?: return@withContext null
                 meta to orderedTerminalState(state)
             } ?: return@launch
             val (meta, loadedState) = loadedPair
@@ -3737,12 +3737,12 @@ internal class AgentAppState(
                 return
             }
             conversationSelectionJob = scope.launch {
-                val loadedPair = runInterruptible(Dispatchers.IO) {
+                val loadedPair = withContext(Dispatchers.IO) {
                     val meta = io.github.mangi.eta.data.db.EtaDatabase.get(appContext)
-                        .conversationDao().conversationEntity(conversationId) ?: return@runInterruptible null
-                    if (meta.deletedAt != null) return@runInterruptible null
+                        .conversationDao().conversationEntity(conversationId) ?: return@withContext null
+                    if (meta.deletedAt != null) return@withContext null
                     val loaded = AgentConversationStore.loadConversation(appContext, conversationId)
-                        ?: return@runInterruptible null
+                        ?: return@withContext null
                     meta to orderedTerminalState(loaded)
                 } ?: return@launch
                 if (version != conversationSelectionVersion || conversationArchiveBusy) return@launch
