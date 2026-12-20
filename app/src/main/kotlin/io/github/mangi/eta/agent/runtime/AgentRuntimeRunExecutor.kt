@@ -1013,10 +1013,17 @@ internal class AgentRuntimeRunExecutor(
                 scheduledTasksManage = scheduledTaskContext == null && !presetRun,
                 scheduledTaskRunTools = scheduledTaskContext != null,
                 scheduledTaskGuidance = scheduledTaskContext?.let { ctx ->
+                    val globalPersonal = Prefs.isEnabled(Prefs.Keys.AGENT_PERSONAL_TOOLS)
                     val cap = runCatching { AgentToolCapabilities.capture(appContext) }.getOrNull()
                     val calendarStatusNote = when {
-                        !effectiveConfig.personalTools ->
+                        !globalPersonal ->
                             "全局「个人数据」工具开关已关闭，本轮无法读取或修改系统日历；请直接简洁提示用户前往「设置 → 扩展 → 主动日程」开启。"
+                        !allowPersonal ->
+                            "当前助手（${assistant.name}）未允许「个人数据」工具权限，本轮无法读取或修改系统日历；请直接简洁提示用户在助手设置中开启「个人数据」。"
+                        !request.config.personalTools ->
+                            "本轮请求未携带「个人数据」工具开关（personalTools=false），本轮无法读取或修改系统日历。"
+                        !(ctx.capabilities.deviceReadTools || ctx.capabilities.deviceActionTools) ->
+                            "当前定时任务未启用设备读取/操作能力，本轮未下发日历工具。"
                         cap != null && !cap.rootAvailable && !cap.calendarReadable ->
                             "尚未授予系统日历读取/写入权限（READ_CALENDAR / WRITE_CALENDAR），本轮未下发日历工具；请勿反复搜索日历工具，直接简洁提示用户前往「设置 → 扩展 → 主动日程 → 后台保障」授权。"
                         cap != null && !cap.rootAvailable && !cap.calendarWritable ->

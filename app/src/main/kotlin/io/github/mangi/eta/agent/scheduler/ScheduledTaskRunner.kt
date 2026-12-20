@@ -8,8 +8,10 @@ import io.github.mangi.eta.agent.model.AgentModelClient
 import io.github.mangi.eta.agent.runtime.AgentExecutionService
 import io.github.mangi.eta.agent.runtime.AgentRuntimeClient
 import io.github.mangi.eta.agent.runtime.AgentRuntimeWire
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
+import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.ReasoningEffort
 import io.github.mangi.eta.data.model.ScheduledTask
 import io.github.mangi.eta.data.model.ScheduledTaskDeliveryMode
@@ -289,7 +291,7 @@ internal object ScheduledTaskRunner {
         executionHolder: Array<ActiveExecution?>,
     ) {
         val conversationKey = targetConversationId(task, runId)
-        val baseConfig = resolveTaskModelConfig(task)
+        val baseConfig = resolveTaskModelConfig(context, task)
         if (baseConfig == null) {
             finishRun(
                 context = context,
@@ -548,16 +550,33 @@ internal object ScheduledTaskRunner {
             ScheduledTaskSessionMode.ISOLATED -> runId.ifBlank { ProactiveCompanion.CONVERSATION_ID }
         }
 
-    private suspend fun resolveTaskModelConfig(task: ScheduledTask): AgentModelClient.ModelConfig? {
+    private suspend fun resolveTaskModelConfig(
+        context: Context,
+        task: ScheduledTask,
+    ): AgentModelClient.ModelConfig? {
+        Prefs.initLocal(context.applicationContext)
         val customModelId = task.modelId?.takeIf { it.isNotBlank() }
-        if (customModelId != null) {
+        val resolved = if (customModelId != null) {
             val provider = ProviderRepository.providerByModelId(customModelId)?.takeIf { it.isEnabled }
             val model = provider?.models?.firstOrNull { it.id == customModelId && it.isEnabled }
             if (provider != null && model != null) {
-                return RuntimeConfigRepository.buildRuntimeConfig(provider, model, AssistantRepository.active())
+                RuntimeConfigRepository.buildRuntimeConfig(provider, model, AssistantRepository.active())
+            } else {
+                RuntimeConfigRepository.currentRuntimeConfig()
             }
-        }
-        return RuntimeConfigRepository.currentRuntimeConfig()
+        } else {
+            RuntimeConfigRepository.currentRuntimeConfig()
+        } ?: return null
+        // RuntimeConfigRepository.buildRuntimeConfig 不读取工具总开关，ModelConfig.personalTools 与
+        // terminalTools 默认均为 false；这里必须对齐主界面（AgentAppState.kt）从本地 Prefs 显式灌入。
+        return resolved.copy(
+            errorReconnectPolicy = SettingsDataStore.settings().errorReconnectPolicy.persistedValue,
+            terminalTools = Prefs.isEnabled(Prefs.Keys.AGENT_TERMINAL_TOOLS),
+            browserTools = Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS),
+            screenTools = Prefs.isEnabled(Prefs.Keys.AGENT_SCREEN_TOOLS),
+            deviceTools = Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_TOOLS),
+            personalTools = Prefs.isEnabled(Prefs.Keys.AGENT_PERSONAL_TOOLS),
+        )
     }
 
     private fun isDeviceLocked(context: Context): Boolean =
