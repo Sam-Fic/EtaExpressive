@@ -1067,6 +1067,10 @@
   <string name="voice_screen_preset_solve_prompt">解答本条消息附带的截图中的题目：先说清每题在问什么，再给出解题过程和最终答案；只使用截图中出现的信息，题目条件不全时说明缺什么并按最合理的理解作答，截图中没有题目就直接说明</string>
 
   <string name="settings_pickup_codes_title">取码</string>
+  <string name="settings_scheduled_tasks_title">主动日程</string>
+  <string name="tool_scheduled_tasks">管理定时任务</string>
+  <string name="tool_scheduled_task_update_memo">更新任务记事本</string>
+  <string name="tool_scheduled_task_report">上报任务结论</string>
   <string name="pickup_group_notification">提醒与识别</string>
   <string name="pickup_interception_title">自动识别外卖/快递通知</string>
   <string name="pickup_interception_summary">监听外卖与快递应用的通知，自动提取取餐码/取件码</string>

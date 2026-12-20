@@ -122,6 +122,7 @@ private val settingsDetailAnchorKeys: Map<KClass<out AppRoute>, String> = mapOf(
     AppRoute.SubAgents::class to SettingsKeys.SUB_AGENTS,
     AppRoute.RemoteAgents::class to SettingsKeys.REMOTE_AGENTS,
     AppRoute.PickupCodes::class to SettingsKeys.PICKUP_CODES,
+    AppRoute.ScheduledTasks::class to SettingsKeys.SCHEDULED_TASKS,
     AppRoute.VoiceSettings::class to SettingsKeys.VOICE,
     AppRoute.AppearanceSettings::class to SettingsKeys.APPEARANCE,
     AppRoute.UsageStats::class to SettingsKeys.USAGE_STATS,

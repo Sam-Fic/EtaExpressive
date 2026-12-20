@@ -2039,6 +2039,34 @@ fun AgentAppRoot(
                     onBack = ::popRoute,
                 )
             }
+            entry<AppRoute.ScheduledTasks>(swipeDismiss = navSwipeDismiss) {
+                io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen(
+                    onBack = ::popRoute,
+                    onOpenDetail = { taskId -> pushRoute(AppRoute.ScheduledTaskDetail(taskId)) },
+                    onOpenEditor = { taskId -> pushRoute(AppRoute.ScheduledTaskEditor(taskId)) },
+                    onOpenCompanionConversation = { conversationId ->
+                        selectConversation(conversationId)
+                        while (backStack.size > 1) popRoute()
+                    },
+                )
+            }
+            entry<AppRoute.ScheduledTaskDetail>(swipeDismiss = navSwipeDismiss) { route ->
+                io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskDetailScreen(
+                    taskId = route.taskId,
+                    onBack = ::popRoute,
+                    onEdit = { taskId -> pushRoute(AppRoute.ScheduledTaskEditor(taskId)) },
+                    onOpenConversation = { conversationId ->
+                        selectConversation(conversationId)
+                        while (backStack.size > 1) popRoute()
+                    },
+                )
+            }
+            entry<AppRoute.ScheduledTaskEditor>(swipeDismiss = navSwipeDismiss) { route ->
+                io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen(
+                    taskId = route.taskId,
+                    onBack = ::popRoute,
+                )
+            }
             entry<AppRoute.RemoteAgentEditor>(swipeDismiss = navSwipeDismiss) { route ->
                 io.github.mangi.eta.ui.screens.settings.RemoteAgentEditorScreen(
                     serverId = route.serverId,

@@ -26,6 +26,10 @@ internal object AgentToolCatalog {
         memoryTools: Boolean = false,
         /** 调度台专用：只在调度助手身份的 run 里下发（见 AgentDispatchAssistant）。 */
         dispatchTools: Boolean = false,
+        /** 常规对话可管理定时任务与 DOT 主动提醒。 */
+        scheduledTasksManage: Boolean = false,
+        /** 定时任务运行期下发 Memo 与静默汇报工具（防递归创建）。 */
+        scheduledTaskRunTools: Boolean = false,
         capabilities: AgentToolCapabilities = AgentToolCapabilities(rootAvailable = true),
         localWebSearch: Boolean = true,
         /** 已按需打开的工具组 id；未打开的延迟组不下发，只留一行索引。 */
@@ -162,6 +166,12 @@ internal object AgentToolCatalog {
         }
         if (memoryTools) AgentMemoryToolCatalog.appendTo(emitted)
         if (dispatchTools) AgentDispatchToolCatalog.appendTo(emitted)
+        if (scheduledTasksManage) {
+            io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.appendManageTool(emitted)
+        }
+        if (scheduledTaskRunTools) {
+            io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.appendSelfRunTools(emitted)
+        }
         if (extensionsTools) {
             AgentSelfSettingsToolCatalog.appendTo(emitted, recipesViaCall = suffixMode)
         }

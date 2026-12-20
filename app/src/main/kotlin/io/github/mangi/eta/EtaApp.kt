@@ -139,6 +139,18 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
                 io.github.mangi.eta.agent.media.index.MediaIndexAutoUpdate.onAppLaunch(this@EtaApp)
             }
         }
+        // DOT 主动日程与定时任务：确保通知渠道与内置预设存在，并对账重启后的排期与主闹钟。
+        applicationScope.launch {
+            runCatching {
+                io.github.mangi.eta.agent.scheduler.ScheduledTaskNotificationManager.ensureChannels(this@EtaApp)
+                io.github.mangi.eta.data.repository.ScheduledTaskRepository.ensureProactivePresets(this@EtaApp)
+                io.github.mangi.eta.data.repository.ScheduledTaskRepository.reconcileAfterRestartOrClockChange(
+                    recomputeAllSchedules = false,
+                    rescheduleAlarm = true,
+                    context = this@EtaApp,
+                )
+            }
+        }
         val predictiveBackEnabled = runBlocking(Dispatchers.IO) {
             AppearanceSettingsRepository.settings().predictiveBackEnabled
         }

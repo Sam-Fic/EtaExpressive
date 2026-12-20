@@ -309,6 +309,18 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object PickupRuleWords : AppRoute
 
+    /** DOT 主动日程规划与定时任务列表页。 */
+    @Serializable
+    data object ScheduledTasks : AppRoute
+
+    /** 单个定时任务详情控制中心。 */
+    @Serializable
+    data class ScheduledTaskDetail(val taskId: String) : AppRoute
+
+    /** 定时任务新建/编辑页（taskId 为 null 表示新建）。 */
+    @Serializable
+    data class ScheduledTaskEditor(val taskId: String? = null) : AppRoute
+
     /**
      * 宽屏设置页右栏的兜底空态。
      *

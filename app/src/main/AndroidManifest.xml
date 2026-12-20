@@ -461,6 +461,24 @@
             </intent-filter>
         </receiver>
 
+        <!-- 定时任务与 DOT 主动规划：单一主闹钟唤醒与快捷立即执行（仅内部显式调用）。 -->
+        <receiver
+            android:name=".agent.scheduler.ScheduledTaskAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 定时任务系统对账：重启、覆盖安装、改时间/时区及精确闹钟权限变更后重排闹钟。 -->
+        <receiver
+            android:name=".agent.scheduler.ScheduledTaskSystemReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

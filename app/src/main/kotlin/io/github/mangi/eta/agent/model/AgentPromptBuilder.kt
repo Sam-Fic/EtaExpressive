@@ -77,6 +77,8 @@ internal object AgentPromptBuilder {
         entryScreenFallback: Boolean = false,
         /** 「添加日程」快速路径：用一条专用短系统约束替换全部常驻规则。 */
         calendarFastTask: Boolean = false,
+        /** 定时任务 / DOT 主动规划运行态系统指导；非空时作为独立 system 消息注入。 */
+        scheduledTaskGuidance: String = "",
     ): JSONArray {
         val messages = buildSystemMessages(
             config, skillContext, memoryContext, rootAvailable, delegationAvailable, shellTools,
@@ -95,6 +97,7 @@ internal object AgentPromptBuilder {
             screenObservationRule = screenObservationRule,
             entryScreenFallback = entryScreenFallback,
             calendarFastTask = calendarFastTask,
+            scheduledTaskGuidance = scheduledTaskGuidance,
         )
         onSystemCount(messages.length())
         appendHistoryForModel(history, messages)
@@ -331,6 +334,8 @@ internal object AgentPromptBuilder {
          * 又会与专用规则冲突；更短的 system 前缀也直接降低首字延迟。
          */
         calendarFastTask: Boolean = false,
+        /** 定时任务 / DOT 主动规划运行态系统指导。 */
+        scheduledTaskGuidance: String = "",
     ): JSONArray {
         val environmentRule = if (shellTools != null) {
             "environment 按下方本机命令检测选择"
@@ -410,6 +415,10 @@ internal object AgentPromptBuilder {
         // 语音「创建屏幕日程」预设：直接把请求发起时刻的真实系统时间写进提示，
         // 模型可一步换算相对日期并调用创建工具，省掉「先取时间」的一次往返。
         presetRunAt?.let { messages.put(systemMessage(presetRunAtRule(it))) }
+        // 定时任务 / DOT 主动规划：注入无人值守运行契约、高自主日历审计协议与任务 Memo。
+        if (scheduledTaskGuidance.isNotBlank()) {
+            messages.put(systemMessage(scheduledTaskGuidance))
+        }
         // 唤起即屏幕上下文（助手弹窗）：用户指令依赖其当前屏幕内容且消息未附图，引导模型
         // 一步到位拿到画面，省一次「解锁屏幕组 → 观察」的往返。入口已备好截图时优先
         // view_entry_screenshot（不重新截屏）；否则退回 observe_screen 带截图。

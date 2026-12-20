@@ -91,6 +91,12 @@ internal object AgentModelClient {
         memoryContext: AgentMemoryContext = AgentMemoryContext.DISABLED,
         /** 调度台身份才为 true：目录追加派发工具（见 AgentDispatchAssistant / AgentDispatchToolCatalog）。 */
         dispatchTools: Boolean = false,
+        /** 常规对话可管理定时任务与 DOT 主动提醒。 */
+        scheduledTasksManage: Boolean = false,
+        /** 定时任务运行期下发 Memo 与静默汇报工具。 */
+        scheduledTaskRunTools: Boolean = false,
+        /** 定时任务运行期注入的系统指导（含高自主日历改动审计协议与 Memo）。 */
+        scheduledTaskGuidance: String = "",
         skillContextProvider: () -> SkillContext = { skillContext },
         memoryContextProvider: () -> AgentMemoryContext = { memoryContext },
         additionalTools: JSONArray = JSONArray(),
@@ -342,6 +348,8 @@ internal object AgentModelClient {
                 skillGitHubInstall = true,
                 memoryTools = memoryEnabled,
                 dispatchTools = dispatchTools,
+                scheduledTasksManage = scheduledTasksManage,
+                scheduledTaskRunTools = scheduledTaskRunTools,
                 capabilities = capabilities,
                 localWebSearch = !config.usesHostedWebSearch,
                 openedToolGroups = openedToolGroups,
@@ -455,6 +463,7 @@ internal object AgentModelClient {
             screenObservationRule = screenObservationRule,
             entryScreenFallback = entryScreenFallback && config.screenTools,
             calendarFastTask = fastTaskActive,
+            scheduledTaskGuidance = scheduledTaskGuidance,
         )
         var transcriptStartIndex = messages.length()
         val traceFormatter = AgentTraceFormatter(
@@ -603,6 +612,7 @@ internal object AgentModelClient {
                             presetRunAt = effectivePresetRunAt,
                             // 快速路径跨轮同样只保留专用短规则，目录重建不能把它换回常驻段。
                             calendarFastTask = fastTaskActive,
+                            scheduledTaskGuidance = scheduledTaskGuidance,
                         )
                         // 系统前缀的条数会随「本轮打开了哪些工具组」变化（指引块与组索引都是条件消息）。
                         // JSONArray.put(index, …) 是替换不是插入，按索引覆写会在前缀变长时盖掉历史与用户消息，
