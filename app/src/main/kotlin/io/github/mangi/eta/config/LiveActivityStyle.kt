@@ -28,7 +28,8 @@ internal enum class LiveActivityStyle(
     companion object {
         fun defaultForDevice(): LiveActivityStyle = when {
             MiuiIslandFocus.isXiaomiDevice() -> XIAOMI_ISLAND
-            Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA -> COLOROS_FLUID
+            Build.VERSION.SDK_INT >= 36 &&
+                Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA -> COLOROS_FLUID
             else -> NATIVE
         }
 

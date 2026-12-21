@@ -156,7 +156,8 @@ internal fun LiveActivitySettingsScreen(onBack: () -> Unit) {
                 item(key = "alerts_device_capability") {
                     val isXiaomi = io.github.mangi.eta.agent.live.MiuiIslandFocus.isXiaomiDevice()
                     val islandReady = io.github.mangi.eta.agent.live.MiuiIslandFocus.islandTerminalSupported()
-                    val promotedReady = android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA
+                    val promotedReady = android.os.Build.VERSION.SDK_INT >= 36 &&
+                        android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA
                     val statusSummary = when (notifyStyle) {
                         LiveActivityStyle.NATIVE -> "当前为原生普通通知，不启用胶囊/岛形态"
                         LiveActivityStyle.XIAOMI_ISLAND ->
