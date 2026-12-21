@@ -218,6 +218,25 @@ class AgentInvalidToolArgumentsLoopIntegrationTest {
         assertTrue(run.results.single().getString("message").contains("历史脱敏占位"))
     }
 
+    @Test fun nonDeferredToolPlaceholderGivesParameterHintWithoutToolsUseGroupAdvice() {
+        val catalog = tools().put(function("skills_read", "skillId"))
+        val run = runBatches(
+            List(2) { index ->
+                listOf(invalid("copy-skill-$index", name = "skills_read", arguments = "{\"redacted\":true}"))
+            },
+            catalog = catalog,
+        )
+        assertCompleted(run, requests = 3, results = 2)
+        assertTrue(run.executed.isEmpty())
+        assertEquals(listOf(PLACEHOLDER, PLACEHOLDER), run.results.map { it.getString("code") })
+        run.results.forEach { result ->
+            val message = result.getString("message")
+            assertTrue("应直接告知真实必填字段", message.contains("skillId（必填）"))
+            assertFalse("不应要求对常驻工具调用 tools_use_group", message.contains("tools_use_group(group="))
+            assertFalse(message.contains("缺少必填字段"))
+        }
+    }
+
     @Test fun identicalRuntimeFailuresStopAfterThreeExecutedAttempts() {
         val failing = valid("same-runtime-call", arguments = "{\"command\":\"echo same\"}")
         val run = runBatches(

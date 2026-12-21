@@ -33,6 +33,33 @@ internal class AgentToolCallValidator(
     fun declares(name: String): Boolean = name in schemasByName
 
     /**
+     * 提取已声明工具的参数字段摘要（标注必填项），供历史占位拒绝提示直接给出可照填的参数名。
+     */
+    fun parameterHint(name: String): String? {
+        val rawSchema = schemasByName[name]?.parameters ?: return null
+        val schema = resolveSchemaObject(rawSchema, rawSchema)
+        val properties = schema.optJSONObject("properties") ?: return null
+        val requiredSet = buildSet {
+            val req = schema.optJSONArray("required") ?: return@buildSet
+            for (i in 0 until req.length()) {
+                req.optString(i).takeIf(String::isNotBlank)?.let(::add)
+            }
+        }
+        val ordered = buildList {
+            requiredSet.forEach { if (properties.has(it)) add(it) }
+            val keys = properties.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (key !in requiredSet) add(key)
+            }
+        }.take(8)
+        if (ordered.isEmpty()) return null
+        return ordered.joinToString("、") { key ->
+            if (key in requiredSet) "$key（必填）" else key
+        }
+    }
+
+    /**
      * 模型偶尔把声明为 array/object 的参数序列化成 JSON 文本（实测 ask_user 的 options 整段
      * 被塞进一个字符串）。这类调用本身内容是对的，直接判类型错误会让模型反复重试同一份参数。
      * 这里只按 Schema 声明的类型把 JSON 文本就地还原，不补造、不改写字段内容；解析失败时
