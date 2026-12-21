@@ -252,6 +252,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     /** 实时运行通知（超级岛/流体云/常驻卡）状态表，按 runId 隔离于悬浮窗策略之外，仅主线程访问。 */
     private val liveNotificationStates = linkedMapOf<String, AgentOverlayState>()
     private var primaryLiveRunId: String? = null
+    /** 需要跳过通用终态通知的 runId 集合（如定时任务，交由 ScheduledTaskNotificationManager 独家裁决）。 */
+    private val suppressedTerminalNotificationRunIds = ConcurrentHashMap.newKeySet<String>()
     // The compact orb does not display tool details or round counters.
     private val orbPhase = derivedStateOf { state.value.phase }
     private val collapsed = mutableStateOf(true)
@@ -1120,6 +1122,11 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
 
         try {
             val conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId)
+            if (isScheduledRun(request)) {
+                suppressedTerminalNotificationRunIds.add(request.runId)
+            } else {
+                suppressedTerminalNotificationRunIds.remove(request.runId)
+            }
             if (shouldPublishLiveNotification(request)) {
                 // 先于 updateRunStatus 登记首发，保证新 run 换新通知 id、状态栏胶囊与岛能即时展开。
                 registerLiveRun(request.runId, conversationId)
@@ -1129,6 +1136,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 // 外部归档替换时等已取消的前任排空；等待中被取消则直接落终态，不再发模型请求。
                 val drained = runCatching { run.awaitPredecessors() }
                 if (drained.isFailure) {
+                    suppressedTerminalNotificationRunIds.remove(request.runId)
                     finishLiveRun(request.runId)
                     AgentChildRunControl.finish(session)
                     AgentExecutionService.release(runLease.id)
@@ -1167,7 +1175,6 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             postTerminalOverlay(
                 session, result, null,
                 conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId),
-                suppressTerminalNotification = isScheduledRun(request),
             )
         }
     }
@@ -1195,13 +1202,15 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         ).execute(session, request)
         if (hostProxy != null) hostProxies.remove(request.runId, hostProxy)
         hostProxy?.close()
-        if (!outcome.shouldUpdateHost) return
+        if (!outcome.shouldUpdateHost) {
+            suppressedTerminalNotificationRunIds.remove(request.runId)
+            return
+        }
         postTerminalOverlay(
             session = session,
             result = outcome.result,
             entrySurfaceGuard = outcome.entrySurfaceGuard,
             conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId),
-            suppressTerminalNotification = isScheduledRun(request),
             completedContext = outcome.response?.let { completedResponse ->
                 outcome.completedRequest?.let { completedRequest ->
                     CompletedRunContext(
@@ -1319,14 +1328,17 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         entrySurfaceGuard: EntrySurfaceGuard?,
         completedContext: CompletedRunContext? = null,
         conversationId: String = "",
-        suppressTerminalNotification: Boolean = false,
     ) {
         mainHandler.post {
             // Removal is identity-based: a late callback cannot consume a replacement
             // session's supplements or reveal its windows just because run IDs match.
-            if (!sessions.remove(session)) return@post
+            if (!sessions.remove(session)) {
+                suppressedTerminalNotificationRunIds.remove(session.runId)
+                return@post
+            }
             updateKeepScreenOn()
             synchronized(supplementsLock) { supplementsByRunId.remove(session.runId) }
+            val suppressTerminalNotification = suppressedTerminalNotificationRunIds.remove(session.runId)
             finishLiveRun(session.runId)
             // 终态提醒唯一入口（岛优先、横幅兜底，见 AgentCompletionNotifier.notifyTerminal）：
             // 仍先于浮层早退分支发布——后台 run / 副屏 run 不进浮层投影，也要能收到终态通知。
