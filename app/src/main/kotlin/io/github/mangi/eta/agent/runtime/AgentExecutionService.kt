@@ -167,23 +167,36 @@ internal class AgentExecutionService : Service() {
             MiuiIslandFocus.islandTerminalSupported()
         val useFluidCloud = status != null &&
             liveActivityStyle == LiveActivityStyle.COLOROS_FLUID &&
+            Build.VERSION.SDK_INT >= 36 &&
             Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA
         // 只有所选实时活动形态真正可用时才进 HIGH 岛渠道；关闭/不支持/原生档保留 LOW 普通通知。
         val channelId = if (useXiaomiIsland || useFluidCloud) ISLAND_CHANNEL else CHANNEL
         val palette = IslandPalette.AgentRunning
+        val contentSummary = stream?.detail?.takeIf { streamActive && it.isNotBlank() }
+            ?: status?.localizedText(resources)
+            ?: if (leases.executingSessionCount() == 0) getString(R.string.execution_summary_idle) else getString(R.string.execution_summary, leases.executingSessionCount())
         val builder = Notification.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(palette.accentArgb)
             .setContentTitle(getString(R.string.execution_title))
-            .setContentText(
-                stream?.detail?.takeIf { streamActive && it.isNotBlank() }
-                    ?: status?.localizedText(resources)
-                    ?: if (leases.executingSessionCount() == 0) getString(R.string.execution_summary_idle) else getString(R.string.execution_summary, leases.executingSessionCount())
-            )
+            .setContentText(contentSummary)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
         if (status != null) {
+            val publicVersion = Notification.Builder(this, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(palette.accentArgb)
+                .setContentTitle(status.shortText())
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .build()
+            builder
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
             // 暂停/继续回跳 Runtime 服务：目标 run 是浮层归属的那个（卡片状态正是它的投影）。
             val paused = status == AgentOverlayStatus.Paused
             // start 面能力令牌经 startActionIntent 注入：通知按钮是本服务 start 面的
@@ -227,7 +240,7 @@ internal class AgentExecutionService : Service() {
                     ),
                 )
                 val hint = stream?.detail?.takeIf { streamActive && it.isNotBlank() }
-                    ?: getString(R.string.app_name)
+                    ?: status.localizedText(resources).ifBlank { getString(R.string.app_name) }
                 builder.extras.putString(
                     "miui.focus.param",
                     MiuiIslandFocus.buildTaskFocusParam(
@@ -263,7 +276,7 @@ internal class AgentExecutionService : Service() {
             builder
                 .setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
                 .setShortCriticalText(status.shortText())
-            if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
                 builder.setRequestPromotedOngoing(true)
             }
         } else if (streamActive && !useXiaomiIsland) {
@@ -309,8 +322,9 @@ internal class AgentExecutionService : Service() {
          */
         fun beginRun(context: Context, conversationId: String) {
             mainHandler.post {
+                val previousIdToCancel: Int?
                 if (runStatus == null) {
-                    val previousId = notificationId
+                    previousIdToCancel = notificationId
                     notificationId = nextNotificationId++
                     runStatus = AgentOverlayStatus.Preparing
                     runConversationId = conversationId
@@ -318,12 +332,18 @@ internal class AgentExecutionService : Service() {
                     publishedStatusText = null
                     publishedStreamKey = null
                     AgentCompletionNotifier.cancelIslandTerminal(context)
-                    runCatching {
-                        context.getSystemService(NotificationManager::class.java).cancel(previousId)
-                    }
                     MiuiIslandFocus.warmUpProbeAsync(context)
+                } else {
+                    previousIdToCancel = null
                 }
+                // 先以新 notificationId 调用 startForeground 完成前台槽位交接，再撤掉旧 ID；
+                // 反过来做会被 Android 忽略对活跃前台通知 ID 的 cancel 调用。
                 instance?.ensureForeground(force = true)
+                if (previousIdToCancel != null) {
+                    runCatching {
+                        context.getSystemService(NotificationManager::class.java).cancel(previousIdToCancel)
+                    }
+                }
             }
         }
 

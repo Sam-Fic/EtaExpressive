@@ -243,26 +243,15 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     /**
-     * 浮层与执行通知共用同一份运行状态；写入只发生在主线程。
+     * 浮层运行状态（仅驱动悬浮光球/胶囊/结果卡；实时通知状态由 [liveNotificationStates] 独立驱动）。
      *
-     * 实现为 `MutableState` 的委托对象（而非普通 `mutableStateOf`）：写入时把状态投送到
-     * 执行通知（状态栏胶囊 / 锁屏），同时保持字段类型不变，反射读取该字段的测试照常工作。
+     * 保持 [MutableState] 字段名与类型不变，反射读取该字段的测试照常工作。
      */
-    private val state = object : MutableState<AgentOverlayState> {
-        private val holder = mutableStateOf(AgentOverlayState.Initial)
-        override var value: AgentOverlayState
-            get() = holder.value
-            set(next) {
-                holder.value = next
-                // 只有 Agent run 在跑时才把状态投送到执行通知；没有活动 run 时回落为普通常驻通知。
-                AgentExecutionService.updateRunStatus(
-                    this@AgentRuntimeService,
-                    next.status.takeIf { sessions.activeRunIds().isNotEmpty() },
-                )
-            }
-        override fun component1(): AgentOverlayState = value
-        override fun component2(): (AgentOverlayState) -> Unit = { value = it }
-    }
+    private val state: MutableState<AgentOverlayState> = mutableStateOf(AgentOverlayState.Initial)
+
+    /** 实时运行通知（超级岛/流体云/常驻卡）状态表，按 runId 隔离于悬浮窗策略之外，仅主线程访问。 */
+    private val liveNotificationStates = linkedMapOf<String, AgentOverlayState>()
+    private var primaryLiveRunId: String? = null
     // The compact orb does not display tool details or round counters.
     private val orbPhase = derivedStateOf { state.value.phase }
     private val collapsed = mutableStateOf(true)
@@ -464,11 +453,87 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         return START_NOT_STICKY
     }
 
-    /** 通知卡上的暂停/继续：目标取浮层归属的 run——卡片状态正是它的投影。 */
+    /** 通知卡上的暂停/继续：优先取浮层归属 run，否则回退到当前实时通知主 run。 */
     private fun toggleIslandPause() {
-        val session = overlaySession ?: return
+        val session = overlaySession ?: primaryLiveRunId?.let(sessions::get) ?: return
         val controller = session.controller
-        if (controller.isPaused) controller.resume() else controller.pause()
+        if (controller.isPaused) {
+            controller.resume()
+            updateLiveStatusOverride(session.runId, AgentOverlayPhase.RUNNING, AgentOverlayStatus.Continuing)
+        } else {
+            controller.pause()
+            updateLiveStatusOverride(session.runId, AgentOverlayPhase.PAUSED, AgentOverlayStatus.Paused)
+        }
+    }
+
+    private fun isScheduledRun(request: AgentRuntimeWire.RunRequest): Boolean =
+        request.handoff?.source == AgentRuntimeWire.ETA_SCHEDULED_HANDOFF_SOURCE
+
+    private fun shouldPublishLiveNotification(request: AgentRuntimeWire.RunRequest): Boolean {
+        if (!isScheduledRun(request)) return true
+        return io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext
+            .fromPayloadString(request.handoff?.payload)
+            ?.showRunningNotification == true
+    }
+
+    private fun registerLiveRun(runId: String, conversationId: String) {
+        mainHandler.post {
+            val wasEmpty = liveNotificationStates.isEmpty()
+            liveNotificationStates[runId] = AgentOverlayState(status = AgentOverlayStatus.Preparing)
+            primaryLiveRunId = runId
+            if (wasEmpty) {
+                AgentExecutionService.beginRun(this@AgentRuntimeService, conversationId)
+            } else {
+                streamTracker.reset()
+                AgentExecutionService.updateRunStream(this@AgentRuntimeService, null)
+            }
+            AgentExecutionService.updateRunStatus(this@AgentRuntimeService, AgentOverlayStatus.Preparing)
+        }
+    }
+
+    private fun onLiveRunEvent(session: AgentRuntimeSession, event: AgentEvent) {
+        mainHandler.post {
+            if (!sessions.contains(session) || session.isTerminal) return@post
+            val current = liveNotificationStates[session.runId] ?: return@post
+            val next = current.applyControlledEvent(event, session.controller.isPaused)
+            liveNotificationStates[session.runId] = next
+            if (primaryLiveRunId == null || primaryLiveRunId !in liveNotificationStates) {
+                primaryLiveRunId = session.runId
+            }
+            if (primaryLiveRunId == session.runId) {
+                AgentExecutionService.updateRunStatus(this@AgentRuntimeService, next.status)
+                streamTracker.onEvent(event)
+            }
+        }
+    }
+
+    private fun updateLiveStatusOverride(
+        runId: String,
+        phase: AgentOverlayPhase,
+        status: AgentOverlayStatus,
+    ) {
+        mainHandler.post {
+            val current = liveNotificationStates[runId] ?: return@post
+            liveNotificationStates[runId] = current.copy(phase = phase, status = status)
+            if (primaryLiveRunId == runId) {
+                AgentExecutionService.updateRunStatus(this@AgentRuntimeService, status)
+            }
+        }
+    }
+
+    private fun finishLiveRun(runId: String) {
+        mainHandler.post {
+            val removed = liveNotificationStates.remove(runId) != null
+            if (!removed && primaryLiveRunId != runId) return@post
+            if (primaryLiveRunId == runId) {
+                primaryLiveRunId = liveNotificationStates.keys.lastOrNull()
+                streamTracker.reset()
+                AgentExecutionService.updateRunStream(this@AgentRuntimeService, null)
+            }
+            val nextPrimary = primaryLiveRunId
+            val nextStatus = nextPrimary?.let { liveNotificationStates[it]?.status }
+            AgentExecutionService.updateRunStatus(this@AgentRuntimeService, nextStatus)
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -1054,21 +1119,17 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         hostProxy?.let { hostProxies[request.runId] = it }
 
         try {
-            // 新 run 用新通知 id 首发过程岛；同 id 更新在 HyperOS 上不会重新展开。
-            // 同时绑定会话目标，过程岛与通知本体点击后回到这一单。
-            AgentExecutionService.beginRun(
-                this@AgentRuntimeService,
-                AgentConversationIdentity.fromHandoff(request.handoff, request.runId),
-            )
+            val conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId)
+            if (shouldPublishLiveNotification(request)) {
+                // 先于 updateRunStatus 登记首发，保证新 run 换新通知 id、状态栏胶囊与岛能即时展开。
+                registerLiveRun(request.runId, conversationId)
+            }
             run.prepared(request)
             thread(name = "agent-runtime") {
                 // 外部归档替换时等已取消的前任排空；等待中被取消则直接落终态，不再发模型请求。
                 val drained = runCatching { run.awaitPredecessors() }
                 if (drained.isFailure) {
-                    // 多 run 并发：还有其他活动 run 时不撤销状态投送，避免通知闪回空闲、思维流被清。
-                    if (sessions.activeRunIds().none { it != request.runId }) {
-                        AgentExecutionService.updateRunStatus(this@AgentRuntimeService, null)
-                    }
+                    finishLiveRun(request.runId)
                     AgentChildRunControl.finish(session)
                     AgentExecutionService.release(runLease.id)
                     screenOnBindings.forEach { it.close() }
@@ -1079,11 +1140,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 try {
                     executeRun(session, executableRequest, replyTo, hostProxy)
                 } finally {
-                    // run 结束即撤销状态栏胶囊，避免残留的状态投送；多 run 并发时还有其他
-                    // 活动 run 就先不撤，等它们的下一个事件接管（防通知闪回空闲）。
-                    if (sessions.activeRunIds().none { it != request.runId }) {
-                        AgentExecutionService.updateRunStatus(this@AgentRuntimeService, null)
-                    }
+                    finishLiveRun(request.runId)
                     AgentChildRunControl.finish(session)
                     AgentExecutionService.release(runLease.id)
                     screenOnBindings.forEach { it.close() }
@@ -1095,6 +1152,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 }
             }
         } catch (failure: Throwable) {
+            finishLiveRun(request.runId)
             screenOnBindings.forEach { it.close() }
             AgentChildRunControl.finish(session)
             AgentExecutionService.release(runLease.id)
@@ -1109,6 +1167,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             postTerminalOverlay(
                 session, result, null,
                 conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId),
+                suppressTerminalNotification = isScheduledRun(request),
             )
         }
     }
@@ -1142,6 +1201,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             result = outcome.result,
             entrySurfaceGuard = outcome.entrySurfaceGuard,
             conversationId = AgentConversationIdentity.fromHandoff(request.handoff, request.runId),
+            suppressTerminalNotification = isScheduledRun(request),
             completedContext = outcome.response?.let { completedResponse ->
                 outcome.completedRequest?.let { completedRequest ->
                     CompletedRunContext(
@@ -1190,6 +1250,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             else -> Unit
         }
         if (!sessions.contains(session)) return
+        // 实时执行通知与思维流预览不归属悬浮窗策略，后台/非 GUI 对话同样实时上卡。
+        onLiveRunEvent(session, event)
         if (!AgentOverlayVisibilityPolicy.allowsOverlay(session.taskSurfaceMode, virtualDisplayActive())) return
         val revealsForegroundOperation =
             AgentOverlayVisibilityPolicy.shouldRevealFor(
@@ -1218,7 +1280,6 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 val ownsOverlay = claimOverlay(session, revealsForegroundOperation && entrySurfaceReady)
                 if (ownsOverlay) {
                     state.value = state.value.applyControlledEvent(event, session.controller.isPaused)
-                    streamTracker.onEvent(event)
                 }
                 if (revealsForegroundOperation && entrySurfaceReady && ownsOverlay) {
                     if (orbView == null && capsuleView == null) {
@@ -1258,6 +1319,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         entrySurfaceGuard: EntrySurfaceGuard?,
         completedContext: CompletedRunContext? = null,
         conversationId: String = "",
+        suppressTerminalNotification: Boolean = false,
     ) {
         mainHandler.post {
             // Removal is identity-based: a late callback cannot consume a replacement
@@ -1265,25 +1327,24 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             if (!sessions.remove(session)) return@post
             updateKeepScreenOn()
             synchronized(supplementsLock) { supplementsByRunId.remove(session.runId) }
+            finishLiveRun(session.runId)
             // 终态提醒唯一入口（岛优先、横幅兜底，见 AgentCompletionNotifier.notifyTerminal）：
             // 仍先于浮层早退分支发布——后台 run / 副屏 run 不进浮层投影，也要能收到终态通知。
-            // 与下方浮层终态同口径：错误文案「已停止」即用户主动停止。
+            // 定时任务（ETA_SCHEDULED_HANDOFF_SOURCE）的交由 ScheduledTaskNotificationManager
+            // 按 ALWAYS / ON_CHANGE / SILENT 独家裁决，避免在此越权双发或打破静默模式。
             val terminalKind = when {
                 result.ok -> AgentCompletionNotifier.TerminalKind.COMPLETED
                 result.error == "已停止" -> AgentCompletionNotifier.TerminalKind.STOPPED
                 else -> AgentCompletionNotifier.TerminalKind.FAILED
             }
-            AgentCompletionNotifier.notifyTerminal(
-                this@AgentRuntimeService,
-                conversationId = conversationId,
-                kind = terminalKind,
-                // 摘要截断已下沉到 notifier（横幅 take(60)、岛取首行），这里交全量。
-                summary = if (result.ok) result.content else result.error.orEmpty(),
-            )
-            // 思维流随整机 run 收尾一并清空（与 updateRunStatus 的 null 口径一致）。
-            if (sessions.activeRunIds().isEmpty()) {
-                streamTracker.reset()
-                AgentExecutionService.updateRunStream(this@AgentRuntimeService, null)
+            if (!suppressTerminalNotification) {
+                AgentCompletionNotifier.notifyTerminal(
+                    this@AgentRuntimeService,
+                    conversationId = conversationId,
+                    kind = terminalKind,
+                    // 摘要截断已下沉到 notifier（横幅 take(60)、岛取首行），这里交全量。
+                    summary = if (result.ok) result.content else result.error.orEmpty(),
+                )
             }
             if (
                 !AgentOverlayVisibilityPolicy.allowsOverlay(
@@ -1617,6 +1678,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         AgentChildRunControl.pause(session)
         // 用户暂停期间保留接管权：冻结该 run 等待中/后续的手机操作，恢复时统一放行。
         guiControl.pauseForUser(runId)
+        updateLiveStatusOverride(runId, AgentOverlayPhase.PAUSED, AgentOverlayStatus.Paused)
         if (overlaySession === session) {
             state.value = state.value.copy(
                 phase = AgentOverlayPhase.PAUSED,
@@ -1630,6 +1692,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         val session = sessions.get(runId)?.takeUnless { it.isTerminal || it.controller.isCancelled } ?: return
         AgentChildRunControl.resume(session)
         guiControl.resumeForUser()
+        updateLiveStatusOverride(runId, AgentOverlayPhase.RUNNING, AgentOverlayStatus.Continuing)
         if (overlaySession === session) {
             state.value = state.value.copy(
                 phase = AgentOverlayPhase.RUNNING,

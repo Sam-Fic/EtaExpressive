@@ -124,7 +124,7 @@ internal object ProactiveCompanion {
                 "- 如果即将有重要日程、存在时间冲突、有用户交代过要跟进的事，或确实需要主动调整日历并提醒用户：" +
                 "先按需完成日历调整、用 scheduled_task_update_memo 更新已提醒游标避免下次重复打扰，" +
                 "再调用 scheduled_task_report(outcome=\"deliver\", summary=\"1句提醒摘要\") 并写出简短自然的主动消息（说明所有日历改动）；" +
-                "- 如果一切顺利、没有值得此刻打扰的新情况，请务必调用 scheduled_task_report(outcome=\"no_change\", summary=\"无新需提醒事项\") 并结束回复，系统将保持静默。",
+                "- 如果一切顺利、没有值得此刻打扰的新情况，请务必调用 scheduled_task_report(outcome=\"no_change\", summary=\"无新需提醒事项\") 并简短结束，不要播报冗余正文，系统将保持静默。",
             enabled = false,
             schedule = ScheduledTaskSchedule(
                 kind = ScheduledTaskTriggerKind.INTERVAL,

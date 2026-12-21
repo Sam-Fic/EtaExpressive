@@ -350,6 +350,7 @@ internal object ScheduledTaskRunner {
             deliveryMode = task.deliveryMode,
             showRunningNotification = task.showRunningNotification,
             sessionMode = task.sessionMode,
+            dedicatedConversationKey = conversationKey,
             capabilities = task.capabilities,
             memo = task.memo,
             scheduledForAt = scheduledForAt,
@@ -426,8 +427,11 @@ internal object ScheduledTaskRunner {
             return
         }
 
-        val isNoChange = task.deliveryMode == ScheduledTaskDeliveryMode.ON_CHANGE &&
-            report?.isNoChange == true
+        val isNoChange = resolveNoChangeDecision(
+            deliveryMode = task.deliveryMode,
+            report = report,
+            content = result.content,
+        )
         val finalStatus = if (isNoChange) ScheduledTaskRunStatus.NO_CHANGE else ScheduledTaskRunStatus.DELIVERED
         val summaryText = report?.summary?.takeIf { it.isNotBlank() }
             ?: result.content.trim().lineSequence().firstOrNull { it.isNotBlank() }?.take(140)
@@ -607,4 +611,60 @@ internal object ScheduledTaskRunner {
     private fun publishActiveTasks() {
         _activeTaskIds.value = activeByTaskId.keys.toSet()
     }
+
+    /**
+     * 判定 `ON_CHANGE` 模式本次是否保持静默：
+     * - 优先信任模型显式上报的 [ScheduledTaskRunReportRegistry.Report]；
+     * - 若模型在无变化收尾时遗漏调用 `scheduled_task_report`，则对空白或简短明确的
+     *   「无变化/无需提醒」结语（且不含日历改动或待提醒冲突关键词）兜底判为静默。
+     */
+    internal fun resolveNoChangeDecision(
+        deliveryMode: ScheduledTaskDeliveryMode,
+        report: ScheduledTaskRunReportRegistry.Report?,
+        content: String,
+    ): Boolean {
+        if (deliveryMode != ScheduledTaskDeliveryMode.ON_CHANGE) return false
+        if (report != null) return report.isNoChange
+        val clean = content.trim()
+        if (clean.isBlank()) return true
+        if (clean.length > 180) return false
+        val hasActionOrAlert = EXPLICIT_ALERT_MARKERS.any { clean.contains(it, ignoreCase = true) }
+        if (hasActionOrAlert) return false
+        return EXPLICIT_NO_CHANGE_MARKERS.any { clean.contains(it, ignoreCase = true) }
+    }
+
+    private val EXPLICIT_NO_CHANGE_MARKERS = listOf(
+        "无新需提醒",
+        "没有需要提醒",
+        "未发现需要提醒",
+        "暂无需要提醒",
+        "无需要提醒",
+        "无需提醒",
+        "无需打扰",
+        "未发现新变化",
+        "没有新变化",
+        "暂无新变化",
+        "没有新的变化",
+        "无明显变化",
+        "保持静默",
+        "no_change",
+        "no changes",
+        "no new changes",
+        "nothing new",
+        "nothing to report",
+    )
+
+    private val EXPLICIT_ALERT_MARKERS = listOf(
+        "已创建",
+        "已为你创建",
+        "已新增",
+        "已修改",
+        "已更新",
+        "已删除",
+        "已添加",
+        "已安排",
+        "已设置",
+        "时间冲突",
+        "即将开始",
+    )
 }

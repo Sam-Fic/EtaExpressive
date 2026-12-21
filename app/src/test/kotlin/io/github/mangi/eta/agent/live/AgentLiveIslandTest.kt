@@ -188,6 +188,11 @@ class AgentLiveIslandTest {
         val v2 = JSONObject(requireNotNull(param)).getJSONObject("param_v2")
         assertEquals(3, v2.getInt("protocol"))
         assertEquals("agent_task", v2.getString("business"))
+        assertEquals(Notification.CATEGORY_PROGRESS, notification.category)
+        assertNotEquals(
+            context.getString(R.string.app_name),
+            v2.getJSONObject("hintInfo").getString("title"),
+        )
         assertEquals(IslandPalette.AgentRunning.accentArgb, notification.color)
         assertPalette(v2, IslandPalette.AgentRunning)
         assertTrue(notification.extras.containsKey("miui.focus.pics"))

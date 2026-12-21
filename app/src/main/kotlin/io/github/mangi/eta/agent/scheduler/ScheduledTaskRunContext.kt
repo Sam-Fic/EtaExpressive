@@ -25,6 +25,7 @@ internal data class ScheduledTaskRunContext(
     val deliveryMode: ScheduledTaskDeliveryMode,
     val showRunningNotification: Boolean = false,
     val sessionMode: ScheduledTaskSessionMode,
+    val dedicatedConversationKey: String = ProactiveCompanion.CONVERSATION_ID,
     val capabilities: ScheduledTaskCapabilities,
     val memo: String,
     val scheduledForAt: Long?,
@@ -41,6 +42,7 @@ internal data class ScheduledTaskRunContext(
         .put(KEY_DELIVERY_MODE, deliveryMode.wireValue)
         .put(KEY_SHOW_RUNNING_NOTIFICATION, showRunningNotification)
         .put(KEY_SESSION_MODE, sessionMode.wireValue)
+        .put(KEY_DEDICATED_CONVERSATION_KEY, dedicatedConversationKey)
         .put(KEY_CAP_BROWSER, capabilities.browserTools)
         .put(KEY_CAP_DEVICE_READ, capabilities.deviceReadTools)
         .put(KEY_CAP_DEVICE_ACTION, capabilities.deviceActionTools)
@@ -75,9 +77,10 @@ internal data class ScheduledTaskRunContext(
             ScheduledTaskDeliveryMode.ALWAYS ->
                 "本任务为「每次完成后通知」：请直接给出简洁清晰、重点前置的最终结果。"
             ScheduledTaskDeliveryMode.ON_CHANGE ->
-                "本任务为「仅发现变化时通知」：若与任务小记事本中的上次记录相比没有任何值得用户关注的变化或新情况，" +
-                    "请调用 scheduled_task_report(outcome=\"no_change\", summary=\"简短说明无变化\") 并结束回复，系统将保持静默不打扰用户；" +
-                    "若发现实质变化或需要提醒的事项，请先按需更新任务小记事本，再调用 scheduled_task_report(outcome=\"deliver\", summary=\"1到2句通知摘要\") 并输出完整结论。"
+                "本任务为「仅发现变化时通知」：只有真正需要打扰用户的变化或待办时才通知。" +
+                    "若与任务小记事本中的上次记录相比没有任何值得此刻提醒的新变化，" +
+                    "必须先调用 scheduled_task_report(outcome=\"no_change\", summary=\"无新变化\") 并只简短收尾，不要输出长段回复，系统将保持完全静默；" +
+                    "仅当确实需要提醒用户时，才先按需更新任务小记事本，再调用 scheduled_task_report(outcome=\"deliver\", summary=\"1到2句通知摘要\") 并输出完整结论。"
             ScheduledTaskDeliveryMode.SILENT ->
                 "本任务为「静默归档」：仅在后台完成工作与记录，系统不会发送常规完成通知。"
         }
@@ -119,6 +122,7 @@ internal data class ScheduledTaskRunContext(
         private const val KEY_DELIVERY_MODE = "delivery_mode"
         private const val KEY_SHOW_RUNNING_NOTIFICATION = "show_running_notification"
         private const val KEY_SESSION_MODE = "session_mode"
+        private const val KEY_DEDICATED_CONVERSATION_KEY = "dedicated_conversation_key"
         private const val KEY_CAP_BROWSER = "cap_browser"
         private const val KEY_CAP_DEVICE_READ = "cap_device_read"
         private const val KEY_CAP_DEVICE_ACTION = "cap_device_action"
@@ -152,6 +156,9 @@ internal data class ScheduledTaskRunContext(
                 deliveryMode = ScheduledTaskDeliveryMode.fromWireValue(json.optString(KEY_DELIVERY_MODE)),
                 showRunningNotification = json.optBoolean(KEY_SHOW_RUNNING_NOTIFICATION, false),
                 sessionMode = ScheduledTaskSessionMode.fromWireValue(json.optString(KEY_SESSION_MODE)),
+                dedicatedConversationKey = json.optString(KEY_DEDICATED_CONVERSATION_KEY)
+                    .trim()
+                    .ifBlank { ProactiveCompanion.CONVERSATION_ID },
                 capabilities = ScheduledTaskCapabilities(
                     browserTools = json.optBoolean(KEY_CAP_BROWSER, true),
                     deviceReadTools = json.optBoolean(KEY_CAP_DEVICE_READ, true),
