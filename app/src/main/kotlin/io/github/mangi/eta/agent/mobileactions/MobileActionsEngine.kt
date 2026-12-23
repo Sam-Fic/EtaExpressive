@@ -36,9 +36,9 @@ import kotlinx.coroutines.withTimeout
  * 端侧 FunctionGemma 推理封装（LiteRT-LM `Engine` + `Conversation`）。
  *
  * 关键约定：
- * - **系统提示词格式固定**：单段 `Content.Text`，内容顺序为「当前时间 → 星期 → 函数调用声明」，
- *   与 `google/mobile-actions` 训练集逐字一致；模型按此格式训练，改动会掉准确率，
- *   所以每次运行现取时间，不复用旧 Conversation。
+ * - **系统提示词格式固定**：基础内容为单段 `Content.Text`，顺序是「当前时间 → 星期 → 函数调用声明」，
+ *   与 `google/mobile-actions` 训练集一致；其后追加一句英文多语言提示（引导中文等非英文指令也走函数调用），
+ *   属于对训练分布的有意偏移，改动前需回归中英文指令准确率。每次运行现取时间，不复用旧 Conversation。
  * - **工具由 LiteRT-LM 自动调用**：`MobileActionsToolSet` 里的函数体就是动作执行入口，
  *   模型拿到 `{"result":"success"}` 后再生成一句自然语言回复。
  * - **串行化**：一次只跑一个会话（[engineMutex] 覆盖「初始化 → 生成 → 关闭」全过程），
@@ -58,10 +58,11 @@ internal object MobileActionsEngine {
     private var engine: Engine? = null
     private var enginePath: String? = null
     private var engineBackend: MobileActionsModelStore.Backend? = null
-    private var actualBackendName: String? = null
+    private var actualBackend: Backend? = null
 
-    /** 本轮强制使用的后端（空输出重试时切 CPU）。 */
-    private var forcedBackend: MobileActionsModelStore.Backend? = null
+    /** 日志用：实际成功初始化的后端类型名（CPU/GPU/NPU）。 */
+    private val actualBackendName: String
+        get() = actualBackend?.javaClass?.simpleName ?: "-"
 
     sealed interface Event {
         /** 首次运行需要加载模型（数秒），用于展示进度文案。 */
@@ -98,17 +99,18 @@ internal object MobileActionsEngine {
             return@channelFlow
         }
         engineMutex.withLock {
+            // 本轮首选后端：空输出触发 CPU 重试时只改这个局部状态，不污染后续轮次。
+            var preferred = MobileActionsModelStore.backend(app)
             while (true) {
                 val outcomes = Collections.synchronizedList(
                     mutableListOf<Pair<MobileActionsAction, MobileActionsOutcome>>(),
                 )
-                val preferredNow = forcedBackend ?: MobileActionsModelStore.backend(app)
                 val needsLoading = engine == null ||
                     enginePath != file.path ||
-                    engineBackend != preferredNow
+                    engineBackend != preferred
                 if (needsLoading) send(Event.Preparing)
                 val ready = try {
-                    ensureEngineLocked(app, file)
+                    ensureEngineLocked(app, file, preferred)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Throwable) {
@@ -183,18 +185,25 @@ internal object MobileActionsEngine {
                         "actions=${outcomes.size} kinds=${contentSummary.ifBlank { "-" }} backend=$actualBackendName"
                 )
                 // GPU/NPU 在本机可能「初始化成功但一条消息都不产出」：这类静默空输出重试一次 CPU。
-                val emptyOutput = rawMessages == 0 && outcomes.isEmpty() && reply.isEmpty()
-                val alreadyCpu = actualBackendName?.equals("CPU", ignoreCase = true) == true
+                // 以有效文本/动作为准（空白文本的 raw message 也算空输出），避免只认 raw=0 漏判。
+                val emptyOutput = collected == 0 && outcomes.isEmpty() && reply.isEmpty()
+                val alreadyCpu = actualBackend is Backend.CPU
                 if (emptyOutput && !alreadyCpu && !retriedWithCpu) {
                     retriedWithCpu = true
                     io.github.mangi.eta.core.AndroidAgentLogger.warn(
                         "mobile-actions empty output on $actualBackendName, retrying with CPU"
                     )
                     releaseLocked()
-                    forcedBackend = MobileActionsModelStore.Backend.CPU
+                    preferred = MobileActionsModelStore.Backend.CPU
                     continue
                 }
-                forcedBackend = null
+                if (emptyOutput) {
+                    io.github.mangi.eta.core.AndroidAgentLogger.warn(
+                        "mobile-actions empty output on $actualBackendName, giving up"
+                    )
+                    send(Event.Failure(app.getString(R.string.mobile_actions_error_empty)))
+                    return@withLock
+                }
                 outcomes.forEach { (action, outcome) -> send(Event.Action(action, outcome)) }
                 if (reply.isNotEmpty()) send(Event.Reply(reply))
                 break
@@ -219,8 +228,11 @@ internal object MobileActionsEngine {
         }
     }
 
-    private suspend fun ensureEngineLocked(context: Context, file: File): Engine {
-        val preferred = forcedBackend ?: MobileActionsModelStore.backend(context)
+    private suspend fun ensureEngineLocked(
+        context: Context,
+        file: File,
+        preferred: MobileActionsModelStore.Backend,
+    ): Engine {
         engine?.let { existing ->
             if (enginePath == file.path && engineBackend == preferred) return existing
         }
@@ -260,7 +272,7 @@ internal object MobileActionsEngine {
             engine = candidate
             enginePath = file.path
             engineBackend = preferred
-            actualBackendName = backend.javaClass.simpleName
+            actualBackend = backend
             return candidate
         }
         throw failure ?: IllegalStateException("Mobile actions engine unavailable")
@@ -268,20 +280,22 @@ internal object MobileActionsEngine {
 
     private fun releaseLocked() {
         runCatching { engine?.close() }
-        actualBackendName = null
+        actualBackend = null
         engine = null
         enginePath = null
         engineBackend = null
     }
 
     /**
-     * 逐字复刻 `google/mobile-actions` 训练集里的 developer 消息。
+     * 逐字复刻 `google/mobile-actions` 训练集里的 developer 消息，并在末尾追加多语言提示。
      *
      * 关键点（与 AI Edge Gallery 的写法不同，这里以训练数据为准）：
      * - **单段文本**：训练样本里 developer 消息只有一段，内容顺序是
      *   「当前时间 → 星期 → 函数调用声明」。该 checkpoint 自带的 jinja 模板会把
      *   `systemInstruction` 的**第一段**渲染在 `<start_function_declaration>` 之前、
      *   其余段渲染在之后；只给一段，才能让整段都落在工具声明之前，与训练分布一致。
+     * - **多语言提示**：训练数据以英文为主，追加一句英文提示要求模型理解中文等语言并直接调用匹配函数；
+     *   这段不在训练集原文里，调整措辞时需回归中英文指令。
      * - **星期用英文**：训练样本是 "Day of week is Wednesday"，用设备locale 会变成
      *   "星期三"，模型就认不出了。
      * - 时间每次现取：模型完全靠这一行把「明天下午三点」换算成绝对时间。

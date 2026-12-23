@@ -3527,6 +3527,7 @@
   <string name="mobile_actions_empty">模型尚未下载</string>
   <string name="mobile_actions_not_ready">模型尚未下载，请先在设置中下载</string>
   <string name="mobile_actions_error_timeout">模型响应超时</string>
+  <string name="mobile_actions_error_empty">模型没有返回任何结果，请重试</string>
   <string name="mobile_actions_error_generic">动作失败：%1$s</string>
   <string name="mobile_actions_error_no_flash">此设备没有可用的闪光灯</string>
   <string name="mobile_actions_error_no_app">没有应用可以处理该动作</string>
