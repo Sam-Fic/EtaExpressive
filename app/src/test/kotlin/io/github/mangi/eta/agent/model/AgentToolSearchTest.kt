@@ -450,6 +450,18 @@ class AgentToolSearchTest {
             "大组必须整段不附，而不是给目录序前几条",
             AgentToolDocsBudget.groupSelection(bigBase, big.second),
         )
+
+        // 中等规模组即使字符预算放得下，工具数超过上限也不整组内联：
+        // 14 个工具的试探性打开会把整份文档钉进历史，按名取文档更省。
+        val many = group("device_state_probe", AgentToolDocsBudget.WHOLE_GROUP_MAX_TOOLS + 1, 80)
+        val manyNames = many.second.map { it.getString("name") }
+        val manyBase = AgentToolGroupCatalog.receiptCharsWithoutDocs(
+            many.first, manyNames, requiresToolCall = true,
+        )
+        assertNull(
+            "工具数超过 WHOLE_GROUP_MAX_TOOLS 时只列名字",
+            AgentToolDocsBudget.groupSelection(manyBase, many.second),
+        )
         val declined = JSONObject(
             AgentToolGroupCatalog.result(
                 group = big.first,

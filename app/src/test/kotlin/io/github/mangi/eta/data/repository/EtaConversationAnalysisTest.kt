@@ -125,6 +125,35 @@ class EtaConversationAnalysisTest {
     }
 
     @Test
+    fun groupLoadWithInlineToolDocsIsStillCountedAsOpen() {
+        // 整组文档装得下时，组加载回执也会带 tool_docs。判别加载与参数读取必须看 `tools` 数组，
+        // 否则 device_state 这类内联文档的组加载会被漏记，openedGroups 与缓存归因一起失真。
+        val messages = listOf(
+            message("user-1", 0, "user", "看设备状态"),
+            message(
+                "run-1-tool-1-open", 1, "tool", toolName = "tools_use_group", toolStatus = "Success",
+                argumentsDetail = """{"group":"device_state"}""",
+                resultDetail = """{"ok":true,"group":"device_state","tools":["get_setting"],""" +
+                    """"tool_docs":[{"name":"get_setting","description":"读设置","parameters":{"type":"object"}}]}""",
+            ),
+            message(
+                "run-1-tool-1-doc", 2, "tool", toolName = "tools_use_group", toolStatus = "Success",
+                argumentsDetail = """{"group":"device_state","tool":"get_setting"}""",
+                resultDetail = """{"ok":true,"group":"device_state","tool":"get_setting","tool_docs":[]}""",
+            ),
+            message("assistant-run-1-1-0", 3, "assistant", "好了"),
+        )
+
+        val rounds = EtaConversationAnalysisRounds.segment(messages, listOf("run-1"))
+        val summary = EtaConversationAnalysisRounds.summarize(messages, rounds)
+
+        assertEquals(1, summary.toolGroups.size)
+        assertEquals("device_state", summary.toolGroups.single().name)
+        assertEquals(1, summary.toolGroups.single().opens)
+        assertEquals(listOf("device_state"), rounds.single().openedGroups)
+    }
+
+    @Test
     fun keepsOneRoundWhenTheModelSpeaksBeforeCallingATool() {
         // 同一轮里模型先说话再调工具：两个 assistant 行属于同一回合，用量只落在最后一行。
         val messages = listOf(

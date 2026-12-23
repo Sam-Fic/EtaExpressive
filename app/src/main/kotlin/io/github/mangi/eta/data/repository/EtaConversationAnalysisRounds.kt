@@ -188,11 +188,13 @@ internal object EtaConversationAnalysisRounds {
         if (call.name != USE_GROUP_TOOL) return null
         // `tools_use_group` 有两种形态：只带 group 的「加载组」，以及带 group + tool 的
         // 「读取单个工具参数」。参数读取不改变组状态，不能算一次 open，否则真实会话里
-        // 2 次加载会被统计成 7 次（导出里已出现）。结果回执是最可靠的判别点：
-        // 加载回执有 tools 数组，参数回执有 tool_docs。
-        if (call.resultDetail?.contains(TOOL_DOCS_MARKER) == true) return null
+        // 2 次加载会被统计成 7 次（导出里已出现）。
+        // 加载回执一定有 `tools` 数组；整组文档装得下时它也会带 `tool_docs`，所以不能只看
+        // `tool_docs`——否则 device_state 这类自带内联文档的组加载会被漏记。
         val detail = call.argumentsDetail?.takeIf { it.isNotBlank() }
         if (detail != null && TOOL_ARG_PATTERN.containsMatchIn(detail)) return null
+        val result = call.resultDetail
+        if (result != null && result.contains(TOOL_DOCS_MARKER) && !result.contains(TOOLS_MARKER)) return null
         val source = detail ?: call.argumentsSummary?.takeIf { it.isNotBlank() } ?: return null
         return GROUP_NAME_PATTERN.find(source)?.groupValues?.get(1)
     }
@@ -246,6 +248,9 @@ internal object EtaConversationAnalysisRounds {
     /** 参数读取调用的 `tool` 键；只有 `group` 的才是真正的组加载。 */
     private val TOOL_ARG_PATTERN = Regex("\"tool\"\\s*:")
 
-    /** 参数文档回执的标识；加载回执只有 `tools`。 */
+    /** 参数读取回执的标识；组加载回执内联文档时也会带它，须结合 [TOOLS_MARKER] 判断。 */
     private const val TOOL_DOCS_MARKER = "\"tool_docs\""
+
+    /** 加载回执的标识；参数读取回执只有 `tool` 与 `tool_docs`。 */
+    private const val TOOLS_MARKER = "\"tools\""
 }

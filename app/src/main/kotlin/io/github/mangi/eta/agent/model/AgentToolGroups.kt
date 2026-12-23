@@ -750,6 +750,16 @@ internal object AgentToolDocsBudget {
      */
     const val WHOLE_GROUP_CHARS = 7_000
 
+    /**
+     * 允许整组内联文档的工具数上限。
+     *
+     * 工具越多，整组回执越可能只是「试探性打开」却从未调用：真实会话里 device_state
+     * 14 个工具的文档一次内联约 7k 字符，随后整段历史重发却一次没用。超过这个数量只
+     * 回工具名，让模型按真正要用的工具 `tool=name1,name2` 取；calendar（7 工具）等
+     * 常用小组仍享一次往返拿全参数。
+     */
+    const val WHOLE_GROUP_MAX_TOOLS = 8
+
     /** `tool_docs` 这个键加数组括号与逗号自身占掉的量，由第一条文档垫付。 */
     private const val DOCS_FIELD_COST = "\"tool_docs\":[],".length
 
@@ -794,7 +804,7 @@ internal object AgentToolDocsBudget {
      * 仍走 [select] 装子集。
      */
     fun groupSelection(receiptCharsWithoutDocs: Int, candidates: List<JSONObject>): Selection? {
-        if (candidates.isEmpty()) return null
+        if (candidates.isEmpty() || candidates.size > WHOLE_GROUP_MAX_TOOLS) return null
         val total = DOCS_FIELD_COST + candidates.sumOf { it.toString().length + 1 }
         return if (total <= roomFor(receiptCharsWithoutDocs, docsCeiling = WHOLE_GROUP_CHARS)) {
             Selection(JSONArray(candidates), emptyList())
