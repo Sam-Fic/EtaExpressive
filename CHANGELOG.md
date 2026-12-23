@@ -6,6 +6,8 @@ All notable changes to **EtaExpressive** are documented here. Entries are groupe
 
 ## [Unreleased]
 
+## [v5.9.0] - 2026-12-23
+
 ### Fixed
 
 - fix(agent): 外部入口（如第三方小爱中转器）只发任务、不带模型凭证时，Agent Runtime 改用本进程保存的
