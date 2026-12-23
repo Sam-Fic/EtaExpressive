@@ -3615,6 +3615,7 @@
   <string name="mobile_actions_empty">The model is not downloaded yet</string>
   <string name="mobile_actions_not_ready">The model is not downloaded yet. Download it in settings</string>
   <string name="mobile_actions_error_timeout">The model did not finish in time</string>
+  <string name="mobile_actions_error_empty">The model returned no result. Try again</string>
   <string name="mobile_actions_error_generic">Action failed: %1$s</string>
   <string name="mobile_actions_error_no_flash">No usable flashlight on this device</string>
   <string name="mobile_actions_error_no_app">No app on this device can handle that action</string>
