@@ -242,6 +242,8 @@ fun EtaSegmentedDropdownRow(
     onClick: (() -> Unit)? = null,
     description: String? = null,
     itemSummaries: List<String?>? = null,
+    // 某些项需要保留展示但不可选（如远程机器离线/缺依赖），由调用方逐项给出可用性。
+    itemEnabled: List<Boolean>? = null,
 ) {
     val view = LocalView.current
     var expanded by remember { mutableStateOf(false) }
@@ -315,8 +317,9 @@ fun EtaSegmentedDropdownRow(
                         ?.takeIf { it.isNotBlank() }
                         ?.let { subtitle -> { Text(text = subtitle) } },
                     selected = index == safeIndex,
+                    enabled = itemEnabled?.getOrNull(index) ?: true,
                     onClick = {
-                        if (index in items.indices) {
+                        if (index in items.indices && (itemEnabled?.getOrNull(index) ?: true)) {
                             TouchHaptics.click(view)
                             onItemSelected(index)
                         }
