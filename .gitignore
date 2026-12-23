@@ -1,9 +1,10 @@
 # macOS 本地文件
 .DS_Store
 
-# IntelliJ / Android Studio 生成的工程状态
+# IntelliJ / Android Studio / VS Code 生成的工程状态
 *.iml
 /.idea/
+/.vscode/
 
 # Gradle / Kotlin 构建缓存
 **/.gradle/
