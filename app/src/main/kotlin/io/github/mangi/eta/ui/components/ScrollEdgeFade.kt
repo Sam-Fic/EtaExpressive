@@ -243,7 +243,18 @@ private fun Modifier.edgeFadeMask(
     endWidth: State<Dp>,
     horizontal: Boolean,
 ): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .graphicsLayer {
+        // 只有至少一端淡出带真的有宽度时才需要离屏隔离（DstIn 削的是本层画布）。
+        // 带宽全为 0（内容未溢出 / 停在端头）时保持 Auto：不再为了两条不会画的蒙版，
+        // 把整行内容（含持续动画的加载指示器）每帧多录一遍离屏纹理。
+        // 带宽状态在绘制期读取：显隐只在能否滚动变化时切换，不触发重组。
+        compositingStrategy =
+            if (startWidth.value > 0.dp || endWidth.value > 0.dp) {
+                CompositingStrategy.Offscreen
+            } else {
+                CompositingStrategy.Auto
+            }
+    }
     .drawWithContent {
         drawContent()
         val start = startWidth.value.toPx()

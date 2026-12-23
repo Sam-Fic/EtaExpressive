@@ -48,6 +48,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -1749,6 +1750,11 @@ private fun M3VoiceBar(
  * （与语音助手气泡的屏幕上下文 chip 行同一套做法，见 `ScrollEdgeFade.kt`）：
  * 蒙版削的是文字自身的 alpha，底下露出的自然是胶囊底色。
  * 右端不能淡——那里是用户正要读的当前识别结果，淡掉反而看不清。
+ *
+ * 新到达的文字走与普通流式对话同一套「逐字淡入上浮」出现动画（见
+ * `StreamingTranscriptReveal.kt`：160ms smoothstep 淡入 + 按行高 12% 下沉上浮，
+ * 与聊天正文 SmoothTextReveal 同一 160ms 时长）：识别引擎整句回改已出的字时不
+ * 重放历史动画，只有追加的字素淡入，避免已显示内容反复闪烁。
  */
 @Composable
 private fun VoiceLiveTranscript(
@@ -1758,6 +1764,9 @@ private fun VoiceLiveTranscript(
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
+    // 流式出现动画状态与帧时钟：帧时钟只在淡入窗非空时逐帧跑，窗空即挂起。
+    val reveal = rememberStreamingTranscriptRevealState()
+    LaunchedEffect(reveal) { reveal.runFadeClock() }
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.maxValue }
             .distinctUntilChanged()
@@ -1771,8 +1780,14 @@ private fun VoiceLiveTranscript(
                 )
             }
     }
-    Text(
-        text = text.replace('\n', ' '),
+    val displayText = text.replace('\n', ' ')
+    // BasicText（而非 M3 Text）是因为需要 onTextLayout 把排版结果送进显现状态；
+    // 签名已对 foundation 1.13.0-alpha01 sources 取证：BasicText(String, modifier,
+    // style, onTextLayout: ((TextLayoutResult) -> Unit)?, overflow, softWrap,
+    // maxLines, minLines, color: ColorProducer?, autoSize)，无 Material3 Text 的
+    // color: Color 参数，色值并入 style 传（与 M3 Text 内部用 ColorProducer 合色同效）。
+    BasicText(
+        text = displayText,
         modifier = modifier
             // 淡出带必须挂在 horizontalScroll 之前（外层），蒙版坐标系才是视口坐标。
             // 只淡左端：右端是刚说出的内容，必须完整可读。
@@ -1782,12 +1797,14 @@ private fun VoiceLiveTranscript(
                 edges = ScrollEdgeFadeEdges.Start,
             )
             .horizontalScroll(scroll)
+            // 显现动画的裁剪 / 淡入都在文字自身坐标里画，挂在 scroll 之后（内层）。
+            .streamingTranscriptReveal(reveal)
             .testTag("voice-live-transcript"),
-        style = etaTextStyle(EtaType.Body),
-        color = color,
-        maxLines = 1,
-        softWrap = false,
+        style = etaTextStyle(EtaType.Body).copy(color = color),
+        onTextLayout = { reveal.onTextLayout(displayText, it) },
         overflow = TextOverflow.Clip,
+        softWrap = false,
+        maxLines = 1,
     )
 }
 

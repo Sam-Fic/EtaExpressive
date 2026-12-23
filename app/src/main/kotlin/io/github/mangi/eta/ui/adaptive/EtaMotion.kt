@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.adaptive
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import kotlin.math.exp
 
 /**
  * 全局动效令牌：官方 `MotionScheme` 之外的「项目自有时间轴」单一出处。
@@ -110,4 +111,27 @@ object EtaMotion {
      * 动画中测量每帧都在变（16ms 间隔），远不满静默期；落定后再等 150ms 即收。
      */
     const val CapsuleWindowSettleQuietMillis = 150L
+
+    // ------------------------------------------------------------ 助手浮窗
+
+    /**
+     * 助手浮窗（系统助理唤醒）入场的反指数衰减系数。
+     *
+     * 曲线取 `f(t) = (1 − e^(−k·t)) / (1 − e^(−k))`（k 取本值）：速度 `v ∝ e^(−k·t)`
+     * 单调减缓，减速度 `|a| ∝ e^(−k·t)` 也同步减缓；分母归一化保证 `t = 1` 恰好落到 1，
+     * 面板从完全屏外稳稳停回原位，没有官方 spatial 弹簧的过冲回弹与长尾。
+     *
+     * k 越大，起步初速越快、末段速度越贴近 0（缓停越柔）。
+     */
+    private const val AssistantPanelEnterDecay = 6f
+
+    /** 助手浮窗入场时长：420ms，给反指数曲线后半程的「越慢越缓」留出可感知的收尾。 */
+    const val AssistantPanelEnterDurationMillis = 420
+
+    /** 助手浮窗入场缓动：反指数缓出，见 [AssistantPanelEnterDecay]。 */
+    val AssistantPanelEnterEasing: Easing = Easing { fraction ->
+        val t = fraction.coerceIn(0f, 1f)
+        val decayEnd = 1f - exp(-AssistantPanelEnterDecay)
+        ((1f - exp(-AssistantPanelEnterDecay * t)) / decayEnd).coerceIn(0f, 1f)
+    }
 }

@@ -110,6 +110,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -133,10 +134,11 @@ import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentMessageUi
 import io.github.mangi.eta.ui.model.ConversationMentionInputUi
 import kotlin.coroutines.resume
-import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import io.github.mangi.eta.ui.adaptive.EtaMotion
 import io.github.mangi.eta.ui.adaptive.EtaTooltip
 
 internal enum class EtaVoicePhase {
@@ -295,9 +297,12 @@ private val AssistantSheetTopCorner = 28.dp
 private val ScreenContextChipEdgeFadeWidth = 24.dp
 
 /**
- * 入口弹出时的上移距离：内容面板从下方这个距离平移到位（M3E 弹簧）。
+ * 入口弹出时面板在自身高度之外额外藏到屏幕下缘之外的余量。
+ *
+ * 起始位移按面板实测高度 + 本值计算（见下方 graphicsLayer），保证第一帧（进度 0）
+ * 连顶边圆角与 1px 取整误差都完全在屏幕外，不会一上来就闪现半截面板。
  */
-private val AssistantEntryTranslation = 56.dp
+private val AssistantEntryOffscreenMargin = 16.dp
 
 /**
  * 退场时在整窗高度之上额外多推出去的余量：保证动画结束时连边角都不残留，
@@ -372,6 +377,77 @@ private fun Modifier.collapseTopGap(amount: Dp): Modifier = layout { measurable,
     }
 }
 
+/**
+ * 面板主体（手势条 + 消息区）的可见高度。
+ *
+ * 两路输入都在测量期读取，不进入组合作用域：
+ * - [targetHeightPx]：拖拽跟手与吸附动画的 [Animatable] 当前值，逐帧推进只重测；
+ * - [imeInsets] / [navigationBarInsets]：键盘动画逐帧变化，只在测量期取重叠量封顶，
+ *   避免每帧重组整棵面板树（与胶囊宽度/文本 morph 同一修法：布局期读值）。
+ */
+private fun Modifier.visibleSheetHeight(
+    imeInsets: WindowInsets,
+    navigationBarInsets: WindowInsets,
+    maxContentHeightPx: Float,
+    targetHeightPx: () -> Float,
+): Modifier = layout { measurable, constraints ->
+    val targetPx = targetHeightPx()
+    // 空态（目标高 0）不解 IME inset：键盘动画逐帧改 inset 时此节点不订阅该状态，
+    // 不会每帧被无效化重测（唤入场正是空态 + 键盘弹出的同一时间窗）。
+    val heightPx = if (targetPx <= 0f) {
+        constraints.constrainHeight(0)
+    } else {
+        val imeOverlapPx = (imeInsets.getBottom(this) - navigationBarInsets.getBottom(this))
+            .coerceAtLeast(0)
+        constraints.constrainHeight(
+            targetPx
+                .coerceAtMost((maxContentHeightPx - imeOverlapPx).coerceAtLeast(0f))
+                .roundToInt(),
+        )
+    }
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = heightPx, maxHeight = heightPx),
+    )
+    layout(placeable.width, placeable.height) {
+        placeable.placeRelative(0, 0)
+    }
+}
+
+/**
+ * 输入区底沿给 IME / 导航栏让出的空间：测量期读 [imeInsets] / [navigationBarInsets] 像素值，
+ * 但用**未变化的约束**测量子内容；只有「子内容 + 底部占位」超出可用高度（多行草稿 /
+ * 附件条撑高到顶到键盘上沿）才退回压缩约束重测一次。
+ *
+ * 官方 `windowInsetsPadding` 每帧把缩小后的约束下传给整棵子内容：键盘动画逐帧改
+ * inset 时输入区子树（屏幕上下文 chip 行 + M3 输入框 + 按钮）连带文字排版每帧重测。
+ * 这里约束在键盘动画期间保持不变，子内容可直接命中 Compose 的测量缓存，逐帧只重测
+ * 本修饰符与父 Column 的位置 / 高度。不消费 inset（子树没有其他人读已消费值）。
+ */
+private fun Modifier.bottomInsetSpace(
+    imeInsets: WindowInsets,
+    navigationBarInsets: WindowInsets,
+): Modifier = layout { measurable, constraints ->
+    val bottomPx = imeInsets.getBottom(this)
+        .coerceAtLeast(navigationBarInsets.getBottom(this))
+    val placeable = measurable.measure(constraints)
+    val totalHeight = placeable.height + bottomPx
+    if (totalHeight <= constraints.maxHeight) {
+        layout(placeable.width, totalHeight) {
+            placeable.placeRelative(0, 0)
+        }
+    } else {
+        val clamped = measurable.measure(
+            constraints.copy(
+                minHeight = 0,
+                maxHeight = (constraints.maxHeight - bottomPx).coerceAtLeast(0),
+            ),
+        )
+        layout(clamped.width, clamped.height + bottomPx) {
+            clamped.placeRelative(0, 0)
+        }
+    }
+}
+
 @Composable
 internal fun EtaVoicePanel(
     state: EtaVoiceUiState,
@@ -409,11 +485,14 @@ internal fun EtaVoicePanel(
     // 整窗高度（px）：退场要按它把内容完全推出屏幕，动画结束时任何内容都不再可见。
     var windowHeightPx by remember { mutableIntStateOf(0) }
 
-    // 弹出：内容面板走 M3E 弹簧（纯平移入场），全程不掺透明度变化。
-    // 底部面板在 M3E 里属于「中等元素」，取 defaultSpatialSpec（轻微过冲回弹）；
-    // 透明度 / 颜色一律走 Effects 弹簧（临界阻尼、无过冲），见下方压暗层。
-    // 弹簧规格须在组合期读取。
-    val panelEntrySpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // 弹出：内容面板从屏幕底部完全屏外上浮到位（纯平移入场），全程不掺透明度变化。
+    // 曲线用 EtaMotion 的反指数缓动：速度与减速度同步按指数衰减（起步快、后半程
+    // 越走越缓），没有官方 spatial 弹簧的过冲回弹与长尾。
+    // 时长 / 曲线统一取 EtaMotion 单一出处。
+    val panelEntrySpec = tween<Float>(
+        durationMillis = EtaMotion.AssistantPanelEnterDurationMillis,
+        easing = EtaMotion.AssistantPanelEnterEasing,
+    )
     LaunchedEffect(Unit) {
         panelEntry.animateTo(
             targetValue = 1f,
@@ -496,38 +575,34 @@ internal fun EtaVoicePanel(
         )
 
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                // 入场 / 退场只做位移，不做透明度渐变：移动过程中输入框始终是不透明的，
-                // 不会在位移途中把下层用户界面透出来。
-                .graphicsLayer {
-                    translationY = when {
-                        exitRequested ->
-                            // 退场：一次性把内容推过窗口下缘（再加一段余量），完全离开屏幕。
-                            exitProgress.value * (windowHeightPx + with(density) {
-                                AssistantExitOvershoot.toPx()
-                            })
-                        // 选择器让位隐身 / 恢复：与关闭退场同一动画（整体下滑出屏，
-                        // 恢复按同一曲线滑回）。进度未归零前持续走本分支，保证从
-                        // 让位态到常驻态的位移连续（否则恢复瞬间会跳回原位）。
-                        pickerYield || pickerYieldProgress.value > 0f ->
-                            pickerYieldProgress.value * (windowHeightPx + with(density) {
-                                AssistantExitOvershoot.toPx()
-                            })
-                        else ->
-                            // 入场：M3E 弹簧从下方一小段距离平移到位。
-                            (1f - panelEntry.value) * with(density) { AssistantEntryTranslation.toPx() }
-                    }
-                },
+            modifier = Modifier.fillMaxSize(),
         ) {
-            val imeBottom = WindowInsets.ime.getBottom(density)
             val navigationBottom = WindowInsets.navigationBars.getBottom(density)
             val statusTop = WindowInsets.statusBars.getTop(density)
-            val bottomInset = max(imeBottom, navigationBottom)
-            val imeOverlap = (imeBottom - navigationBottom).coerceAtLeast(0)
             val maxContentHeightPx = with(density) {
                 (maxHeight - 88.dp).toPx() - statusTop - navigationBottom
             }.coerceAtLeast(with(density) { 220.dp.toPx() })
+            // 入场 / 退场只做位移，不做透明度渐变：移动过程中输入框始终是不透明的，
+            // 不会在位移途中把下层用户界面透出来。
+            // 位移层挂在面板 Surface 本体（而不是整屏 Box）：图层按面板实测尺寸分配，
+            // 空态唤起时只有底部输入区那一块参与逐帧变换，不再让整窗全屏图层每帧更新。
+            val panelMotionModifier = Modifier.graphicsLayer {
+                translationY = when {
+                    exitRequested ->
+                        // 退场：一次性把内容推过窗口下缘（再加一段余量），完全离开屏幕。
+                        exitProgress.value * (windowHeightPx + AssistantExitOvershoot.toPx())
+                    // 选择器让位隐身 / 恢复：与关闭退场同一动画（整体下滑出屏，
+                    // 恢复按同一曲线滑回）。进度未归零前持续走本分支，保证从
+                    // 让位态到常驻态的位移连续（否则恢复瞬间会跳回原位）。
+                    pickerYield || pickerYieldProgress.value > 0f ->
+                        pickerYieldProgress.value * (windowHeightPx + AssistantExitOvershoot.toPx())
+                    else ->
+                        // 入场：按面板自身实测高度（+ 屏外余量）从底部完全屏外上浮到位；
+                        // size 取当前图层实测尺寸，首帧即已是整块面板高度，不会闪现半截。
+                        (1f - panelEntry.value) *
+                            (size.height + AssistantEntryOffscreenMargin.toPx())
+                }
+            }
             // 图片预览宿主：与应用内（AgentChatBody）同款。消息里的图片与输入区待发缩略图
             // 都依赖 LocalOpenChatImagePreview，没有宿主时点击没有任何反应。
             // 预览统一由独立窗口的 Dialog 承载，面板被 maxContentHeightPx 限高也能整屏显示。
@@ -546,8 +621,7 @@ internal fun EtaVoicePanel(
                     onSystemPickerLaunch = onSystemPickerLaunch,
                     focusRequester = focusRequester,
                     maxContentHeightPx = maxContentHeightPx,
-                    bottomInsetPx = bottomInset,
-                    imeOverlapPx = imeOverlap,
+                    panelMotionModifier = panelMotionModifier,
                     composerConversationId = composerConversationId,
                     onStartVoiceMode = onStartVoiceMode,
                     onStopVoiceMode = onStopVoiceMode,
@@ -612,8 +686,8 @@ private fun BoxScope.AssistantPanel(
     onSystemPickerLaunch: () -> Unit,
     focusRequester: FocusRequester,
     maxContentHeightPx: Float,
-    bottomInsetPx: Int,
-    imeOverlapPx: Int,
+    /** 面板入场 / 退场 / 让位位移层；见 [EtaVoicePanel] 的 graphicsLayer 注释。 */
+    panelMotionModifier: Modifier,
     composerConversationId: String?,
     onStartVoiceMode: (VoiceEntryMode) -> Unit,
     onStopVoiceMode: () -> Unit,
@@ -637,9 +711,6 @@ private fun BoxScope.AssistantPanel(
     var draggedHeightPx by remember { mutableStateOf<Float?>(null) }
     var dismissPullPx by remember { mutableFloatStateOf(0f) }
     var keepBottomAnchored by remember { mutableStateOf(true) }
-    // 空态输入区下方渐变压暗的实测取材：输入区实测高度（含自身内边距），
-    // 输入区长高 / 缩短时渐变同步变高。绘制阶段读取，只触发重绘不触发重组。
-    var composerHeightPx by remember { mutableFloatStateOf(0f) }
     val dismissThresholdPx = with(density) { AssistantDismissThreshold.toPx() }
     val flingVelocityPx = with(density) { AssistantFlingVelocity.toPx() }
     val hasMessages = state.messages.isNotEmpty()
@@ -651,6 +722,11 @@ private fun BoxScope.AssistantPanel(
     } else {
         0f
     }
+    // 只在这里取 WindowInsets 实例（组合期 @Composable getter），具体像素值延迟到
+    // layout / 绘制阶段读取：键盘弹出动画期间 inset 逐帧变化，组合期读会让整棵面板树
+    // 每帧重组，正好撞在入场动画上（掉帧源）。见下方 .visibleSheetHeight。
+    val imeInsets = WindowInsets.ime
+    val navigationBarInsets = WindowInsets.navigationBars
     // 高度唯一来源：[Animatable]。拖拽时 snapTo 直接写当前值（跟手），松手时
     // animateTo 从**当前手指位置**续接到目标档 —— 不会先跳回旧档位再播放。
     // 弹簧规格须在组合期读取（MaterialTheme.motionScheme 是 @Composable getter）。
@@ -673,11 +749,6 @@ private fun BoxScope.AssistantPanel(
         },
         label = "assistant_message_reveal",
     )
-    val sheetHeightPx = draggedHeightPx ?: sheetHeight.value
-    val visibleSheetHeightPx = sheetHeightPx.coerceAtMost(
-        (maxContentHeightPx - imeOverlapPx).coerceAtLeast(0f),
-    )
-
     /**
      * 吸附到目标高度：从 [sheetHeight] 的当前值（即手指松手位置）开始续接播放，
      * 并把松手瞬间的甩动速度作为初速度，运动状态与手指连贯、无跳跃。
@@ -797,7 +868,6 @@ private fun BoxScope.AssistantPanel(
         }
     }
 
-    val bottomInset = with(density) { bottomInsetPx.toDp() }
     val messageRevealOffsetPx = with(density) { 12.dp.toPx() }
     // 官方底部面板形状：顶部 28dp 圆角（M3 BottomSheetDefaults 同款）。
     val sheetShape = RoundedCornerShape(
@@ -815,7 +885,8 @@ private fun BoxScope.AssistantPanel(
     Surface(
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .then(panelMotionModifier),
         shape = sheetShape,
         color = Color.Transparent,
     ) {
@@ -828,9 +899,12 @@ private fun BoxScope.AssistantPanel(
                     // 不会重现「输入框下面一块灰」的断裂带。
                     val backdropFade = 1f - sheetBackgroundAlpha.value
                     if (backdropFade > 0f) {
+                        // 空态本 Column 高度即输入区总高；直接取绘制期 size，不再经
+                        // onSizeChanged 写 state（IME 动画逐帧改高度会逐帧触发状态写入
+                        // 与重绘失效）。有消息时渐变随 sheetBackgroundAlpha 淡出。
                         val scrimHeightPx = maxOf(
                             AssistantInputBackdropHeight.toPx(),
-                            composerHeightPx + AssistantInputBackdropExtraHeight.toPx(),
+                            size.height + AssistantInputBackdropExtraHeight.toPx(),
                         )
                         drawRect(
                             brush = inputBackdropBrush,
@@ -847,7 +921,14 @@ private fun BoxScope.AssistantPanel(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(with(density) { visibleSheetHeightPx.toDp() })
+                    // 目标高度与 IME 封顶都在测量期读取：拖拽吸附 / 键盘动画逐帧变化
+                    // 只触发重测，不重组面板树。
+                    .visibleSheetHeight(
+                        imeInsets = imeInsets,
+                        navigationBarInsets = navigationBarInsets,
+                        maxContentHeightPx = maxContentHeightPx,
+                        targetHeightPx = { draggedHeightPx ?: sheetHeight.value },
+                    )
                     .nestedScroll(nestedScrollConnection),
             ) {
                 // 手势条只在有消息（面板可见）时出现；空态只有一枚浮动输入胶囊。
@@ -921,13 +1002,20 @@ private fun BoxScope.AssistantPanel(
                 },
                 onStop = onStop,
                 modifier = Modifier
-                    .onSizeChanged { composerHeightPx = it.height.toFloat() }
                     .fillMaxWidth()
+                    // 键盘 / 导航栏底沿取大者：测量期读 inset 像素值，键盘动画逐帧变化时
+                    // 只重测本修饰符与父 Column 的位置，输入区子树约束不变可复用测量缓存
+                    // （官方 windowInsetsPadding 会每帧把缩小后的约束传给整棵子树，
+                    // 连 M3 输入框 / chip 行的测量都跟着每帧重跑）。
+                    .bottomInsetSpace(
+                        imeInsets = imeInsets,
+                        navigationBarInsets = navigationBarInsets,
+                    )
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
                         top = 8.dp,
-                        bottom = bottomInset + 10.dp,
+                        bottom = 10.dp,
                     ),
             )
         }

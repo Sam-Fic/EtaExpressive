@@ -993,7 +993,10 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
 
     private fun createComposeView(content: @Composable () -> Unit): ComposeView =
         ComposeView(this).apply {
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // 不额外 setLayerType(LAYER_TYPE_HARDWARE)：窗口本身已带
+            // FLAG_HARDWARE_ACCELERATED，Compose 内容也全走 RenderNode；再强制 View 级
+            // 硬件层会让全屏透明浮窗多出一块离屏纹理，首次弹出与逐帧重绘都要整层刷新，
+            // 是唤入场动画掉帧的一个来源。
             isFocusableInTouchMode = true
             setViewTreeLifecycleOwner(this@EtaAssistantOverlayService)
             setViewTreeSavedStateRegistryOwner(this@EtaAssistantOverlayService)
