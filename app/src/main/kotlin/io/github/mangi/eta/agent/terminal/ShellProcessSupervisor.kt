@@ -369,6 +369,7 @@ internal class ShellProcessSupervisor(
               "${'$'}eta_busybox" mkdir -p "${'$'}eta_target" 2>/dev/null || return 0
               "${'$'}eta_busybox" mount -o "${'$'}eta_options" "${'$'}eta_source" "${'$'}eta_target" 2>/dev/null || true
             }
+            "${'$'}eta_busybox" mkdir -p "${'$'}eta_rootfs/proc" || exit 125
             "${'$'}eta_busybox" mount -t proc proc "${'$'}eta_rootfs/proc" || exit 125
             eta_mount_required /dev "${'$'}eta_rootfs/dev" rbind
             eta_mount_optional /sys "${'$'}eta_rootfs/sys" rbind

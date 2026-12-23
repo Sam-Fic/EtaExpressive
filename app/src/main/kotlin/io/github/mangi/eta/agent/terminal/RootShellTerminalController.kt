@@ -592,6 +592,10 @@ internal class RootShellTerminalController(
             .put("stdout_truncated", rawStdout.length > stdout.length)
             .put("stderr_truncated", !mergeStderr && result.stderr.length > stderr.length)
             .put("session_closed", result.timedOut || session.closed)
+            .also { json ->
+                linuxEnvironmentFailureHint(session.environment, result.exitCode, result.stderr)
+                    ?.let { json.put("hint", it) }
+            }
             .toString()
     }
 
@@ -774,6 +778,10 @@ internal class RootShellTerminalController(
             .put("stderr", stderr)
             .put("stdout_truncated", rawStdout.length > stdout.length)
             .put("stderr_truncated", !mergeStderr && result.stderr.length > stderr.length)
+            .also { json ->
+                linuxEnvironmentFailureHint(environment, result.exitCode, result.stderr)
+                    ?.let { json.put("hint", it) }
+            }
             .toString()
     }
 
@@ -1144,5 +1152,28 @@ internal class RootShellTerminalController(
         lateinit var stdoutThread: Thread
         lateinit var stderrThread: Thread
         lateinit var waiterThread: Thread
+    }
+}
+
+/**
+ * Linux 工具环境启动失败时给模型的下一步指引。
+ *
+ * 挂载失败只回裸 stderr（如 `mount ... No such file or directory`）时，模型只能自己猜是
+ * rootfs 坏了还是命令写错；把可执行的替代路径直接写进结果，省掉一整段排查思考。
+ */
+internal fun linuxEnvironmentFailureHint(
+    environment: TerminalEnvironment,
+    exitCode: Int,
+    stderr: String,
+): String? {
+    if (!environment.isLinux) return null
+    return when {
+        stderr.contains("ETA_LINUX_ENVIRONMENT_NOT_READY") ->
+            "Linux 工具环境尚未就绪。请先在设置中安装或修复 Linux 环境；设备上的 Android 命令请改用 environment=android。"
+        stderr.contains("ETA_LINUX_BUSYBOX_MISSING") ->
+            "未找到可用的 BusyBox，Linux 工具环境无法启动。请在设置中重新安装或修复 Linux 环境；设备上的 Android 命令请改用 environment=android。"
+        exitCode == 125 ->
+            "Linux 工具环境挂载失败（exit 125）。设备上的 Android 命令请改用 environment=android；继续使用 Linux 请在设置中修复或重新安装环境。"
+        else -> null
     }
 }
