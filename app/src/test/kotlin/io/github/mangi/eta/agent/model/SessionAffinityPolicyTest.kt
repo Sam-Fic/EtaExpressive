@@ -11,7 +11,7 @@ class SessionAffinityPolicyTest {
 
     private fun config(
         providerType: String = ProviderTypes.OPENAI_COMPATIBLE,
-        baseUrl: String = "https://gateway.example.com",
+        baseUrl: String = "https://gateway.example.com/v1",
         model: String = "gpt-4o",
         authMode: String = ProviderAuthModes.API_KEY,
         sessionPathPattern: String = "/v1/chat/completions",

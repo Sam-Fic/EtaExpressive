@@ -12,6 +12,7 @@ import org.junit.Test
 class ReasoningCapabilityResolverTest {
     private val allSelectable = listOf(
         ReasoningEffort.OFF,
+        ReasoningEffort.DEFAULT,
         ReasoningEffort.MINIMAL,
         ReasoningEffort.LOW,
         ReasoningEffort.MEDIUM,
@@ -31,22 +32,62 @@ class ReasoningCapabilityResolverTest {
     }
 
     @Test
-    fun reasoningModelsExposeEveryThinkingLevel() {
-        assertEquals(allSelectable, resolve(ProviderSourceTypes.DEEPSEEK, "deepseek-v4-flash").selectableEfforts)
-        assertEquals(allSelectable, resolve(ProviderSourceTypes.DEEPSEEK, "deepseek-v4-pro").selectableEfforts)
+    fun resolvedSelectableEffortsFollowProviderRules() {
+        // DeepSeek 不接受 minimal；StepFun 只接受 low/high；MiMo 只接受 low/medium/high。
+        assertEquals(
+            listOf(
+                ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.XHIGH,
+                ReasoningEffort.MAX,
+            ),
+            resolve(ProviderSourceTypes.DEEPSEEK, "deepseek-v4-flash").selectableEfforts,
+        )
+        assertEquals(
+            listOf(
+                ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+            ),
+            resolve(ProviderSourceTypes.MIMO, "mimo-v2.5").selectableEfforts,
+        )
+        assertEquals(
+            listOf(
+                ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.LOW,
+                ReasoningEffort.HIGH,
+            ),
+            resolve(ProviderSourceTypes.STEPFUN, "step-3.7-flash").selectableEfforts,
+        )
         assertEquals(allSelectable, resolve(ProviderSourceTypes.OPENAI, "openai/gpt-5.6-sol").selectableEfforts)
-        assertEquals(allSelectable, resolve(ProviderSourceTypes.MIMO, "mimo-v2.5").selectableEfforts)
-        assertEquals(allSelectable, resolve(ProviderSourceTypes.STEPFUN, "step-3.7-flash").selectableEfforts)
         assertEquals(allSelectable, resolve(ProviderSourceTypes.CUSTOM, "unknown-thinking-model").selectableEfforts)
     }
 
     @Test
-    fun mandatoryKimiStillExposesEveryLevelWithoutOff() {
+    fun toggleOnlyProvidersExposeOnlyOffAndAuto() {
+        assertEquals(
+            listOf(ReasoningEffort.OFF, ReasoningEffort.DEFAULT),
+            resolve(ProviderSourceTypes.MOONSHOT, "kimi-k2.6").selectableEfforts,
+        )
+        assertEquals(
+            listOf(ReasoningEffort.OFF, ReasoningEffort.DEFAULT),
+            resolve(ProviderSourceTypes.MINIMAX, "minimax-m2").selectableEfforts,
+        )
+    }
+
+    @Test
+    fun mandatoryKimiStillExposesEveryLevelAndAutoWithoutOff() {
         assertEquals(allTiers, resolve(ProviderSourceTypes.MOONSHOT, "kimi-k3").selectableEfforts)
     }
 
     @Test
-    fun declaredSparseTiersStillCheckEveryLevel() {
+    fun declaredSparseTiersArePreservedWithAuto() {
         val resolved = ReasoningCapabilityResolver.resolve(
             sourceType = ProviderSourceTypes.CUSTOM,
             model = Model(
@@ -60,7 +101,10 @@ class ReasoningCapabilityResolverTest {
                 ),
             ),
         )
-        assertEquals(allTiers, resolved?.selectableEfforts)
+        assertEquals(
+            listOf(ReasoningEffort.DEFAULT, ReasoningEffort.HIGH, ReasoningEffort.MAX),
+            resolved?.selectableEfforts,
+        )
     }
 
     @Test
@@ -83,7 +127,10 @@ class ReasoningCapabilityResolverTest {
                 reasoningCapabilitiesOverride = overridden,
             ),
         )
-        assertEquals(allSelectable, resolved?.selectableEfforts)
+        assertEquals(
+            listOf(ReasoningEffort.OFF, ReasoningEffort.DEFAULT, ReasoningEffort.MINIMAL),
+            resolved?.selectableEfforts,
+        )
         assertEquals(true, resolved?.canDisable)
     }
 
@@ -126,7 +173,6 @@ class ReasoningCapabilityResolverTest {
         )
         assertEquals(allSelectable, grok?.selectableEfforts)
     }
-
     private fun resolve(source: String, modelId: String): ModelReasoningCapabilities =
         requireNotNull(
             ReasoningCapabilityResolver.resolve(

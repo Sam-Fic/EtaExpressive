@@ -487,6 +487,9 @@ internal object AgentModelClient {
             screenObservationRule = screenObservationRule,
             entryScreenFallback = entryScreenFallback && config.screenTools,
             calendarFastTask = fastTaskActive,
+            // 首轮也必须按真实历史判断压缩回读规则，与跨轮重建同源；
+            // 否则首轮多带一条、下轮重建又消失，前缀缓存会无故作废。
+            hasCompactedHistory = AgentPromptBuilder.historyHasCompactionSummary(outboundHistory),
             onPromptSections = promptSectionSink,
         )
         // 首轮前缀记账：与真实请求同源（同一份 messages / tools），数字可直接对照云端回执。

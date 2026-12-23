@@ -270,6 +270,7 @@ class RemoteModelFetcherTest {
         assertTrue(model.supportsReasoning)
         assertEquals(
             listOf(
+                ReasoningEffort.DEFAULT,
                 ReasoningEffort.MINIMAL,
                 ReasoningEffort.LOW,
                 ReasoningEffort.MEDIUM,
@@ -301,6 +302,7 @@ class RemoteModelFetcherTest {
         assertEquals(
             listOf(
                 ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
                 ReasoningEffort.LOW,
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.HIGH,
@@ -348,6 +350,7 @@ class RemoteModelFetcherTest {
         assertEquals(
             listOf(
                 ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
                 ReasoningEffort.LOW,
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.HIGH,

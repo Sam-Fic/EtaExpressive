@@ -117,7 +117,7 @@ class AgentToolSuffixModeTest {
         val legacy = requireNotNull(AgentToolGroups.indexMessage(availability, callsViaToolCall = false))
         assertNotEquals(suffix, legacy)
         assertTrue(suffix.contains(AgentToolGroupCatalog.CALL))
-        assertTrue("加载后仍要先按工具取参数", suffix.contains("plus `tool`"))
+        assertTrue("加载后仍要先按工具取参数", suffix.contains("comma-separated `tool`"))
         assertFalse("原生组已加载，不该再出现在索引里", suffix.contains("id=${AgentToolGroups.DEVICE_GROUP.id} |"))
         assertTrue(legacy.contains("next round"))
         assertFalse(legacy.contains(AgentToolGroupCatalog.CALL))

@@ -1,5 +1,7 @@
 package io.github.mangi.eta.agent.model
 
+import io.github.mangi.eta.agent.memory.AgentMemoryContext
+import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import org.json.JSONArray
 import org.json.JSONObject
@@ -121,10 +123,27 @@ class AgentToolCatalogTest {
         assertEquals(60, properties.getJSONObject("max_nodes").getInt("default"))
         assertEquals(1, properties.getJSONObject("max_nodes").getInt("minimum"))
         assertEquals(120, properties.getJSONObject("max_nodes").getInt("maximum"))
-        assertTrue(function.getString("description").contains("By default it returns only"))
-        assertTrue(function.getString("description").contains("include_screenshot=true"))
-        assertTrue(function.getString("description").contains("keep include_ui_tree=true"))
-        assertTrue(function.getString("description").contains("never mix a new screenshot with old nodes"))
+        assertTrue(function.getString("description").contains("without a screenshot by default"))
+        assertTrue(function.getString("description").contains("observation_id of that same observation"))
+
+        // 视觉升级判据已移到屏幕组常驻策略段：schema 只留参数口径。
+        val prompt = AgentPromptBuilder.buildSystemMessages(
+            config = AgentModelClient.ModelConfig(
+                baseUrl = "https://example.invalid/v1",
+                apiKey = "",
+                model = "test-model",
+                systemPrompt = "",
+            ),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = false,
+            openedToolGroups = setOf(AgentToolGroups.SCREEN_GROUP.id),
+        )
+        val guidance = (0 until prompt.length())
+            .map { prompt.getJSONObject(it).getString("content") }
+            .single { it.contains("include_screenshot=true") }
+        assertTrue(guidance.contains("补截图时保持 include_ui_tree=true"))
+        assertTrue(guidance.contains("禁止把新截图与旧节点混用"))
     }
 
     @Test
