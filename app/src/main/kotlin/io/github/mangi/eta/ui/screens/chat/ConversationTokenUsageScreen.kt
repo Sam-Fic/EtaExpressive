@@ -54,6 +54,7 @@ internal fun ConversationTokenUsageScreen(
             // 不同节点。这类 0 值显示占位，并在下方给出原因，而不是甩一个误导的 0.0%。
             val unattributedZero = usage.cachedReported && usage.cachedTokens == 0L &&
                 usage.cacheKeyState == "none"
+            val shardHint = usage.cacheShardSuspected && !usage.cacheAnomaly
             item(key = "usage") {
                 EtaSegmentedColumn(
                     modifier = Modifier.padding(
@@ -135,13 +136,13 @@ internal fun ConversationTokenUsageScreen(
                 }
             }
             // 说明放在分组下方整段展示：指标行是单行省略，长句会被截断。
-            if (usage.cacheAnomaly || unattributedZero) {
+            if (usage.cacheAnomaly || unattributedZero || shardHint) {
                 item(key = "cache-note") {
                     Text(
-                        text = if (usage.cacheAnomaly) {
-                            stringResource(R.string.token_usage_cache_anomaly)
-                        } else {
-                            stringResource(R.string.token_usage_cache_unattributed)
+                        text = when {
+                            usage.cacheAnomaly -> stringResource(R.string.token_usage_cache_anomaly)
+                            shardHint -> stringResource(R.string.token_usage_cache_shard_hint)
+                            else -> stringResource(R.string.token_usage_cache_unattributed)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

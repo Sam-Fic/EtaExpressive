@@ -85,6 +85,21 @@ class ConversationTokenUsageTest {
     }
 
     @Test
+    fun stablePrefixZeroHitRoundsWithNoAffinityFlagGatewaySharding() {
+        fun missed(id: String, state: String = "none") = AgentMessageUi(
+            id = id,
+            content = "x",
+            usage = TokenUsageUi(inputTokens = 1000, cachedTokens = 0),
+            usageDiagnostics = UsageDiagnostics(prefixState = "same", cacheKeyState = state),
+        )
+        val suspected = conversationTokenUsage(listOf(missed("a1"), missed("a2")))
+        assertTrue(suspected.cacheShardSuspected)
+        // 已配置粘滞，或只有首轮未命中，都不应误报为分片。
+        assertFalse(conversationTokenUsage(listOf(missed("a1", "rule"), missed("a2", "rule"))).cacheShardSuspected)
+        assertFalse(conversationTokenUsage(listOf(missed("a1"))).cacheShardSuspected)
+    }
+
+    @Test
     fun includesPreservedUsageFromCompactedMarker() {
         val usage = conversationTokenUsage(
             listOf(

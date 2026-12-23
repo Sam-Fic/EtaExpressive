@@ -32,6 +32,7 @@ class TokenUsageCacheAffinityContractTest(unittest.TestCase):
     def test_ui_model_carries_affinity_and_anomaly(self):
         self.assertIn('val cacheKeyState: String? = null', self.ui_state)
         self.assertIn('val cacheAnomaly: Boolean = false', self.ui_state)
+        self.assertIn('val cacheShardSuspected: Boolean = false', self.ui_state)
         self.assertIn('message.usageDiagnostics?.cacheKeyState?.let { cacheKeyState = it }', self.ui_state)
 
     def test_inflated_cache_read_is_excluded_from_totals(self):
@@ -51,6 +52,7 @@ class TokenUsageCacheAffinityContractTest(unittest.TestCase):
             'R.string.token_usage_cache_affinity_none',
             'R.string.token_usage_cache_anomaly',
             'R.string.token_usage_cache_unattributed',
+            'R.string.token_usage_cache_shard_hint',
         ):
             self.assertIn(key, self.screen)
         # 未上报/异常时显示占位，不拿 0 冒充「一次都没命中」。
@@ -68,6 +70,7 @@ class TokenUsageLocaleResourceContractTest(unittest.TestCase):
         'token_usage_cache_affinity_none',
         'token_usage_cache_anomaly',
         'token_usage_cache_unattributed',
+        'token_usage_cache_shard_hint',
     )
 
     def test_all_locales_define_cache_affinity_labels(self):

@@ -95,6 +95,7 @@ class PrefixDiagnosticsContractTest(unittest.TestCase):
         self.relation = source('agent/model/AgentRequestPrefixRelation.kt')
         self.chat = source('agent/model/OpenAiChatCompletionsProvider.kt')
         self.responses = source('agent/model/OpenAiResponsesProvider.kt')
+        self.responses_builder = source('agent/model/ResponsesRequestBuilder.kt')
         self.format = source('data/repository/EtaConversationAnalysisFormat.kt')
         self.policy = source('agent/model/SessionAffinityPolicy.kt')
         self.event = source('agent/runtime/AgentEvent.kt')
@@ -122,6 +123,7 @@ class PrefixDiagnosticsContractTest(unittest.TestCase):
     def test_session_affinity_state_is_carried_into_the_trace(self):
         # 请求构建与诊断共用同一套判定，避免「实际写了 key、诊断说没写」。
         self.assertIn('SessionAffinityPolicy.keyFor(config, url, sessionId)', self.chat)
+        self.assertIn('SessionAffinityPolicy.keyFor(config, url, sessionId)', self.responses_builder)
         self.assertIn('fun describe(config: AgentModelClient.ModelConfig, sessionId: String): String?', self.policy)
         self.assertIn('val cacheKeyState: String? = null', self.event)
         self.assertIn('cache_key_state', self.wire)

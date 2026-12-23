@@ -68,4 +68,21 @@ class SessionAffinityPolicyTest {
             ),
         )
     }
+
+    @Test fun responsesRequestWritesAffinityKeyForOfficialApiKeyEndpoint() {
+        // 官方 OpenAI 的普通 API Key 在 Chat Completions 会写 prompt_cache_key；
+        // Responses 必须复用同一判定，否则同一供应商换端点就丢缓存粘滞。
+        val request = ResponsesRequestBuilder.build(
+            config(
+                baseUrl = "https://api.openai.com",
+                authMode = ProviderAuthModes.API_KEY,
+                endpointMode = OpenAiEndpointMode.RESPONSES,
+                sessionPathPattern = "/v1/responses",
+            ),
+            org.json.JSONArray(),
+            org.json.JSONArray(),
+            sessionId = "s-1",
+        )
+        assertEquals("s-1", request.getString("prompt_cache_key"))
+    }
 }
