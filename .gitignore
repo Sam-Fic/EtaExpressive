@@ -59,6 +59,9 @@ google-services.json
 /.box-agent/
 # Box-Agent 会话级临时脚本与中间产物（运行时按会话分配，随时可清）
 /.box-agent-scratch/
+# 远程输入与本地截图临时目录（运行时按会话分配，属本地产物）
+/.remote-input/
+/.screenshots/
 
 # AI 助手本地工作目录
 /.trae/
