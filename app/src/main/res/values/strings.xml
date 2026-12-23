@@ -60,6 +60,7 @@
   <string name="token_usage_cache_affinity_none">Not configured</string>
   <string name="token_usage_cache_anomaly">Inconsistent cache data; anomalous hits ignored</string>
   <string name="token_usage_cache_unattributed">No session affinity; 0% may come from request sharding</string>
+  <string name="token_usage_cache_shard_hint">Prefix stayed unchanged across rounds yet cache missed; this may be gateway sharding. Configure a cache affinity rule for this provider.</string>
   <string name="token_usage_empty">No token usage in this conversation yet</string>
   <string name="action_browse_workspace_files">Browse workspace files</string>
   <string name="action_launch_kimi_web">Launch Kimi Web</string>
@@ -2054,6 +2055,8 @@
   <string name="remote_new_session_git_repo">git</string>
   <string name="remote_new_session_empty_directory">No subfolders here</string>
   <string name="remote_new_session_no_hosts">This server has no machine that can start a session</string>
+  <string name="remote_new_session_pick_directory">Choose directory</string>
+  <string name="remote_new_session_root">Root folder</string>
   <string name="remote_host_upgrade_required">This machine\'s runner is too old; upgrade it before creating sessions</string>
   <string name="remote_host_offline">This machine is offline</string>
   <string name="remote_host_no_agents">This machine has no available agent</string>
@@ -3197,6 +3200,10 @@
   <string name="tool_detail_arguments">Arguments</string>
   <string name="tool_detail_images">Images the tool received</string>
   <string name="tool_detail_sensitive">Arguments and output stay out of the conversation record</string>
+  <string name="tool_calendar_view_event">View in Calendar</string>
+  <string name="tool_calendar_view_event_indexed">View event %1$d</string>
+  <string name="tool_calendar_open_action">View event details</string>
+  <string name="tool_calendar_open_failed">Couldn\'t open calendar event</string>
   <string name="tool_detail_copy_arguments">Copy arguments</string>
   <string name="tool_detail_copy_result">Copy result</string>
   <string name="tool_detail_argument_count">%1$d args</string>
@@ -3683,7 +3690,7 @@
   <string name="remote_failure_cleartext">Plaintext HTTP is blocked by the system network policy.</string>
   <string name="remote_failure_unauthorized">Access token rejected (HTTP %1$s). Check the token in settings.</string>
   <string name="remote_failure_not_found">The server has no such path (HTTP %1$s).</string>
-  <string name="remote_failure_protocol_mismatch">Incompatible protocol version (%1$s). ETA and the remote agent need matching versions.</string>
+  <string name="remote_failure_protocol_mismatch">Incompatible protocol version (%1$s). The app and the remote end need matching versions.</string>
   <string name="remote_failure_unsupported_protocol">Unknown protocol: %1$s</string>
   <string name="remote_failure_bind_failed">This check never ran: the socket could not be bound to the Wi-Fi network</string>
   <string name="remote_failure_local_network_blocked">The system is blocking this app\'s local network access (Android 16+ \"Local network access\"), so retrying will not help — allow it in system settings</string>

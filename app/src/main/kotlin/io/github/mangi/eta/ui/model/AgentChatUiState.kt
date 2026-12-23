@@ -290,6 +290,13 @@ data class ConversationTokenUsageUi(
      * [cachedTokens] 剔除，命中率也应显示占位而不是拿脏数据算一个虚高的百分比。
      */
     val cacheAnomaly: Boolean = false,
+    /**
+     * 多轮前缀未变化却缓存未命中，且未配置会话粘滞：疑似网关按请求分片。
+     *
+     * 单轮 0 命中可能只是首轮写缓存；至少两轮 `prefixState=same` + `cacheKeyState=none`
+     * 且 `cached=0` 才足以提示用户去配粘滞规则。
+     */
+    val cacheShardSuspected: Boolean = false,
 ) {
     val totalTokens: Long get() = inputTokens + outputTokens
     /** Uncached prefix: full prompt minus cache reads and cache writes. */
@@ -320,6 +327,7 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
     var cachedReported = false
     var cacheKeyState: String? = null
     var cacheAnomaly = false
+    var stablePrefixMissRounds = 0
     var lastInput = 0L
     messages.forEach { message ->
         when (message) {
@@ -341,6 +349,14 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
                 // 消息流按时间顺序，最后一次真实输入即最近一轮的上下文占用。
                 usage.inputTokens?.let { lastInput = it.toLong() }
                 message.usageDiagnostics?.cacheKeyState?.let { cacheKeyState = it }
+                message.usageDiagnostics?.let { diagnostics ->
+                    val hit = usage.cachedTokens?.toLong()
+                    if (diagnostics.prefixState == "same" && diagnostics.cacheKeyState == "none" &&
+                        reportedInput > 0L && hit == 0L
+                    ) {
+                        stablePrefixMissRounds++
+                    }
+                }
             }
             is ContextCompactedMessageUi -> {
                 input += message.preservedUsage.inputTokens
@@ -360,6 +376,7 @@ fun conversationTokenUsage(messages: List<AgentChatMessageUi>): ConversationToke
         cachedReported = cachedReported,
         cacheKeyState = cacheKeyState,
         cacheAnomaly = cacheAnomaly,
+        cacheShardSuspected = stablePrefixMissRounds >= 2,
     )
 }
 
@@ -459,6 +476,11 @@ data class ToolActivityMessageUi(
      * 卡片明确说明原因，而不是只留一句「完成」。
      */
     val detailsWithheld: Boolean = false,
+    /**
+     * 本次日历写入/修改成功的日程引用（事件 ID + 标题，标题截断 60 字，与助手回复正文里列出的标题同源）。
+     * 工具卡据此提供以日程标题为文案的入口，直达系统日历对应日程详情页；不存时间/地点/描述等其余字段。
+     */
+    val calendarEvents: List<io.github.mangi.eta.agent.tool.CalendarEventRef> = emptyList(),
     /**
      * 派发卡专属：子会话正在等待用户回答的提问；解答/终态时置回 null（见 [DispatchWaitingQuestionUi]）。
      * 仅内存投影、不落库：等待中 run 必然存活（进程死亡 run 即死），重载后无需恢复。

@@ -8,6 +8,7 @@ import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentContextCompactor
 import io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy
 import io.github.mangi.eta.agent.media.AgentToolMediaPreviews
+import io.github.mangi.eta.agent.tool.CalendarEventLinks
 import io.github.mangi.eta.agent.model.AgentTurnIdentity
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.agent.model.ConversationCheckpointTooLargeException
@@ -755,6 +756,9 @@ internal object AgentConversationStore {
                     mediaJson = if (sensitive) AgentToolMediaPreviews.EMPTY
                     else AgentToolMediaPreviews.encodePreviews(mediaPreviews),
                     imageCount = imageCount,
+                    // TYPE_TOOL 的 tools_json 原本恒为 "[]"：借它落库日程跳转引用（仅事件 ID 与短标题），
+                    // 无需新增 Room 列，敏感工具的 resultDetail 仍按上面策略清空。
+                    toolsJson = CalendarEventLinks.encodeEvents(calendarEvents),
                 )
             }
 
@@ -854,6 +858,7 @@ internal object AgentConversationStore {
                 mediaPreviews = AgentToolMediaPreviews.decode(mediaJson),
                 detailsWithheld = AgentSensitiveToolPolicy.isSensitive(toolName.orEmpty()) &&
                     argumentsDetail.isNullOrBlank() && resultDetail.isNullOrBlank(),
+                calendarEvents = CalendarEventLinks.decodeEvents(toolsJson),
             )
 
             TYPE_TOOL_SUMMARY -> ToolSummaryMessageUi(

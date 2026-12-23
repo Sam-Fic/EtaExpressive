@@ -59,6 +59,7 @@
   <string name="token_usage_cache_affinity_none">未配置</string>
   <string name="token_usage_cache_anomaly">缓存数据异常，异常命中量已忽略</string>
   <string name="token_usage_cache_unattributed">未配置会话粘滞，0% 可能来自请求分片</string>
+  <string name="token_usage_cache_shard_hint">前缀未变但多轮未命中缓存，可能是网关分片；建议在供应商设置中配置会话粘滞规则</string>
   <string name="token_usage_empty">当前会话还没有用量数据</string>
   <string name="action_browse_workspace_files">浏览工作区文件</string>
   <string name="action_auto_compress_context">自动压缩</string>
@@ -2049,7 +2050,7 @@
   <string name="remote_switch_confirm">切换</string>
   <string name="remote_attach_failed">无法读取或上传该图片。</string>
   <string name="remote_attach_unsupported">远程智能体目前仅支持图片附件。</string>
-  <string name="remote_new_session_unsupported">该协议不支持在手机上新建会话。</string>
+  <string name="remote_new_session_unsupported">该协议不支持在手机上新建会话</string>
   <string name="remote_new_session_offline">与远程服务器的连接不可用</string>
   <string name="remote_new_session_failed">新建会话失败</string>
   <string name="remote_new_session_title">新建远程会话</string>
@@ -2065,6 +2066,8 @@
   <string name="remote_new_session_git_repo">git</string>
   <string name="remote_new_session_empty_directory">这里没有子目录</string>
   <string name="remote_new_session_no_hosts">这台服务器上没有能新建会话的机器</string>
+  <string name="remote_new_session_pick_directory">选择目录</string>
+  <string name="remote_new_session_root">根目录</string>
   <string name="remote_host_upgrade_required">这台机器的 runner 版本太旧，升级后才能新建会话</string>
   <string name="remote_host_offline">这台机器不在线</string>
   <string name="remote_host_no_agents">这台机器上没有可用的智能体</string>
@@ -3173,6 +3176,10 @@
   <string name="tool_detail_arguments">调用参数</string>
   <string name="tool_detail_images">工具读到的图片</string>
   <string name="tool_detail_sensitive">参数与结果按隐私策略不写入会话记录</string>
+  <string name="tool_calendar_view_event">在日历中查看</string>
+  <string name="tool_calendar_view_event_indexed">查看日程 %1$d</string>
+  <string name="tool_calendar_open_action">查看日程详情</string>
+  <string name="tool_calendar_open_failed">无法打开日历详情</string>
   <string name="tool_detail_copy_arguments">复制参数</string>
   <string name="tool_detail_copy_result">复制结果</string>
   <string name="tool_detail_argument_count">%1$d 项参数</string>
@@ -3648,7 +3655,7 @@
   <string name="remote_failure_cleartext">明文 HTTP 被系统网络安全策略拦截。</string>
   <string name="remote_failure_unauthorized">访问令牌被拒绝（HTTP %1$s）。请检查设置里的访问令牌。</string>
   <string name="remote_failure_not_found">服务器没有该路径（HTTP %1$s）。</string>
-  <string name="remote_failure_protocol_mismatch">协议版本不兼容（%1$s）。ETA 与远程端需要升级到彼此支持的版本。</string>
+  <string name="remote_failure_protocol_mismatch">协议版本不兼容（%1$s）。手机端与远程端需要升级到彼此支持的版本。</string>
   <string name="remote_failure_unsupported_protocol">未知协议：%1$s</string>
   <string name="remote_failure_bind_failed">这项对照没有执行：socket 没能绑到 Wi-Fi 网络</string>
   <string name="remote_failure_local_network_blocked">系统拦住了本应用访问局域网（Android 16+ 的「本地网络访问」），重试无用，请在系统设置里允许</string>

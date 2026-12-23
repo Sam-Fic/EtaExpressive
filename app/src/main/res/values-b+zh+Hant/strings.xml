@@ -61,6 +61,7 @@
   <string name="token_usage_cache_affinity_none">未設定</string>
   <string name="token_usage_cache_anomaly">快取資料異常，異常命中量已忽略</string>
   <string name="token_usage_cache_unattributed">未設定工作階段黏著，0% 可能來自請求分片</string>
+  <string name="token_usage_cache_shard_hint">前綴未變但多輪未命中快取，可能是閘道分片；建議在供應商設定中設定工作階段黏著規則</string>
   <string name="token_usage_empty">目前對話還沒有用量資料</string>
   <string name="action_browse_workspace_files">瀏覽工作區檔案</string>
   <string name="action_auto_compress_context">自動壓縮</string>
@@ -2159,7 +2160,7 @@
   <string name="remote_switch_confirm">切換</string>
   <string name="remote_attach_failed">無法讀取或上傳該圖片。</string>
   <string name="remote_attach_unsupported">遠端智能體目前僅支援圖片附件。</string>
-  <string name="remote_new_session_unsupported">該協定不支援在手機上新建會話。</string>
+  <string name="remote_new_session_unsupported">該協定不支援在手機上新建會話</string>
   <string name="remote_new_session_offline">與遠端伺服器的連線不可用</string>
   <string name="remote_new_session_failed">新建會話失敗</string>
   <string name="remote_new_session_title">新建遠端會話</string>
@@ -2175,6 +2176,8 @@
   <string name="remote_new_session_git_repo">git</string>
   <string name="remote_new_session_empty_directory">這裡沒有子目錄</string>
   <string name="remote_new_session_no_hosts">這台伺服器上沒有能新建會話的機器</string>
+  <string name="remote_new_session_pick_directory">選擇目錄</string>
+  <string name="remote_new_session_root">根目錄</string>
   <string name="remote_host_upgrade_required">這台機器的 runner 版本太舊，升級後才能新建會話</string>
   <string name="remote_host_offline">這台機器不在線</string>
   <string name="remote_host_no_agents">這台機器上沒有可用的智能體</string>
@@ -3173,6 +3176,10 @@
   <string name="tool_detail_arguments">呼叫參數</string>
   <string name="tool_detail_images">工具讀到的圖片</string>
   <string name="tool_detail_sensitive">參數與結果依隱私策略不寫入會話記錄</string>
+  <string name="tool_calendar_view_event">在日曆中檢視</string>
+  <string name="tool_calendar_view_event_indexed">檢視日程 %1$d</string>
+  <string name="tool_calendar_open_action">檢視日程詳情</string>
+  <string name="tool_calendar_open_failed">無法開啟日曆詳情</string>
   <string name="tool_detail_copy_arguments">複製參數</string>
   <string name="tool_detail_copy_result">複製結果</string>
   <string name="tool_detail_argument_count">%1$d 項參數</string>
@@ -3648,7 +3655,7 @@
   <string name="remote_failure_cleartext">明文 HTTP 被系統網路安全策略攔截。</string>
   <string name="remote_failure_unauthorized">存取權杖被拒絕（HTTP %1$s）。請檢查設定裡的存取權杖。</string>
   <string name="remote_failure_not_found">伺服器沒有該路徑（HTTP %1$s）。</string>
-  <string name="remote_failure_protocol_mismatch">協定版本不相容（%1$s）。ETA 與遠端端需要升級到彼此支援的版本。</string>
+  <string name="remote_failure_protocol_mismatch">協定版本不相容（%1$s）。手機端與遠端需要升級到彼此支援的版本。</string>
   <string name="remote_failure_unsupported_protocol">未知的協定：%1$s</string>
   <string name="remote_failure_bind_failed">這項對照沒有執行：socket 沒能綁到 Wi-Fi 網路</string>
   <string name="remote_failure_local_network_blocked">系統擋住了本應用存取區域網路（Android 16+ 的「區域網路存取」），重試無用，請在系統設定裡允許</string>
