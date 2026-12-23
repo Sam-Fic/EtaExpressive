@@ -396,6 +396,11 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             summary = stringResource(R.string.credits_entry_kernelsu),
             url = "https://github.com/tiann/KernelSU",
         ),
+        CreditEntry(
+            name = "tiann/hapi",
+            summary = stringResource(R.string.credits_entry_hapi),
+            url = "https://github.com/tiann/hapi",
+        ),
     )
 
     EtaScaffoldPage(

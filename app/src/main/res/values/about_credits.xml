@@ -29,5 +29,6 @@
     <string name="credits_entry_zafiro">Style reference for the user chat bubbles. Its bubble design closely resembles the sample bubbles in Google Material Design 3 Expressive, so it was adopted and adapted for this project.</string>
     <string name="credits_entry_m3">The official Google Material Design 3 Expressive site. This app\'s design language and visual style reference its examples and specifications.</string>
     <string name="credits_entry_kernelsu">Design reference for the app\'s Appearance &amp; theme settings sub-pages.</string>
+    <string name="credits_entry_hapi">LAN agent hub. Protocol reference for remote HAPI integration (AGPL-3.0); no upstream source was copied — independent client implementation.</string>
     <string name="credits_thanks">Thanks to all open-source models that run locally on phones — speech synthesis and recognition models, embedding models, and others — which let EtaExpressive handle voice interaction, semantic retrieval, and local inference without relying on the cloud.</string>
 </resources>

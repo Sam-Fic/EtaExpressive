@@ -29,5 +29,6 @@
     <string name="credits_entry_zafiro">使用者對話氣泡的樣式參考。其氣泡設計與 Google Material Design 3 Expressive 的示例氣泡高度相似，因此採用並適配到本專案。</string>
     <string name="credits_entry_m3">Google Material Design 3 Expressive 官方站點，本程式的介面設計語言與視覺風格均參考自其中的示例與規範。</string>
     <string name="credits_entry_kernelsu">本應用「外觀與主題」子設定頁面的設計參考。</string>
+    <string name="credits_entry_hapi">區域網路 Agent hub。遠端 HAPI 接入的協定參考（AGPL-3.0）；未複製上游原始碼，用戶端為獨立實作。</string>
     <string name="credits_thanks">感謝所有在手機上本地部署運行的開源模型——包括語音合成與識別模型、Embedding 模型等——它們讓 EtaExpressive 能夠在不依賴雲端的情況下完成語音互動、語意檢索與本地推理。</string>
 </resources>
