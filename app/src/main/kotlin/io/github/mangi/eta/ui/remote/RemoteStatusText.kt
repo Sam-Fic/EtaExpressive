@@ -81,6 +81,8 @@ internal fun remoteFailureText(kind: RemoteFailure.Kind, detail: String? = null)
             stringResource(R.string.remote_failure_not_found, extra ?: "404")
         RemoteFailure.Kind.UnsupportedProtocol ->
             stringResource(R.string.remote_failure_unsupported_protocol, extra ?: "—")
+        RemoteFailure.Kind.ProtocolMismatch ->
+            stringResource(R.string.remote_failure_protocol_mismatch, extra ?: "—")
         RemoteFailure.Kind.BindFailed ->
             stringResource(R.string.remote_failure_bind_failed)
         // 重试救不回来，所以文案必须直接给出「去哪放行」，否则用户只能一直重连。

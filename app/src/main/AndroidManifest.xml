@@ -83,6 +83,9 @@
         <intent>
             <action android:name="android.alarm.action.SHOW_ALARMS" />
         </intent>
+        <!-- 小米服务框架：超级岛焦点白名单绕过要按包名解析它的 uid（Android 11+ 的包可见性
+             限制下，不声明就查不到，见 agent/live/XmsfFocusBypass.kt）。 -->
+        <package android:name="com.xiaomi.xmsf" />
     </queries>
 
     <application
@@ -204,6 +207,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- 安全锁屏（有 PIN/图案/密码）唤醒助手时只弹状态气泡：showWhenLocked+turnScreenOn 是
+             平台保证能盖住安全锁屏并点亮屏幕的公开途径（浮窗 overlay 的 FLAG_SHOW_WHEN_LOCKED 在
+             安全 keyguard 上无契约保证，是原「锁屏唤不出弹窗」根因）。窗口内已置不可聚焦/触摸穿透，
+             不抢 PIN 键盘输入；主进程（不声明 android:process）以便直读 run/听写状态、零跨进程。 -->
+        <activity
+            android:name=".agent.voice.EtaKeyguardAssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity="${applicationId}.task_keyguard_assist"
+            android:theme="@style/Theme.EtaVoiceAssistBridge"
+            android:turnScreenOn="true" />
 
         <!-- 浮窗（TYPE_APPLICATION_OVERLAY）无法 startActivityForResult，用它代发系统选择器 /
              权限请求并发回结果。不带 noHistory：配置变更后由 Activity 自行结束，避免残页。 -->

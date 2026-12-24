@@ -103,12 +103,37 @@ class ProviderRemoteModelSyncContractTest(unittest.TestCase):
         self.assertIn("stored.source != ModelSource.REMOTE -> add(stored)", self.sync)
         self.assertIn("ProviderRepository.repairSelection()", self.sync)
 
+    def test_api_key_catalog_keeps_missing_remote_models_as_stale(self):
+        # API Key 目录只增不减：远端不再返回的自动导入条目保留成 REMOTE_STALE，
+        # 账号目录（OAuth）仍是权威快照，继续删除。
+        self.assertIn("val retainMissing = !ProviderAuthModes.isOAuth(", self.sync)
+        self.assertIn(
+            "retainMissing && stored.source == ModelSource.REMOTE ->",
+            self.sync,
+        )
+        self.assertIn(
+            "add(stored.copy(source = ModelSource.REMOTE_STALE))",
+            self.sync,
+        )
+        # 远端重新返回时恢复成 REMOTE（手工来源不动）。
+        self.assertIn("source = if (stored.source == ModelSource.MANUAL)", self.sync)
+
+    def test_reconciliation_keeps_missing_remote_models_as_stale(self):
+        reconcile = (KOTLIN / "data/repository/RemoteModelReconciliation.kt").read_text(encoding="utf-8")
+        branch = reconcile.split("!accountCatalog && stored.source == ModelSource.REMOTE ->", 1)[1]
+        self.assertIn("add(stored.copy(source = ModelSource.REMOTE_STALE))", branch)
+        # 账号目录仍是权威快照：missingCount 只在 API Key 路径计数。
+        self.assertIn("missingCount = if (accountCatalog)", reconcile)
+        self.assertIn("} else {\n            existing.count { stored ->", reconcile)
+
     def test_applied_refresh_reports_sync_even_when_there_are_no_candidates(self):
         self.assertRegex(
             self.refresh,
-            r"val syncMessage = if \(syncResult\.applied\) \{\s*context\.getString\(\s*"
-            r"R\.string\.provider_models_sync_summary,\s*syncResult\.fetchedCount,\s*"
-            r"syncResult\.removedCount,?\s*\)\s*} else null",
+            r"val syncMessage = if \(syncResult\.applied\) \{\s*"
+            r"(?://[^\n]*\n\s*)*"
+            r"context\.getString\(\s*"
+            r"R\.string\.provider_models_sync_summary_missing,\s*syncResult\.fetchedCount,\s*"
+            r"syncResult\.missingCount,?\s*\)\s*} else null",
         )
         no_candidates = self.refresh.split("if (fresh.isEmpty()) {", 1)[1].split("remoteCandidates = fresh", 1)[0]
         self.assertIn("if (models.isEmpty())", no_candidates)

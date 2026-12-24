@@ -83,6 +83,8 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         RootAccess.initialize(this)
         // 小米 pre-16 焦点协议探测预热：首个 run 就能带上岛参数，不等跨进程探测完成。
         io.github.mangi.eta.agent.live.MiuiIslandFocus.warmUpProbeAsync(this)
+        // 上个进程可能在「拦截 XMSF 联网」与「恢复」之间被杀：先把残留规则补放行，再谈新的。
+        io.github.mangi.eta.agent.live.XmsfFocusBypass.restorePending(this)
         SettingsDataStore.init(this)
         runBlocking(Dispatchers.IO) {
             io.github.mangi.eta.ui.components.StreamDiagnosticControl.initialize(this@EtaApp)

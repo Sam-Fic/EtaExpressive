@@ -352,24 +352,66 @@ internal object AgentDeviceToolCatalog {
                     ),
                 ),
             )
-            .put(searchFunction("search_media", "Search images in the local gallery, filtered by file name or album path. Returns metadata and openable content URIs; image contents are not read."))
+            .put(searchFunction("search_media", "Search images in the local gallery, filtered by file name or album path. Returns metadata and openable content URIs; image contents are not read.", timeFilter = true))
             .put(searchFunction("search_audio", "Search local music and audio files, filtered by title or file name."))
-            .put(searchFunction("search_recordings", "Search local recordings. Results come from the system media library; transcripts and audio contents are not read."))
-            .put(searchFunction("search_files", "Search documents and downloads in shared storage, filtered by file name. Private directories of other apps are not traversed."))
+            .put(searchFunction("search_recordings", "Search local recordings. Results come from the system media library; transcripts and audio contents are not read.", timeFilter = true))
+            .put(searchFunction("search_files", "Search documents and downloads in shared storage, filtered by file name. Private directories of other apps are not traversed.", timeFilter = true))
             .put(searchFunction("search_contacts", "Search system contacts; returns names and lookup URIs."))
-            .put(searchFunction("search_call_history", "Search call logs, filtered by number or cached contact name."))
-            .put(searchFunction("search_messages", "Search SMS, filtered by sender or body keyword. Results are sensitive personal content."))
+            .put(searchFunction("search_call_history", "Search call logs, filtered by number or cached contact name.", timeFilter = true))
+            .put(
+                function(
+                    "search_messages",
+                    "Search SMS by keyword and/or time window; results are sensitive personal content. " +
+                        "For 'last week' / 'today' requests pass days=N (rolling window ending now) or " +
+                        "start_time / end_time (ISO 8601 with timezone offset) instead of converting epochs yourself. " +
+                        "Pass queries covering several possible words through keywords (matched as OR) " +
+                        "instead of calling once per guessed brand. " +
+                        "Omit both query and keywords to list recent messages in the window, which is the " +
+                        "right shape for 'collect everything from the last N days'. " +
+                        "Rows carry date_iso and age, so no epoch math is needed. " +
+                        "count is the number returned and matched is how many matched before limit: " +
+                        "raise limit (max 30) instead of re-searching when matched > count. " +
+                        "When nothing matches, the result carries recent_senders (busiest senders in the " +
+                        "same window): search by sender instead of guessing more brand words.",
+                    properties(
+                        "query" to string("Optional single keyword matched against sender and body", 200),
+                        "keywords" to stringList(
+                            "Optional keyword list matched as OR; use it instead of one call per keyword",
+                            maxItems = MAX_MESSAGE_KEYWORDS,
+                        ),
+                        "start_time" to string(
+                            "Inclusive start, ISO 8601 with offset, e.g. 2026-12-04T00:00:00+08:00",
+                            64,
+                        ),
+                        "end_time" to string("Exclusive end, ISO 8601 with offset", 64),
+                        "days" to integer(
+                            "Shorthand for a rolling window ending now (last N days); ignored when start_time is set",
+                            1,
+                            365,
+                        ),
+                        "limit" to integer("Maximum number of results; default 10", 1, 30),
+                    ),
+                ),
+            )
             .put(searchFunction("search_downloads", "Search system download records, filtered by file name or description."))
-            .put(searchFunction("search_coloros_notes", "Search ColorOS notes and to-dos, filtered by title or body. Only available when ColorOS Notes is installed and accessible."))
+            .put(searchFunction("search_coloros_notes", "Search ColorOS notes and to-dos, filtered by title or body. Only available when ColorOS Notes is installed and accessible.", timeFilter = true))
             .put(
                 function(
                     "search_notes",
                     "Alias of search_coloros_notes; searches ColorOS notes and to-dos." +
-                        "Falls back to the historical index when raw notes are unreadable; with current_only=true only raw notes are queried, without fallback.",
+                        "Falls back to the historical index when raw notes are unreadable; with current_only=true only raw notes are queried, without fallback." +
+                        " Supports start_time / end_time (ISO 8601 with offset) in both paths.",
                     properties(
                         "query" to string("Optional keyword, at most 200 characters"),
                         "limit" to integer("Maximum number of results; default 10", 1, 30),
                         "current_only" to boolean("Use only the current raw note source; do not fall back to the historical index"),
+                        // 只给绝对时间：回退到历史索引时这条链路按 ISO 时间过滤，不认 days，
+                        // 两边参数保持一致才不会出现「传了 days 却被静默忽略」。
+                        "start_time" to string(
+                            "Inclusive start, ISO 8601 with offset, e.g. 2026-12-04T00:00:00+08:00",
+                            64,
+                        ),
+                        "end_time" to string("Exclusive end, ISO 8601 with offset", 64),
                     ),
                 ),
             )
@@ -407,7 +449,7 @@ internal object AgentDeviceToolCatalog {
                     "target",
                 ),
             )
-            .put(searchFunction("search_coloros_recordings", "Search normal and call recordings in the ColorOS recorder app; returns name, duration, type and file path."))
+            .put(searchFunction("search_coloros_recordings", "Search normal and call recordings in the ColorOS recorder app; returns name, duration, type and file path.", timeFilter = true))
             .put(searchFunction("search_recording_summaries", "Search transcription summaries and notes linked to ColorOS recordings. Only available when the recorder app has produced a summary."))
             .put(searchFunction("search_coloros_memories", "Search ColorOS system memory for collected information, bills, schedules, pickup codes, deliveries, places and attachments."))
             .put(searchFunction("search_saved_places", "Search places saved or recognized in system memory."))
@@ -1028,15 +1070,47 @@ internal object AgentDeviceToolCatalog {
             properties("limit" to integer("Maximum number of results; default 10", 1, 30)),
         )
 
-    private fun searchFunction(name: String, description: String): JSONObject =
+    /**
+     * 通用检索签名：`query` + `limit`，可选时间窗。
+     *
+     * [timeFilter] 为 true 时追加 `start_time` / `end_time` / `days`。这类数据天生按时间被问
+     * 「最近的」——通话、日程、照片、文件、录音、下载、便签——让 Provider 过滤比把整批结果
+     * 丢给模型逐条看时间便宜得多；命中行会带 `time_iso` / `time_age`。
+     */
+    private fun searchFunction(
+        name: String,
+        description: String,
+        timeFilter: Boolean = false,
+    ): JSONObject =
         function(
             name,
-            description,
+            if (timeFilter) {
+                "$description Supports time filtering: start_time / end_time (ISO 8601 with offset) or " +
+                    "days=N for the last N days; matched rows carry time_iso and time_age."
+            } else {
+                description
+            },
             properties(
                 "query" to string("Optional keyword, at most 200 characters"),
                 "limit" to integer("Maximum number of results; default 10", 1, 30),
+                *timeProperties(timeFilter),
             ),
         )
+
+    /** 时间窗参数；与 `AgentPersonalDataTools.resolveTime` 的语义一一对应。 */
+    private fun timeProperties(enabled: Boolean): Array<Pair<String, JSONObject>> =
+        if (!enabled) {
+            emptyArray()
+        } else {
+            arrayOf(
+                "start_time" to string(
+                    "Inclusive start, ISO 8601 with offset, e.g. 2026-12-04T00:00:00+08:00",
+                    64,
+                ),
+                "end_time" to string("Exclusive end, ISO 8601 with offset", 64),
+                "days" to integer("Shorthand for the last N days ending now; ignored when start_time is set", 1, 365),
+            )
+        }
 
     /** 个人数据历史索引查询：可按带时区的 ISO 8601 时间筛选并分页。 */
     private fun personalSearchFunction(name: String, description: String): JSONObject =
@@ -1125,4 +1199,21 @@ internal object AgentDeviceToolCatalog {
             .put("uniqueItems", true)
             .put("maxItems", 7)
             .put("description", description)
+
+    /**
+     * 不定长字符串列表：给「多个关键词一次说完」用。
+     *
+     * 与 [stringArray] 的区别是取值开放（枚举只用于固定档位），上限按调用方给的条数收，
+     * 避免模型把整段搜索历史塞进来。
+     */
+    private fun stringList(description: String, maxItems: Int): JSONObject =
+        JSONObject()
+            .put("type", "array")
+            .put("items", string("One keyword", 200))
+            .put("uniqueItems", true)
+            .put("maxItems", maxItems)
+            .put("description", description)
+
+    /** `search_messages.keywords` 的上限；与执行侧 `AgentPersonalDataTools` 的截断保持一致。 */
+    private const val MAX_MESSAGE_KEYWORDS = 8
 }

@@ -40,6 +40,7 @@
   <string name="action_open_browser">Open browser</string>
   <string name="action_search_history">Search history</string>
   <string name="action_interactive_mode">Ask more questions</string>
+  <string name="action_agent_capability">Agent capabilities</string>
   <string name="action_voice_settings">Voice settings</string>
   <string name="search_history_hint">Search titles and messages</string>
   <string name="search_history_empty">Enter a keyword to search conversations</string>
@@ -53,6 +54,13 @@
   <string name="token_usage_context">Current context</string>
   <string name="token_usage_total">Cumulative (incl. resends)</string>
   <string name="token_usage_cache_percent">Cache rate</string>
+  <string name="token_usage_cache_affinity">Cache affinity</string>
+  <string name="token_usage_cache_affinity_official">Official endpoint</string>
+  <string name="token_usage_cache_affinity_rule">Gateway rule</string>
+  <string name="token_usage_cache_affinity_none">Not configured</string>
+  <string name="token_usage_cache_anomaly">Inconsistent cache data; anomalous hits ignored</string>
+  <string name="token_usage_cache_unattributed">No session affinity; 0% may come from request sharding</string>
+  <string name="token_usage_cache_shard_hint">Prefix stayed unchanged across rounds yet cache missed; this may be gateway sharding. Configure a cache affinity rule for this provider.</string>
   <string name="token_usage_empty">No token usage in this conversation yet</string>
   <string name="action_browse_workspace_files">Browse workspace files</string>
   <string name="action_launch_kimi_web">Launch Kimi Web</string>
@@ -458,7 +466,7 @@
   <string name="voice_screen_preset_organize">Organize screen</string>
   <string name="voice_screen_preset_organize_prompt">Organize the content in the screenshot attached to this message: extract the key points and restructure them clearly, using only information that appears in the screenshot and making nothing up</string>
   <string name="voice_screen_preset_pickup">Save pickup code</string>
-  <string name="voice_screen_preset_pickup_prompt">Recognize pickup codes (food pickup codes and parcel pickup codes) in the screenshot attached to this message: verify against the local OCR result if one is injected below, otherwise read the screenshot yourself; save each code with the pickup_code tool (search first, skip codes that already exist as pending), then tell the user the codes and their brands</string>
+  <string name="voice_screen_preset_pickup_prompt">Recognize pickup codes (food pickup codes and parcel pickup codes) in the screenshot attached to this message: verify against the local OCR result if one is injected below, otherwise read the screenshot yourself; save all codes in ONE pickup_code save_batch call (pending duplicates are skipped automatically, no need to search first), then tell the user the codes and their brands</string>
   <string name="voice_screen_preset_pickup_local_result">Local OCR result (ready to save):</string>
   <string name="voice_screen_preset_solve">Solve on-screen questions</string>
   <string name="voice_screen_preset_solve_prompt">Solve the questions in the screenshot attached to this message: first state what each question asks, then give the reasoning and the final answer; use only information that appears in the screenshot, say what is missing when a question is incomplete and still answer it on the most reasonable reading, and say so plainly if there is no question in the screenshot</string>
@@ -770,6 +778,9 @@
   <string name="assistant_wake_overlay_missing_title">Can\'t show the Eta assistant</string>
   <string name="assistant_wake_overlay_missing_summary">Eta needs the overlay permission to appear when launched as the system assistant. Tap to grant it.</string>
   <string name="assistant_wake_start_failed">The Eta assistant failed to start. Check the overlay permission and the LSPosed scope.</string>
+  <string name="assistant_keyguard_capturing">Recording…</string>
+  <string name="assistant_keyguard_wait_result">Done. Unlock to see the result.</string>
+  <string name="assistant_keyguard_unlock_required">Unlock to use the assistant.</string>
   <string name="ui_memory_b55ff5">Memory</string>
   <string name="ui_set_up_7debf9">Set up</string>
   <string name="ui_access_7f5641">Access</string>
@@ -1579,6 +1590,9 @@
   <string name="provider_models_endpoint_summary">Read the /models list from %1$s</string>
   <string name="provider_models_sync_summary">Synced with %1$d remote models; removed %2$d unavailable remote models</string>
   <string name="provider_tag_non_chat">Non-chat model</string>
+  <string name="provider_tag_decision">Decision model</string>
+  <string name="provider_tag_remote_missing">Missing upstream</string>
+  <string name="provider_models_sync_summary_missing">Synced with %1$d remote models; %2$d missing upstream (kept)</string>
   <string name="provider_model_no_composer_scene">This model can\'t be used as the current model</string>
   <string name="provider_model_list_count">Models (%1$d)</string>
   <string name="provider_model_list_matches">Models (%1$d of %2$d)</string>
@@ -1795,6 +1809,8 @@
   <string name="chat_eta_working_named">%1$s is working…</string>
   <string name="chat_input_hint">Ask Eta to do something</string>
   <string name="chat_input_hint_named">Ask %1$s to do something</string>
+  <string name="chat_input_hint_pure">Just chat</string>
+  <string name="chat_input_hint_pure_named">Chat with %1$s</string>
   <string name="chat_stop">Stop</string>
   <string name="chat_send">Send</string>
   <string name="chat_queue_steer_now">Send now</string>
@@ -1988,6 +2004,8 @@
   <string name="remote_agents_resolved_endpoint">Will connect to: %1$s</string>
   <string name="remote_agents_hint_opencode">On the computer run: OPENCODE_PASSWORD=&lt;password&gt; opencode serve --hostname 0.0.0.0 (default port 4096). Enter the password as the access token. If OPENCODE_PASSWORD is unset, the server generates one and prints it at startup — copy that. Leave it empty only when the server has no auth.</string>
   <string name="remote_agents_hint_pi_summary">The computer needs the pi-remote extension</string>
+  <string name="remote_agents_hint_hapi_summary">The computer needs HAPI hub listening on the LAN</string>
+  <string name="remote_agents_hint_hapi">On the computer run: npx @twsxtd/hapi hub (default port 3006). By default it listens on 127.0.0.1 only, so the phone cannot reach it — start it with HAPI_LISTEN_HOST=0.0.0.0. Enter the access token from the hub (its settings page, or cliApiToken in ~/.hapi/settings.json). Plain HTTP inside your own Wi-Fi only; the token is readable by anyone on the same network.</string>
   <string name="remote_agents_install_help">Install steps</string>
   <string name="remote_agents_install_title">Install pi-remote on the computer</string>
   <string name="remote_agents_install_step_1">1. The computer needs pi 0.80 or newer.</string>
@@ -2025,6 +2043,28 @@
   <string name="remote_switch_confirm">Switch</string>
   <string name="remote_attach_failed">Couldn\'t read or upload that image.</string>
   <string name="remote_attach_unsupported">Remote agents accept image attachments only for now.</string>
+  <string name="remote_new_session_unsupported">This protocol cannot create sessions from the phone.</string>
+  <string name="remote_new_session_offline">Can\'t reach the remote server</string>
+  <string name="remote_new_session_failed">Couldn\'t create the session</string>
+  <string name="remote_new_session_title">New remote session</string>
+  <string name="remote_new_session_host">Machine</string>
+  <string name="remote_new_session_directory">Directory</string>
+  <string name="remote_new_session_agent">Agent</string>
+  <string name="remote_new_session_create">Create</string>
+  <string name="remote_new_session_creating">Creating…</string>
+  <string name="remote_new_session_loading">Loading…</string>
+  <string name="remote_new_session_load_failed">Couldn\'t read it</string>
+  <string name="remote_new_session_retry">Retry</string>
+  <string name="remote_new_session_up">Parent folder</string>
+  <string name="remote_new_session_git_repo">git</string>
+  <string name="remote_new_session_empty_directory">No subfolders here</string>
+  <string name="remote_new_session_no_hosts">This server has no machine that can start a session</string>
+  <string name="remote_new_session_pick_directory">Choose directory</string>
+  <string name="remote_new_session_root">Root folder</string>
+  <string name="remote_host_upgrade_required">This machine\'s runner is too old; upgrade it before creating sessions</string>
+  <string name="remote_host_offline">This machine is offline</string>
+  <string name="remote_host_no_agents">This machine has no available agent</string>
+  <string name="remote_host_no_directory">This machine reports no working directory</string>
   <string name="action_refresh">Refresh</string>
   <string name="action_ok">OK</string>
   <string name="recipe_page_summary">A recipe is a tool written by the model in a fixed declarative form. It runs only while it is enabled, and the model can only call it from the request after it is saved</string>
@@ -2259,6 +2299,7 @@
   <string name="decision_model_dropdown_description">%1$s, currently %2$s</string>
   <string name="decision_model_model_title">Decision model</string>
   <string name="decision_model_picker_title">Decision model</string>
+  <string name="decision_model_picker_empty">No decision model yet, add lingdt-decision-1.0 in model management</string>
   <string name="decision_model_not_selected">Not selected</string>
   <string name="decision_model_endpoint_title">Custom endpoint</string>
   <string name="decision_model_endpoint_field_label">Request URL</string>
@@ -3095,6 +3136,13 @@
   <string name="trace_action_paste_text">Paste text</string>
   <string name="trace_action_clear_text">Clear text</string>
   <string name="trace_action_get_clipboard">Read clipboard</string>
+  <string name="trace_action_pickup_save">Save pickup code</string>
+  <string name="trace_action_pickup_save_batch">Save %1$d pickup codes</string>
+  <string name="trace_action_pickup_search">Search pickup codes</string>
+  <string name="trace_action_pickup_list">View pickup code list</string>
+  <string name="trace_action_pickup_history">View collected codes</string>
+  <string name="trace_action_pickup_complete">Mark code collected</string>
+  <string name="trace_action_pickup_delete">Delete pickup code</string>
   <string name="trace_action_search_apps">Search apps</string>
   <string name="trace_action_launch_app">Launch app</string>
   <string name="trace_action_context">Read current context</string>
@@ -3156,6 +3204,10 @@
   <string name="tool_detail_arguments">Arguments</string>
   <string name="tool_detail_images">Images the tool received</string>
   <string name="tool_detail_sensitive">Arguments and output stay out of the conversation record</string>
+  <string name="tool_calendar_view_event">View in Calendar</string>
+  <string name="tool_calendar_view_event_indexed">View event %1$d</string>
+  <string name="tool_calendar_open_action">View event details</string>
+  <string name="tool_calendar_open_failed">Couldn\'t open calendar event</string>
   <string name="tool_detail_copy_arguments">Copy arguments</string>
   <string name="tool_detail_copy_result">Copy result</string>
   <string name="tool_detail_argument_count">%1$d args</string>
@@ -3214,6 +3266,7 @@
   <string name="trace_term_open">Create session</string>
   <string name="trace_term_open_exec">One-shot run</string>
   <string name="trace_term_read_async">Read background output</string>
+  <string name="trace_term_job_list">List background jobs</string>
   <string name="trace_term_close">Close terminal</string>
   <string name="trace_term_daemon_start">Start background task</string>
   <string name="trace_term_daemon_list">Background task list</string>
@@ -3566,6 +3619,7 @@
   <string name="mobile_actions_empty">The model is not downloaded yet</string>
   <string name="mobile_actions_not_ready">The model is not downloaded yet. Download it in settings</string>
   <string name="mobile_actions_error_timeout">The model did not finish in time</string>
+  <string name="mobile_actions_error_empty">The model returned no result. Try again</string>
   <string name="mobile_actions_error_generic">Action failed: %1$s</string>
   <string name="mobile_actions_error_no_flash">No usable flashlight on this device</string>
   <string name="mobile_actions_error_no_app">No app on this device can handle that action</string>
@@ -3641,6 +3695,7 @@
   <string name="remote_failure_cleartext">Plaintext HTTP is blocked by the system network policy.</string>
   <string name="remote_failure_unauthorized">Access token rejected (HTTP %1$s). Check the token in settings.</string>
   <string name="remote_failure_not_found">The server has no such path (HTTP %1$s).</string>
+  <string name="remote_failure_protocol_mismatch">Incompatible protocol version (%1$s). The app and the remote end need matching versions.</string>
   <string name="remote_failure_unsupported_protocol">Unknown protocol: %1$s</string>
   <string name="remote_failure_bind_failed">This check never ran: the socket could not be bound to the Wi-Fi network</string>
   <string name="remote_failure_local_network_blocked">The system is blocking this app\'s local network access (Android 16+ \"Local network access\"), so retrying will not help — allow it in system settings</string>
@@ -3731,4 +3786,7 @@
   <string name="decision_model_custom_body_field_label">Request body template (JSON)</string>
   <string name="decision_model_custom_body_hint">Leave empty to use the built-in body.</string>
   <string name="decision_model_custom_body_invalid">Template is not valid JSON after substitution.</string>
+  <string name="provider_reasoning_auto_tiers">Auto-detect reasoning tiers</string>
+  <string name="provider_reasoning_auto_tiers_on">All reasoning tiers are offered</string>
+  <string name="provider_reasoning_auto_tiers_off">Only the checked tiers are offered</string>
 </resources>

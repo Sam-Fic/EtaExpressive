@@ -195,6 +195,8 @@ internal class AgentDispatchCoordinator(
             ),
             modelSessionId = target.id,
             assistantId = config.assistantId,
+            // 目标会话自身的模式必须原样带过去：被派发的会话若是纯对话，运行端也不能拿到工具。
+            pureChat = target.pureChat,
         )
         startRun(runRequest)
         orchestratorSession?.emit(

@@ -712,7 +712,7 @@ internal class AgentToolCallDiagnostics(
         const val MAX_JSON_DEPTH = 32
         val JSON_NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
         val ENVIRONMENTS = setOf("android", "linux", "debian", "alpine")
-        val ACTIONS = setOf("open", "exec", "open_and_exec", "read_async_result", "close", "daemon_start", "daemon_list", "daemon_logs", "daemon_stop")
+        val ACTIONS = setOf("open", "exec", "open_and_exec", "read_async_result", "job_list", "close", "daemon_start", "daemon_list", "daemon_logs", "daemon_stop")
         val ERROR_CODES = setOf(
             "provider_error", "model_error", "network_error", "timeout", "cancelled", "validation_rejected",
             "invalid_arguments", "dispatch_failed", "result_failed", "unknown", "rate_limit_exceeded",

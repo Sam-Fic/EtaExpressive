@@ -6,6 +6,7 @@
     <string name="credits_entry_number444">Reference fork and the source of the Xiaomi Super Island support: the official miui.focus param_v2 protocol, the dual-channel island-expansion mechanism (first-post-only expansion, 8-second auto-dismiss), and its on-device measurement notes.</string>
     <string name="credits_entry_subwayisland">Reference for the targeted bypass of SystemUI focus-notification permission and whitelist signature checks, plus plugin ClassLoader re-installation (MIT).</string>
     <string name="credits_entry_dsha_island">Reference for the canShowFocus / checkSignatures bypass points and the target-package plus short-window approach (MIT).</string>
+    <string name="credits_entry_nexio_schedule">Reference for the Shizuku-based focus-whitelist bypass: briefly cutting the Xiaomi Service Framework off the network before an island post so the online check fails open (AGPL-3.0; mechanism only — the idea originates from 星间晞/StarIs, and the code here is an independent implementation).</string>
     <string name="credits_entry_liyunkkk">Reference fork and the source of the Dynamic-Island thought stream: streaming thinking/output previews, semantic tool labels, and the notification chronometer.</string>
     <string name="credits_entry_natumragnag">Reference fork and the source of the Xiaomi host bridges: the HyperOS 4 UIAgent tool bridge, the internal ToolsBridge, and the vision / external-agent services.</string>
     <string name="credits_entry_yooma1">Reference fork and the source of Mijia direct-control support: the Mijia cloud client (OAuth2 login / device sync / property read-write / actions), MIoT spec parsing, and Chinese voice matching were ported as-is, with the mijia_control tool catalog adopted unchanged; the settings UI follows this repo\'s own M3 style.</string>
@@ -28,5 +29,6 @@
     <string name="credits_entry_zafiro">Style reference for the user chat bubbles. Its bubble design closely resembles the sample bubbles in Google Material Design 3 Expressive, so it was adopted and adapted for this project.</string>
     <string name="credits_entry_m3">The official Google Material Design 3 Expressive site. This app\'s design language and visual style reference its examples and specifications.</string>
     <string name="credits_entry_kernelsu">Design reference for the app\'s Appearance &amp; theme settings sub-pages.</string>
+    <string name="credits_entry_hapi">LAN agent hub. Protocol reference for remote HAPI integration (AGPL-3.0); no upstream source was copied — independent client implementation.</string>
     <string name="credits_thanks">Thanks to all open-source models that run locally on phones — speech synthesis and recognition models, embedding models, and others — which let EtaExpressive handle voice interaction, semantic retrieval, and local inference without relying on the cloud.</string>
 </resources>

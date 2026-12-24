@@ -1,8 +1,7 @@
 # EtaExpressive
 
 <div align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-" alt="EtaExpressive" width="128" height="128">
+  <img src="docs/assets/eta-icon.svg" alt="EtaExpressive" width="128" height="128">
 </div>
 
 [English](README_EN.md)
@@ -145,6 +144,7 @@ Provider 层支持 OpenAI-compatible Chat Completions、Responses API 和 Anthro
 - [Number444/Eta](https://github.com/Number444/Eta)：参考分支，小米超级岛的实现来源：焦点通知 param_v2 官方协议、双通道岛展开机制（新 ID 首发才展开、8 秒自动撤销）与真机全链路测试文档。
 - [baiyigrey/SubwayIsland](https://github.com/baiyigrey/SubwayIsland)：SystemUI 焦点通知权限 / 白名单签名校验的定向放行与插件 ClassLoader 重装实现参考（MIT）。
 - [Ralsei1337/dsha-island](https://github.com/Ralsei1337/dsha-island)：`canShowFocus` / `checkSignatures` 放行点与「目标包名 + 短时间窗」做法的参考（MIT）。
+- [com_haooz_account/nexio_schedule](https://gitee.com/com_haooz_account/nexio_schedule)：以 Shizuku 短暂拦停小米服务框架联网、让焦点通知白名单走离线放行的机制参考（AGPL-3.0，未复制源码，独立实现见 `agent/live/XmsfFocusBypass.kt` 与 `docs/THIRD_PARTY_NOTICES.md`）。
 - [liyunkkk/Eta](https://github.com/liyunkkk/Eta)：参考分支，灵动岛思维流的实现来源：思考/输出流式预览、工具语义化与通知卡片呼吸动效计时。
 - [NatumRagnag/Eta](https://github.com/NatumRagnag/Eta)：参考分支，小米宿主桥接的实现来源：HyperOS 4 UIAgent 工具桥、内部 ToolsBridge 与 Vision / 外部 Agent 服务。
 - [yooma1/Eta666](https://github.com/yooma1/Eta666)：参考分支，米家直连的实现来源：mijia 云客户端（OAuth2 授权 / 设备同步 / 属性读写 / 动作）、MIoT 规格解析与中文语音匹配核心零改造移植，`mijia_control` 工具目录原样引入；设置界面按本仓 M3 分段列表口径重写。
@@ -154,6 +154,7 @@ Provider 层支持 OpenAI-compatible Chat Completions、Responses API 和 Anthro
 - [TaiJi（太极）](https://github.com/zhushanwen321/tai-ji)：AI Agent 桌面工作台。「调度台」的会话形态与机制参考：受限工具白名单的调度模式、自包含 Brief、Notify-once 完成通知债权与防注入规范。
 - [OmniBot](https://github.com/omnimind-ai/OmniBot)：Android AI Agent 方向的参考项目。
 - [opencode](https://github.com/sst/opencode)：终端 AI Coding Agent。远程 OpenCode 接入的协议参考，第二版协议 wire 格式核证自其 serve 实现（v2.2.5）。
+- [tiann/hapi](https://github.com/tiann/hapi)：局域网 Agent hub。远程 HAPI 接入的协议参考（AGPL-3.0），未复制上游源码或 golden fixture，Kotlin 客户端与测试报文均按实测独立实现，详见 `docs/HAPI_REMOTE_PLAN.md`。
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) / [sherpa-ncnn](https://github.com/k2-fsa/sherpa-ncnn)：离线语音运行时。两个项目的 Kotlin JNI 绑定原样引入并随包分发（Apache-2.0），支撑本地语音识别、合成与 VAD。
 - [OpenMinis](https://github.com/OpenMinis/OpenMinis)：内置浏览器的改编来源。浏览器源码改编自该项目（GPL-3.0），并做包/资源隔离、Linux 访客路径映射、Cookie 卸载与用户接管等适配，详见 `third_party/openminis-browser/NOTICE.md`。
 - [lzhhhhc/imagine](https://github.com/lzhhhhc/imagine)：图像生成协议参考。参考图/遮罩编辑、尺寸档位与 JSON 编辑协议的接口行为核证自其 ApiModels、ImageRepository 等实现。

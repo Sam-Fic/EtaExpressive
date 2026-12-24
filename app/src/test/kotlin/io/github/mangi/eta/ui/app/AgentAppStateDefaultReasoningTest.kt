@@ -338,7 +338,13 @@ class AgentAppStateDefaultReasoningTest {
 
     private fun seedProviders() = runBlocking {
         val capabilities = ModelReasoningCapabilities(
-            supportedEfforts = listOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.MAX),
+            supportedEfforts = listOf(
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.XHIGH,
+                ReasoningEffort.MAX,
+            ),
             canDisable = true,
         )
         ProviderRepository.addProvider(

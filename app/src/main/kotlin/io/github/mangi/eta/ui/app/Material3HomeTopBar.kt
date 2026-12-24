@@ -85,7 +85,8 @@ internal fun Material3HomeTopBar(
     onBackToConsole: () -> Unit = {},
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -94,6 +95,9 @@ internal fun Material3HomeTopBar(
     autoCompressEnabled: Boolean,
     isCompressingContext: Boolean,
     onToggleAutoCompress: (Boolean) -> Unit,
+    /** 当前会话是否纯对话：菜单「Agent 能力」开关的状态来源（远程会话恒 false）。 */
+    pureChat: Boolean = false,
+    onTogglePureChat: (Boolean) -> Unit = {},
     /** 「压缩会话」：立即压缩当前会话（原跳压缩设置页）。 */
     onCompressConversation: () -> Unit,
     onOpenSearchHistory: () -> Unit,
@@ -317,6 +321,8 @@ internal fun Material3HomeTopBar(
                                 canDeleteCurrentConversation = canDeleteCurrentConversation,
                                 isDispatchConsole = isDispatchConsole,
                                 isRemoteTarget = isRemoteTarget,
+                                pureChat = pureChat,
+                                onTogglePureChat = onTogglePureChat,
                                 onDeleteCurrentConversation = onDeleteCurrentConversation,
                             )
                         }

@@ -60,6 +60,28 @@ interface RemoteSession {
      * like [sendMessage]. 默认返回 false：没有会话概念的协议（单一长连接）就是这种语义。
      */
     suspend fun newSession(): Boolean = false
+
+    /**
+     * 新建会话前要挑的东西：能建会话的机器清单，每台带起始目录与可选 agent。
+     *
+     * 只有 [RemoteCapabilities.newSessionNeedsTarget] 为 true 的协议会被调用；其余协议
+     * 走无参 [newSession]（「照旧再来一个」）。这里**不吞异常**：读不到机器清单和
+     * 「这台服务器没有机器」是两件事，前者要让用户能重试并看到原因。
+     */
+    suspend fun newSessionHosts(): List<RemoteHost> = emptyList()
+
+    /** 列 [hostId] 上 [path] 这一层目录。[path] 必须是绝对路径（起点取 [RemoteHost.roots]）。 */
+    suspend fun listHostDirectory(hostId: String, path: String): List<RemoteDirectoryEntry> = emptyList()
+
+    /**
+     * 在远端新建一个会话，返回新会话的路径（就是会话列表里的 id）。
+     *
+     * **只负责建，不负责切**：切换由调用方走 [switchSession]，这样「建好了但界面没跟过去」
+     * 这种半完成状态不会藏在适配器里。失败抛异常，`message` 直接给用户看——服务端的原话
+     * （比如 `outside workspace roots`）比一句通用的「新建失败」有用得多。
+     */
+    suspend fun spawnSession(hostId: String, directory: String, agent: String): String? = null
+
     suspend fun switchSession(path: String) = Unit
     suspend fun deleteSession(path: String) = Unit
 

@@ -20,6 +20,7 @@ import android.util.Log
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.live.IslandPalette
 import io.github.mangi.eta.agent.live.MiuiIslandFocus
+import io.github.mangi.eta.agent.live.XmsfFocusBypass
 import io.github.mangi.eta.config.LiveActivityStyle
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.PickupCodeRepository
@@ -222,6 +223,8 @@ internal object PickupCodeNotifier {
                     palette = palette,
                 ),
             )
+            // 焦点参数写完即开 XMSF 断网窗口，覆盖紧随其后的 notify（详见 [XmsfFocusBypass]）。
+            XmsfFocusBypass.openWindow(context)
         } else {
             // 流体云档：纯官方 promoted 通道，厂商（ColorOS/HyperOS 等）自行桥接。
             builder

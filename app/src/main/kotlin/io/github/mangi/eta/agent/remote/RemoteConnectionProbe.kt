@@ -6,6 +6,11 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import io.github.mangi.eta.agent.device.LocalNetworkPermission
+import io.github.mangi.eta.agent.remote.hapi.HapiAuthRequest
+import io.github.mangi.eta.agent.remote.hapi.HapiAuthResponse
+import io.github.mangi.eta.agent.remote.hapi.HapiHealth
+import io.github.mangi.eta.agent.remote.hapi.HapiRemoteAdapter
+import io.github.mangi.eta.agent.remote.hapi.hapiJson
 import java.io.File
 import java.net.ConnectException
 import java.net.DatagramSocket
@@ -21,7 +26,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Credentials
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -531,9 +538,23 @@ internal object RemoteConnectionProbe {
      * 第二层：确认服务进程活着且令牌策略符合预期。
      *
      * pi 打根路径 `/`（WebUI 首页，令牌走查询参数）；OpenCode 打鉴权过的
-     * `/api/info`——它的根路径是无需鉴权的静态页，打根路径验证不了密码。
+     * `/api/info`——它的根路径是无需鉴权的静态页，打根路径验证不了密码；
+     * HAPI 走 `GET /health` 判版本 + `POST /api/auth` 判令牌，两条都必要：
+     * 前者免鉴权（所以只证明「这是个 hub」），后者才证明令牌对。
      */
     private suspend fun probeHttp(host: String, port: Int, token: String, protocolId: String): Step =
+        if (protocolId == RemoteProtocols.HAPI_ID) {
+            probeHapiHttp(host, port, token)
+        } else {
+            probeServedHttp(host, port, token, protocolId)
+        }
+
+    private suspend fun probeServedHttp(
+        host: String,
+        port: Int,
+        token: String,
+        protocolId: String,
+    ): Step =
         withContext(Dispatchers.IO) {
             val isOpenCode = protocolId == RemoteProtocols.OPENCODE_ID
             val url = HttpUrl.Builder()
@@ -569,12 +590,153 @@ internal object RemoteConnectionProbe {
             }
         }
 
-    /** 第三层（长连接）：pi 验证 `/ws` 握手能换到 101；OpenCode 验证 SSE 首帧真的会来。 */
+    /** 第三层（长连接）：pi 验证 `/ws` 握手能换到 101；OpenCode / HAPI 验证 SSE 真的会开流。 */
     private suspend fun probeStream(host: String, port: Int, token: String, protocolId: String): Step =
-        if (protocolId == RemoteProtocols.OPENCODE_ID) {
-            probeSse(host, port, token)
-        } else {
-            probeWebSocket(host, port, token)
+        when (protocolId) {
+            RemoteProtocols.HAPI_ID -> probeHapiSse(host, port, token)
+            RemoteProtocols.OPENCODE_ID -> probeSse(host, port, token)
+            else -> probeWebSocket(host, port, token)
+        }
+
+    /**
+     * HAPI 的第二层：先问「这是不是 hub、版本合不合」，再问「令牌对不对」。
+     *
+     * 顺序不能反。`/health` 免鉴权，先打它能把「地址填成了别的服务」和「令牌写错」
+     * 彻底分开——这两类故障的处置方向相反，混在一起的报错会让用户去改一个本来就对的字段。
+     *
+     * 版本不符单独成类（[RemoteFailure.Kind.ProtocolMismatch]）：它只能靠升级一端解决，
+     * 报成「连接超时」会让人去查防火墙。
+     */
+    private suspend fun probeHapiHttp(host: String, port: Int, token: String): Step =
+        withContext(Dispatchers.IO) {
+            val origin = hapiOrigin(host, port)
+            try {
+                val request = Request.Builder()
+                    .url(origin.newBuilder().addPathSegment("health").build())
+                    .get()
+                    .build()
+                RemoteHttpClient.client.newCall(request).execute().use { response ->
+                    when {
+                        response.code == 404 ->
+                            return@withContext Step.Failed(RemoteFailure.Kind.NotFound, "404")
+
+                        !response.isSuccessful ->
+                            return@withContext Step.Failed(
+                                RemoteFailure.Kind.Unknown,
+                                "HTTP ${response.code}",
+                            )
+
+                        else -> {
+                            val body = response.body?.string().orEmpty()
+                            val health = runCatching {
+                                hapiJson.decodeFromString(HapiHealth.serializer(), body)
+                            }.getOrNull()
+                                ?: return@withContext Step.Failed(
+                                    RemoteFailure.Kind.Unknown,
+                                    "/health 不是 HAPI 的响应",
+                                )
+                            if (health.protocolVersion != HapiRemoteAdapter.SUPPORTED_PROTOCOL_VERSION) {
+                                return@withContext Step.Failed(
+                                    RemoteFailure.Kind.ProtocolMismatch,
+                                    "protocolVersion=${health.protocolVersion}",
+                                )
+                            }
+                        }
+                    }
+                }
+                val (code, jwt) = hapiAuth(origin, token)
+                when {
+                    code == 401 || code == 403 ->
+                        Step.Failed(RemoteFailure.Kind.Unauthorized, code.toString())
+                    code !in 200..299 || jwt.isBlank() ->
+                        Step.Failed(RemoteFailure.Kind.Unknown, "auth HTTP $code")
+                    else -> Step.Ok
+                }
+            } catch (t: Throwable) {
+                Step.Failed(RemoteFailure.kindOf(t, RemoteFailure.Phase.Read), RemoteFailure.detailOf(t))
+            }
+        }
+
+    /**
+     * HAPI 的第三层：真开一条 `/api/events` 流。
+     *
+     * **不等首帧**：HAPI 空闲时唯一的下行帧是 30 秒一次的心跳，等它会把一次诊断拖到
+     * 半分钟以上，用户只会以为卡死了。200 + `text/event-stream` 已经证明鉴权通过、
+     * 路由存在、服务端愿意开流——这三件事就是这一层要回答的。
+     */
+    private suspend fun probeHapiSse(host: String, port: Int, token: String): Step =
+        withContext(Dispatchers.IO) {
+            val origin = hapiOrigin(host, port)
+            try {
+                val (code, jwt) = hapiAuth(origin, token)
+                if (code == 401 || code == 403) {
+                    return@withContext Step.Failed(RemoteFailure.Kind.Unauthorized, code.toString())
+                }
+                if (code !in 200..299 || jwt.isBlank()) {
+                    return@withContext Step.Failed(RemoteFailure.Kind.Unknown, "auth HTTP $code")
+                }
+                val request = Request.Builder()
+                    .url(
+                        origin.newBuilder()
+                            .addPathSegment("api")
+                            .addPathSegment("events")
+                            .addQueryParameter("all", "true")
+                            .build(),
+                    )
+                    .get()
+                    .header("authorization", "Bearer $jwt")
+                    .header("accept", "text/event-stream")
+                    .header("accept-encoding", "identity")
+                    .build()
+                // 读超时归零：SSE 的读操作在两次心跳之间本来就会长期挂住，
+                // 30 秒的共享读超时会把「正常空闲」判成「服务端不说话」。
+                val client = RemoteHttpClient.client.newBuilder()
+                    .readTimeout(0, TimeUnit.MILLISECONDS)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    val contentType = response.header("content-type").orEmpty()
+                    when {
+                        response.code == 401 || response.code == 403 ->
+                            Step.Failed(RemoteFailure.Kind.Unauthorized, response.code.toString())
+                        response.code == 404 ->
+                            Step.Failed(RemoteFailure.Kind.NotFound, "404")
+                        response.code != 200 ->
+                            Step.Failed(RemoteFailure.Kind.Unknown, "HTTP ${response.code}")
+                        !contentType.contains("event-stream") ->
+                            Step.Failed(RemoteFailure.Kind.Unknown, "content-type=$contentType")
+                        else -> Step.Ok
+                    }
+                }
+            } catch (t: Throwable) {
+                Step.Failed(RemoteFailure.kindOf(t, RemoteFailure.Phase.Read), RemoteFailure.detailOf(t))
+            }
+        }
+
+    private fun hapiOrigin(host: String, port: Int): HttpUrl = HttpUrl.Builder()
+        .scheme("http")
+        .host(RemoteServerAddress.bareHost(host))
+        .port(port)
+        .build()
+
+    /** `POST /api/auth`：返回（状态码, JWT）。诊断里令牌错要单独报，所以不抛异常。 */
+    private suspend fun hapiAuth(origin: HttpUrl, accessToken: String): Pair<Int, String> =
+        withContext(Dispatchers.IO) {
+            val body = hapiJson
+                .encodeToString(HapiAuthRequest.serializer(), HapiAuthRequest(accessToken))
+                .toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(origin.newBuilder().addPathSegment("api").addPathSegment("auth").build())
+                .post(body)
+                .header("accept", "application/json")
+                .build()
+            RemoteHttpClient.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext response.code to ""
+                val text = response.body?.string().orEmpty()
+                val jwt = runCatching {
+                    hapiJson.decodeFromString(HapiAuthResponse.serializer(), text).token
+                }.getOrNull().orEmpty()
+                response.code to jwt
+            }
         }
 
     /** OpenCode 的 SSE 探针：GET /api/event，等到第一条 `data:` 帧即算通。 */

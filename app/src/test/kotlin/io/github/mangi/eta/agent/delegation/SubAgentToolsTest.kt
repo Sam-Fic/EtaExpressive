@@ -46,12 +46,13 @@ class SubAgentToolsTest {
         }
         assertNotNull(validator.validate(AgentModelClient.ToolCall("id", "delegate_task", "{\"task\":\"review\",\"worker\":3}")))
         val description = tools.getJSONObject(0).getJSONObject("function").getString("description")
-        assertTrue(description.contains("missing shell is not a reason for the parent to read that source itself"))
-        assertTrue(description.contains("A multi-file investigation is not a trivial task"))
+        assertTrue(description.contains("Children cannot delegate or use shell/GUI."))
+        assertTrue(description.contains("never pass workspace_id"))
+        assertTrue(description.contains("no uncommitted changes"))
         assertFalse(description.contains("handle it yourself"))
         assertTrue(description.contains("continue in the background after a normal parent final reply"))
         assertTrue(description.contains("does not resume previously paused tasks"))
-        assertTrue(description.contains("explicit pause, stop, cancel, or failure handling"))
+        assertTrue(description.contains("explicit pause/stop/cancel"))
         assertTrue(description.contains("Pending tasks are not completed or verified results"))
     }
 }

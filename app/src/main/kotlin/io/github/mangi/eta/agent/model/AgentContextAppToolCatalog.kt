@@ -1,6 +1,5 @@
 package io.github.mangi.eta.agent.model
 
-import io.github.mangi.eta.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,7 +37,7 @@ internal object AgentContextAppToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = "get_current_context",
-                    description = "Get the phone's current time, timezone and last known location; call it whenever now, today, tomorrow or the current location matters.",
+                    description = "Return the phone's current time, timezone and last known location.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put("properties", JSONObject())
@@ -47,7 +46,8 @@ internal object AgentContextAppToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = "search_apps",
-                    description = "Search installed Android apps on the phone; returns app names and package names. Call this first when you are unsure of a package name before opening an app.",
+                    description = "Search installed Android apps by name or package fragment; returns app names and " +
+                        "package names. Use it before launch_app when the package name is unknown.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -78,7 +78,13 @@ internal object AgentContextAppToolCatalog {
             .put(
                 AgentToolSchema.function(
                     name = "launch_app",
-                    description = "Launch an installed Android app. Prefer package_name; a bare app name allows fuzzy matching, and multiple matches return candidates without launching. An app already open in this run's virtual display switches back to its original task (reused=true). When the resolved target is Eta itself (${BuildConfig.APPLICATION_ID}) it opens in the main screen foreground without triggering ASK; later Eta GUI segments are also self-foreground and do not change the ASK/background preference of other apps. Never start a virtual display for Eta itself or ask where to execute. By default (display=auto) cross-app tasks are silently executed on the background virtual display when available; the app is opened on the main screen when it is already in the main-display foreground.",
+                    // 分流语义（智能画布、Eta 自身固定主屏、不追问执行位置）已写在屏幕组的
+                    // 常驻策略段，两处都写会重复付费并在改动时分叉；这里只留调用参数本身。
+                    description = "Launch an installed Android app. Pass package_name (preferred) or app_name " +
+                        "(fuzzy; several matches return candidates without launching). Re-launching an app " +
+                        "already open in this run's virtual display reuses its task (reused=true). " +
+                        "A target that is Eta itself opens in the main screen foreground without triggering ASK, " +
+                        "and these self-foreground segments do not change the ASK/background preference of other apps.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -104,7 +110,7 @@ internal object AgentContextAppToolCatalog {
                                         .put("default", "auto")
                                         .put(
                                             "description",
-                                            "启动目标画布：auto（默认，跨应用任务优先在后台虚拟屏执行，不打断用户当前主屏）、virtual（显式在后台虚拟屏启动）、main（显式在物理主屏前台打开）。"
+                                            "auto（默认，跨应用任务优先后台虚拟屏，不打断主屏）/ virtual（显式虚拟屏）/ main（显式主屏前台）。"
                                         )
                                 )
                         )
@@ -185,7 +191,11 @@ internal object AgentContextAppToolCatalog {
         if (screenTools) tools.put(
                 AgentToolSchema.function(
                     name = "observe_screen",
-                    description = "Observe the current phone screen. By default it returns only the foreground app, screen size, observation_id and visible UI nodes, without a screenshot. Set include_screenshot=true explicitly when nodes are empty, when the target cannot be uniquely identified, when the UI is mostly visual content such as Canvas/maps/images/QR codes, or when the task depends on colour, imagery or spatial layout; when adding a screenshot keep include_ui_tree=true so the same new observation refreshes both nodes and observation_id, and never mix a new screenshot with old nodes. Node actions must carry the observation_id of that same observation. When the tree is truncated but node semantics are still usable, raise max_nodes to 120 and retry instead of requesting a screenshot just because of truncation.",
+                    // 截图判据与 observation_id 纪律已完整写在屏幕组常驻策略段（screenActive 与
+                    // observe_screen 在目录里同进同出），这里只留"调用时怎么填参数"。
+                    description = "Observe the current phone screen: foreground app, screen size, observation_id " +
+                        "and visible UI nodes, without a screenshot by default. Node actions must carry the " +
+                        "observation_id of that same observation.",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -196,7 +206,7 @@ internal object AgentContextAppToolCatalog {
                                     JSONObject()
                                         .put("type", "boolean")
                                         .put("default", AgentScreenObservationContract.DEFAULT_INCLUDE_SCREENSHOT)
-                                        .put("description", "Whether to attach the current screen image for the model; default false. Enable it explicitly only when UI nodes are insufficient for the task.")
+                                        .put("description", "Attach the current screen image; default false. Enable it explicitly only when UI nodes are insufficient for the task.")
                                 )
                                 .put(
                                     "include_ui_tree",

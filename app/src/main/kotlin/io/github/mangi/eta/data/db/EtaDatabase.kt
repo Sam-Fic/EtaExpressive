@@ -10,7 +10,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** schema 版本唯一声明处：@Database 与迁移测试断言都引用它，升版本只改这一行。 */
-internal const val ETA_SCHEMA_VERSION = 45
+internal const val ETA_SCHEMA_VERSION = 46
 
 @Database(
     entities = [
@@ -447,6 +447,16 @@ internal abstract class EtaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 会话级「纯对话模式」列：只加一列、非空带默认 0（Agent 模式），老数据行为保持不变。
+         * 与上面同型加存在性判断——开发期脏工作树可能已在 45 上落过列。
+         */
+        internal val MIGRATION_45_46 = Migration(45, 46) { database ->
+            if (!tableHasColumn(database, "conversations", "pure_chat")) {
+                database.execSQL("ALTER TABLE conversations ADD COLUMN pure_chat INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         internal val MIGRATION_30_31 = Migration(30, 31) { database ->
             database.execSQL(
                 "ALTER TABLE model_providers ADD COLUMN session_gateway_json TEXT NOT NULL DEFAULT ''"
@@ -723,6 +733,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
             MIGRATION_42_43,
             MIGRATION_43_44,
             MIGRATION_44_45,
+            MIGRATION_45_46,
         )
     }
 }

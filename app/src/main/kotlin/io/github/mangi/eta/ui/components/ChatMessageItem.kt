@@ -253,6 +253,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
+import android.widget.Toast
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import io.github.mangi.eta.agent.tool.CalendarEventLinks
+import io.github.mangi.eta.ui.adaptive.EtaButtonStyle
+import io.github.mangi.eta.ui.adaptive.EtaIconButton
+import io.github.mangi.eta.ui.adaptive.EtaIconSize
 
 // ── M3 Expressive 外观适配 ────────────────────────────────────────────────
 //
@@ -3810,6 +3816,11 @@ private fun ToolActivityInline(
     val queuedSubtitle = dispatchMeta?.takeIf { it.queued }?.let {
         stringResource(R.string.dispatch_question_queued, it.queueDepth)
     }
+    // 日历创建/修改成功后返回的日程引用（事件 ID + 标题）：随卡片落库，敏感原文被剔除后仍可跳转详情。
+    val calendarEvents = message.calendarEvents.takeIf {
+        message.status == ToolActivityStatusUi.Success
+    }.orEmpty()
+    val context = LocalContext.current
     // 展开区至少要有一样真东西可看：命令、参数、结果、工具读到的图片，或浏览器入口。
     // 全都为空的行保持不可展开（箭头一并隐藏），不做「点开只有一句话」的空交互。
     // 派发卡的身份信封（resultDetail）不算「可看内容」，只有能跳转时才可展开。
@@ -3821,7 +3832,8 @@ private fun ToolActivityInline(
         message.detailsWithheld ||
         showBrowserShortcut ||
         waitingQuestion != null ||
-        dispatchMeta?.conversationId?.isNotBlank() == true
+        dispatchMeta?.conversationId?.isNotBlank() == true ||
+        calendarEvents.isNotEmpty()
     val browserSubtitle = browserSnapshot?.let { snapshot ->
         when {
             snapshot.isLoading ->
@@ -3951,6 +3963,33 @@ private fun ToolActivityInline(
                                 imageCountLabel = imageCountLabel,
                             )
                         }
+                        if (calendarEvents.isNotEmpty()) {
+                            // 靠左排列，按钮文案直接显示具体日程名称；缺标题的旧数据回退通用文案。
+                            // 与下方「打开会话」同款官方 TextButton（聊天工具卡内嵌文本按钮，豁免 shapes）。
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.Start,
+                            ) {
+                                calendarEvents.forEachIndexed { index, event ->
+                                    TextButton(
+                                        onClick = { openCalendarEventDetail(context, event.id) },
+                                    ) {
+                                        Text(
+                                            text = event.title.ifBlank {
+                                                if (calendarEvents.size == 1) {
+                                                    stringResource(R.string.tool_calendar_view_event)
+                                                } else {
+                                                    stringResource(R.string.tool_calendar_view_event_indexed, index + 1)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (message.mediaPreviews.isNotEmpty()) {
                             ToolMediaStrip(sources = message.mediaPreviews)
                         }
@@ -4006,7 +4045,35 @@ private fun ToolActivityInline(
         supporting = waitingSubtitle ?: waitingControlSubtitle ?: queuedSubtitle ?:
             failureSubtitle ?: browserSubtitle ?: imageCountLabel,
         supportingColor = failureSubtitle?.let { MaterialTheme.colorScheme.error },
-        trailingStatus = { ToolStatusIndicator(message.status) },
+        trailingStatus = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ToolStatusIndicator(message.status)
+                if (calendarEvents.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    // 行尾快捷入口：只有 1 条日程时不展开卡片直接跳详情；多条时点击展开逐条入口列表。
+                    // 取证（RULES §1.3）：组件用本仓 EtaIconButton（ui/adaptive/EtaExpressiveKit.kt），
+                    // style = Standard 分支调官方 androidx.compose.material3:material3:1.5.0-alpha29
+                    // IconButton(onClick, modifier, enabled, shapes, content)，默认
+                    // shapes = IconButtonDefaults.shapes() 自带 M3E 按压 morph，tooltipText 默认取
+                    // contentDescription 自动包官方 Tooltip；XS 尺寸取官方 extraSmallContainerSize()。
+                    // 图标 Icons.AutoMirrored.Rounded.OpenInNew 取证自 material-icons-extended:1.7.8
+                    // classes.jar 中 androidx/compose/material/icons/automirrored/rounded/OpenInNewKt.class。
+                    EtaIconButton(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = stringResource(R.string.tool_calendar_open_action),
+                        onClick = {
+                            if (calendarEvents.size == 1) {
+                                openCalendarEventDetail(context, calendarEvents.first().id)
+                            } else {
+                                toggle()
+                            }
+                        },
+                        size = EtaIconSize.XS,
+                        style = EtaButtonStyle.Standard,
+                    )
+                }
+            }
+        },
         expanded = isExpanded,
         onToggle = if (hasDetails) toggle else null,
         details = toolDetails,
@@ -4015,6 +4082,13 @@ private fun ToolActivityInline(
         seamAboveCard = seamAboveCard,
         seamBelowCard = seamBelowCard,
     )
+}
+
+/** 打开系统日历对应日程详情；系统与厂商日历都拒绝处理时弹出轻提示。 */
+private fun openCalendarEventDetail(context: android.content.Context, eventId: Long) {
+    if (!CalendarEventLinks.openEventDetail(context, eventId)) {
+        Toast.makeText(context, R.string.tool_calendar_open_failed, Toast.LENGTH_SHORT).show()
+    }
 }
 
 /**

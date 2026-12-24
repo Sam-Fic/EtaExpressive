@@ -97,6 +97,9 @@ fun EtaOffsetAnchoredMenu(
         DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
+            // 与 EtaMenuPopup 共用同一档气泡宽度：官方 DropdownMenuPopup 没有平台默认宽度，
+            // 单项或短文案菜单不补 min 宽度会缩成一条贴在行上的窄缝。
+            modifier = Modifier.widthIn(min = EtaMenuMinWidth, max = EtaMenuMaxWidth),
         ) {
             EtaMenuGroupSurface(scrollable = true, selectableMenu = selectableMenu) {
                 content()

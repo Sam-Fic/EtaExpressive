@@ -62,6 +62,8 @@ class PrefsDefaultsTest {
                 Prefs.Keys.AGENT_DECISION_ESCALATION_ENABLED to false,
                 // 默认开：control 漏选时保留 tools_use_group，让模型拿到解释性错误而不是死胡同。
                 Prefs.Keys.AGENT_DECISION_EMPTY_GROUP_RESCUE to true,
+                // 默认开：闲聊轮折叠技能/派发/朗读三族 schema。
+                Prefs.Keys.AGENT_CHAT_PILOT_CATALOG to true,
                 Prefs.Keys.AGENT_TTS_AUTO_READ to false,
                 Prefs.Keys.AGENT_TTS_STREAM_SYNTH to true,
                 Prefs.Keys.AGENT_TTS_AUTO_READ_BACKGROUND to false,
@@ -79,6 +81,8 @@ class PrefsDefaultsTest {
                 Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER to true,
                 // 前台收起常驻运行卡改变了现有视觉基线，默认关。
                 Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS to false,
+                // 只在小米机型 + 超级岛档 + Shizuku 已授权时才真正生效。
+                Prefs.Keys.ISLAND_XMSF_BYPASS to true,
             ),
             Prefs.Keys.BOOLEAN_DEFAULTS,
         )
@@ -119,6 +123,7 @@ class PrefsDefaultsTest {
                 Prefs.Keys.AGENT_DECISION_SHADOW,
                 Prefs.Keys.AGENT_DECISION_ESCALATION_ENABLED,
                 Prefs.Keys.AGENT_DECISION_EMPTY_GROUP_RESCUE,
+                Prefs.Keys.AGENT_CHAT_PILOT_CATALOG,
                 Prefs.Keys.AGENT_TTS_AUTO_READ,
                 Prefs.Keys.AGENT_TTS_STREAM_SYNTH,
                 Prefs.Keys.AGENT_TTS_AUTO_READ_BACKGROUND,
@@ -135,6 +140,7 @@ class PrefsDefaultsTest {
                 Prefs.Keys.LIVE_ACTIVITY_ENABLE,
                 Prefs.Keys.LIVE_ACTIVITY_COMPLETION_BANNER,
                 Prefs.Keys.LIVE_ACTIVITY_FOREGROUND_SUPPRESS,
+                Prefs.Keys.ISLAND_XMSF_BYPASS,
             ),
             Prefs.Keys.LOCAL_AGENT_KEYS,
         )

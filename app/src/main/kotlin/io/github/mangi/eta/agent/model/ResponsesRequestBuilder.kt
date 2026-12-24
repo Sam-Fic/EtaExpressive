@@ -2,7 +2,6 @@ package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ReasoningEffort
-import io.github.mangi.eta.data.model.SessionGatewayRule
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -50,20 +49,11 @@ internal object ResponsesRequestBuilder {
         }
         // Apply after custom-body and Codex defaults: a correction must never request parallel calls.
         if (singleToolCall && responseTools.length() > 0) request.put("parallel_tool_calls", false)
-        // 网关规则命中时写入会话身份；官方 Codex 端点始终带上，避免路径正则漏掉。
+        // 会话粘滞与 Chat Completions 共用同一套判定：官方端点始终写，第三方网关按规则写。
         if (sessionId.isNotBlank()) {
             val url = ProviderUrls.openAiResponsesUrl(config.baseUrl)
-            val rule = SessionGatewayRule(
-                modelPattern = config.sessionModelPattern,
-                pathPattern = config.sessionPathPattern,
-                keyField = config.sessionKeyField,
-            )
-            if (
-                rule.matches(config.model, url) ||
-                config.authMode == ProviderAuthModes.OPENAI_CHATGPT
-            ) {
-                request.put(rule.safeKeyField(), sessionId)
-            }
+            val key = SessionAffinityPolicy.keyFor(config, url, sessionId)
+            SessionAffinityPolicy.fieldName(config, key)?.let { request.put(it, sessionId) }
         }
         GptServiceTier.apply(request, config)
         return request

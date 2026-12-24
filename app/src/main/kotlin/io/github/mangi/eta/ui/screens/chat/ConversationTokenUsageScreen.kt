@@ -50,6 +50,11 @@ internal fun ConversationTokenUsageScreen(
                 }
             }
         } else {
+            // 未配置会话粘滞时，0% 不能当作「缓存没生效」的证据：请求可能被网关分片到
+            // 不同节点。这类 0 值显示占位，并在下方给出原因，而不是甩一个误导的 0.0%。
+            val unattributedZero = usage.cachedReported && usage.cachedTokens == 0L &&
+                usage.cacheKeyState == "none"
+            val shardHint = usage.cacheShardSuspected && !usage.cacheAnomaly
             item(key = "usage") {
                 EtaSegmentedColumn(
                     modifier = Modifier.padding(
@@ -80,7 +85,12 @@ internal fun ConversationTokenUsageScreen(
                     item(key = "cached") {
                         TokenUsageRow(
                             label = stringResource(R.string.stats_page_cached_tokens),
-                            value = formatTokenCount(usage.cachedTokens),
+                            // 未上报时不能显示 0：那会被读成「一次都没命中」。
+                            value = if (usage.cachedReported && !usage.cacheAnomaly) {
+                                formatTokenCount(usage.cachedTokens)
+                            } else {
+                                NO_VALUE
+                            },
                         )
                     }
                     // 缓存写入只有 Anthropic 一类 provider 会回报；OpenAI 兼容接口永远是 0，
@@ -99,9 +109,23 @@ internal fun ConversationTokenUsageScreen(
                             value = formatCacheHitRate(
                                 usage.cachedTokens,
                                 usage.inputTokens,
-                                reported = usage.cachedReported,
+                                reported = usage.cachedReported && !usage.cacheAnomaly && !unattributedZero,
                             ),
                         )
+                    }
+                    // 会话粘滞决定「同一会话的请求会不会落回同一份前缀缓存」；
+                    // 没有它时，命中率低往往不是前缀被改写，而是请求被分片。
+                    usage.cacheKeyState?.let { state ->
+                        item(key = "cache-affinity") {
+                            TokenUsageRow(
+                                label = stringResource(R.string.token_usage_cache_affinity),
+                                value = when (state) {
+                                    "official" -> stringResource(R.string.token_usage_cache_affinity_official)
+                                    "rule" -> stringResource(R.string.token_usage_cache_affinity_rule)
+                                    else -> stringResource(R.string.token_usage_cache_affinity_none)
+                                },
+                            )
+                        }
                     }
                     item(key = "total") {
                         TokenUsageRow(
@@ -111,9 +135,31 @@ internal fun ConversationTokenUsageScreen(
                     }
                 }
             }
+            // 说明放在分组下方整段展示：指标行是单行省略，长句会被截断。
+            if (usage.cacheAnomaly || unattributedZero || shardHint) {
+                item(key = "cache-note") {
+                    Text(
+                        text = when {
+                            usage.cacheAnomaly -> stringResource(R.string.token_usage_cache_anomaly)
+                            shardHint -> stringResource(R.string.token_usage_cache_shard_hint)
+                            else -> stringResource(R.string.token_usage_cache_unattributed)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            start = EtaGroupHorizontalPadding,
+                            end = EtaGroupHorizontalPadding,
+                            top = EtaSegmentedGroupSpacing,
+                        ),
+                    )
+                }
+            }
         }
     }
 }
+
+/** 指标缺值占位：与统计页命中率的口径一致，不拿 0 冒充「没有命中」。 */
+private const val NO_VALUE = "—"
 
 /** 标签 / 数值指标行：非交互，用分段行呈现（与统计页指标行同款）。 */
 @Composable

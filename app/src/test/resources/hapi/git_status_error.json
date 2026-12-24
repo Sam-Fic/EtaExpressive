@@ -1,0 +1,1 @@
+{"success":false,"error":"Command failed: git status --porcelain=v2 --branch --untracked-files=all\nfatal: not a git repository (or any of the parent directories): .git\n","stdout":"","stderr":"fatal: not a git repository (or any of the parent directories): .git\n","exitCode":128}

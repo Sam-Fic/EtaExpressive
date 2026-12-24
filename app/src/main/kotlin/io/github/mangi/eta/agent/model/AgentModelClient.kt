@@ -9,6 +9,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.config.Prefs
+import io.github.mangi.eta.core.AppFileLogger
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
 import io.github.mangi.eta.data.model.CustomBody
@@ -97,6 +98,14 @@ internal object AgentModelClient {
         scheduledTaskRunTools: Boolean = false,
         /** 定时任务运行期注入的系统指导（含高自主日历改动审计协议与 Memo）。 */
         scheduledTaskGuidance: String = "",
+        /**
+         * 会话级纯对话模式：本轮不下发任何工具，系统提示只留人格与一条纯对话约束。
+         *
+         * 与 [presetToolNames] 的空集等价（目录收口到零工具），但语义不同：预设是
+         * 「这次只看这几条工具」，本参数是「这个会话不要任何工具」。调用方在纯对话时
+         * 两者都会给空集，这里再兜一层，避免追加的 MCP / 配方 / 压缩档案工具漏下发。
+         */
+        pureChat: Boolean = false,
         skillContextProvider: () -> SkillContext = { skillContext },
         memoryContextProvider: () -> AgentMemoryContext = { memoryContext },
         additionalTools: JSONArray = JSONArray(),
@@ -215,9 +224,15 @@ internal object AgentModelClient {
             }.groupBy({ (_, outbound) -> AgentConversationCodec.durableMessage(AgentConversationCodec.toJsonObject(outbound)) },
                 { (durable, _) -> durable })
         }.getOrNull()
-        val delegationAvailable = AgentPromptBuilder.delegationToolsAvailable(additionalTools)
         // 闲聊态关段只在 control 成功时由 router 置位，prompt builder 直接据此裁剪。
         val trimChatSections = decision?.chatOnly == true
+        // 闲聊态精简目录：只在判断模型真的判了 chatOnly 时生效，且可用 Pref 一键回退。
+        // 与 trimChatSections 同源——提示裁段与目录折叠必须是同一个决策，否则会出现
+        // 「提示说你有派发能力、目录里却没有 delegate_task」的错配。
+        val chatPilotCatalog = trimChatSections && Prefs.isEnabled(Prefs.Keys.AGENT_CHAT_PILOT_CATALOG)
+        // 派发族在闲聊态被折叠，提示侧的委派规则必须同步消失（它约 780 token 且无从执行）。
+        val delegationAvailable = AgentPromptBuilder.delegationToolsAvailable(additionalTools) &&
+            !chatPilotCatalog
         // 结果解读规则默认不进系统前缀：本 run 首次派发时随 delegate_task 回执下发，落在历史
         // 尾部（＝后缀），前缀字节因此不随派发变化。三种情况要把它放回前缀，且都发生在缓存
         // 尚未建立或本来就作废的时刻：
@@ -375,6 +390,8 @@ internal object AgentModelClient {
                 nativeGroups = nativeGroups,
                 // 唤醒截图兜底：只在屏幕开关打开且入口确实提供了截图时下发。
                 entryScreenFallback = entryScreenFallback && config.screenTools,
+                // 闲聊态折叠技能/派发/朗读三族：见 AgentToolCatalog.chatPilotCatalog。
+                chatPilotCatalog = chatPilotCatalog,
             )
             for (index in 0 until additionalTools.length()) {
                 tools.put(additionalTools.opt(index))
@@ -422,12 +439,25 @@ internal object AgentModelClient {
                 preset = null,
             )
         }
-        val tools = initialTools
+        // 纯对话：目录对调用方完全不可见。toolsFor 已在末尾按预设收口，这里再兜一层，
+        // 保证任何追加来源（MCP / 配方 / 压缩档案 / 派发）都不会漏进请求体。
+        val tools = if (pureChat) JSONArray() else initialTools
         // 退化后不再注入时间，也不再宣传日历能力。
         val effectivePresetRunAt = if (effectivePresetTools != null) presetRunAt else null
         // 目录被能力投影清空而退回普通对话时，快速路径必须同步失效：常驻规则要恢复，
         // 否则会出现「专用短提示 + 完整通用目录」的错配。
         val fastTaskActive = calendarFastTask && effectivePresetTools != null
+        // 段计价取证：只在文件日志开启时收集。关掉时 sink 为 null，提示构建连列表都不分配。
+        // 这条日志是「一句话为什么花 9K」的唯一可核对答案：分段 token + 工具 JSON 合计。
+        val auditSections = if (AppFileLogger.isEnabled()) ArrayList<PromptSection>() else null
+        val promptSectionSink: ((List<PromptSection>) -> Unit)? = if (auditSections == null) {
+            null
+        } else {
+            { sections ->
+                auditSections.clear()
+                auditSections.addAll(sections)
+            }
+        }
         val messages = AgentPromptBuilder.buildInitialMessages(
             config,
             prompt,
@@ -439,6 +469,8 @@ internal object AgentModelClient {
             delegationAvailable = delegationAvailable,
             shellTools = initialCapabilities.shellTools,
             interactiveModeEnabled = interactiveModeEnabled,
+            // 纯对话：提示构建在人格之后立即收口，不产生任何工具、记忆或能力宣传。
+            pureChatMode = pureChat,
             disabledCapabilities = capabilitySwitches.toDisabledState(),
             // 首轮通常还没有打开任何延迟组；仍走同一个 provider，保证提示与目录同源。
             // 缓存优先档按会话级原生组渲染：组索引与各组指引因此在会话内恒定，
@@ -464,7 +496,15 @@ internal object AgentModelClient {
             entryScreenFallback = entryScreenFallback && config.screenTools,
             calendarFastTask = fastTaskActive,
             scheduledTaskGuidance = scheduledTaskGuidance,
+            // 首轮也必须按真实历史判断压缩回读规则，与跨轮重建同源；
+            // 否则首轮多带一条、下轮重建又消失，前缀缓存会无故作废。
+            hasCompactedHistory = AgentPromptBuilder.historyHasCompactionSummary(outboundHistory),
+            onPromptSections = promptSectionSink,
         )
+        // 首轮前缀记账：与真实请求同源（同一份 messages / tools），数字可直接对照云端回执。
+        auditSections?.takeIf { it.isNotEmpty() }?.let {
+            AppFileLogger.info(AgentPromptAudit.line(it, tools.toString()))
+        }
         var transcriptStartIndex = messages.length()
         val traceFormatter = AgentTraceFormatter(
             linuxEnvironmentLabelProvider = linuxEnvironmentLabelProvider,
@@ -580,17 +620,25 @@ internal object AgentModelClient {
                     )
                     if (signature != lastRoundSignature) {
                         // 目录先算：提示只允许点名目录里真实存在的工具。
-                        val nextTools = toolsFor(
-                            capabilities = capabilities,
-                            memoryEnabled = nextMemoryContext.enabled,
-                            recipeTools = recipeTools,
-                            openedToolGroups = nextOpenedGroups,
-                            preset = effectivePresetTools,
-                        )
+                        // 纯对话零工具：这里也必须清空，否则历史里若残留一轮 tool_call，
+                        // 第二轮会把整份目录连同空提示一起发出去（提示说没有工具，请求里全是工具）。
+                        val nextTools = if (pureChat) {
+                            JSONArray()
+                        } else {
+                            toolsFor(
+                                capabilities = capabilities,
+                                memoryEnabled = nextMemoryContext.enabled,
+                                recipeTools = recipeTools,
+                                openedToolGroups = nextOpenedGroups,
+                                preset = effectivePresetTools,
+                            )
+                        }
                         val systemMessages = AgentPromptBuilder.buildSystemMessages(
                             config, nextSkillContext, nextMemoryContext, capabilities.rootAvailable, delegationAvailable,
                             capabilities.shellTools,
                             interactiveModeEnabled = interactiveModeEnabled,
+                            // 纯对话跨轮同样只发人格 + 纯对话约束，重建不能把常驻段换回来。
+                            pureChatMode = pureChat,
                             // 缓存优先档按会话级原生组渲染 system：任何组开/关都不改文本。
                             openedToolGroups = if (suffixMode) nativeGroups.orEmpty() else nextOpenedGroups,
                             groupCallsViaToolCall = suffixMode,
@@ -613,7 +661,15 @@ internal object AgentModelClient {
                             // 快速路径跨轮同样只保留专用短规则，目录重建不能把它换回常驻段。
                             calendarFastTask = fastTaskActive,
                             scheduledTaskGuidance = scheduledTaskGuidance,
+                            // 压缩回读规则跟着真实历史走：本 run 中途压缩后，出站数组里已经
+                            // 出现摘要，这一轮就补上；没有摘要的普通会话每轮省约 470 token。
+                            hasCompactedHistory = AgentPromptBuilder.historyHasCompactionSummary(messages),
+                            onPromptSections = promptSectionSink,
                         )
+                        // 每轮前缀重新记账：开组后哪一段变长、工具 JSON 涨了多少，这里直接看得到。
+                        auditSections?.takeIf { it.isNotEmpty() }?.let {
+                            AppFileLogger.info("rebuild " + AgentPromptAudit.line(it, nextTools.toString()))
+                        }
                         // 系统前缀的条数会随「本轮打开了哪些工具组」变化（指引块与组索引都是条件消息）。
                         // JSONArray.put(index, …) 是替换不是插入，按索引覆写会在前缀变长时盖掉历史与用户消息，
                         // 变短时又会留下上一轮的陈旧指引。这里整段重排，并同步移动两个以条数为基准的边界。
@@ -1026,6 +1082,8 @@ internal object AgentModelClient {
         val growable = (historyGroups + decisionGroups).filterTo(mutableSetOf()) { it in staticDeferred }
         val snapshot = Prefs.nativeGroups(sessionId)
         val seed = if (withinBudget) {
+            // 词面播种与「首轮预开」共用同一条判定（强词单个够、弱词要凑数），
+            // 见 AgentToolGroups.predictFromText。
             AgentToolGroups.predictFromText(
                 prompt + "\n" + history.asReversed().asSequence()
                     .filter { it.role == "user" }

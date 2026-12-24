@@ -47,6 +47,7 @@ class ShellProcessSupervisorTest {
 
         assertFalse(payload.contains("\\\""))
         assertTrue(payload.contains("unshare -m --propagation private"))
+        assertTrue(payload.contains("mkdir -p \"\$eta_rootfs/proc\""))
         assertTrue(payload.contains("mount -t proc"))
         assertTrue(payload.contains("eta_mount_required /data/local/tmp"))
         assertTrue(payload.contains("eta_mount_required /data/local/tmp/eta"))
@@ -88,5 +89,18 @@ class ShellProcessSupervisorTest {
         assertTrue(launcher.contains("stty rows 40 cols 120"))
         assertTrue(launcher.contains("TERM=xterm-256color"))
         assertTrue(launcher.contains("/dev/null"))
+    }
+
+    @Test
+    fun linuxMountFailureReturnsActionableFallbackHint() {
+        val hint = linuxEnvironmentFailureHint(
+            environment = TerminalEnvironment.DEBIAN,
+            exitCode = 125,
+            stderr = "mount: mounting proc on /rootfs/proc failed: No such file or directory",
+        )
+        assertTrue(hint != null && hint.contains("environment=android"))
+        assertTrue(hint != null && hint.contains("exit 125"))
+        assertNull(linuxEnvironmentFailureHint(TerminalEnvironment.ANDROID, 125, "mount: failed"))
+        assertNull(linuxEnvironmentFailureHint(TerminalEnvironment.DEBIAN, 1, "ordinary failure"))
     }
 }

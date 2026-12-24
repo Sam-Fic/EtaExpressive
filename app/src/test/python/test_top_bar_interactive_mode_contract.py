@@ -111,7 +111,7 @@ class TopBarInteractiveModeContractTest(unittest.TestCase):
         self.assertEqual([
             "action_search_history",
             "action_voice_settings",
-            "divider", "action_interactive_mode", "divider",
+            "divider", "action_interactive_mode", "action_agent_capability", "divider",
             "action_open_terminal", "action_open_browser", "action_browse_workspace_files",
             "action_sub_agent_status", "kimiWebLabel", "divider", "action_token_usage",
             "action_compress_conversation", "action_auto_compress_context",
@@ -253,6 +253,13 @@ class TopBarInteractiveModeContractTest(unittest.TestCase):
                 self.assertIn(f"{name} = {name}", caller)
         self.assertNotIn("interactiveMode", declaration)
         self.assertNotIn("interactiveMode", caller)
+        # 例外只用一条：「Agent 能力」开关是**会话级**状态（AgentChatUiState.pureChat），
+        # 菜单拿不到会话，所以必须由壳层把状态与回调传下来；这与上面禁止把全局偏好
+        # 提成参数的用意不冲突。
+        for name in ("pureChat", "onTogglePureChat"):
+            with self.subTest(session_state=name):
+                self.assertRegex(declaration, r"\b" + name + r"\s*:")
+                self.assertIn(f"{name} = {name}", caller)
         auto = next(entry for entry in self.entries if "R.string.action_auto_compress_context" in entry)
         self.assertIn("checked = autoCompressEnabled", arguments(auto, "EtaExpressiveSwitch"))
         self.assertIn("onToggleAutoCompress(!autoCompressEnabled)", callback(auto, "onClick"))

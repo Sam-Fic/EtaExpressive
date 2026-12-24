@@ -92,6 +92,15 @@ object RemoteFailure {
         UnsupportedProtocol,
 
         /**
+         * 服务端确实是这个协议，但**版本对不上**。
+         *
+         * 和「连不上」必须分开：连不上要去查地址、防火墙、监听地址；版本不对只能升级
+         * 一端，重试多少次都一样。HAPI 用 `GET /health` 里的 `protocolVersion` 自报，
+         * 这是能把两者分开的唯一依据。
+         */
+        ProtocolMismatch,
+
+        /**
          * 「强制走 Wi-Fi」那条对照压根没跑起来：socket 没能绑到 Wi-Fi 网络。
          *
          * 必须单独成一类，否则它会被显示成和「连接超时」一模一样的一行，
@@ -195,6 +204,8 @@ object RemoteFailure {
         Kind.Unauthorized,
         Kind.NotFound,
         Kind.UnsupportedProtocol,
+        // 版本不兼容只能靠升级一端解决，重连不会让它变好。
+        Kind.ProtocolMismatch,
         // 系统不让本应用碰局域网：重连多少次都是同一个结果，只能等用户放行。
         Kind.LocalNetworkBlocked,
         -> true

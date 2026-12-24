@@ -44,6 +44,12 @@ internal object Prefs {
          */
         const val LIVE_ACTIVITY_STYLE = "live_activity_style"
         /**
+         * Shizuku 绕过小米焦点通知白名单：发带 `miui.focus` 参数的通知前，用 shell 身份短暂
+         * 拦截 `com.xiaomi.xmsf` 联网，让系统侧的在线白名单校验走离线放行（消费方
+         * [io.github.mangi.eta.agent.live.XmsfFocusBypass]）。只作用于超级岛档，默认开。
+         */
+        const val ISLAND_XMSF_BYPASS = "island_xmsf_bypass"
+        /**
          * 系统助手屏幕识别的截图后端（无障碍取不到帧时的兜底方式），
          * 见 [io.github.mangi.eta.agent.capture.AssistantScreenshotBackend]。
          */
@@ -319,6 +325,17 @@ internal object Prefs {
          */
         const val AGENT_DECISION_EMPTY_GROUP_RESCUE = "agent_decision_empty_group_rescue"
 
+        /**
+         * 闲聊态精简目录：判断模型判 chatOnly 时折叠技能读取、派发、朗读/翻译三族 schema。
+         *
+         * 默认开：闲聊首轮实测省约 2K token，折叠对象都是"误判也不至于说谎"的可降级能力
+         * （模型自己回答，而不是声称没有工具）。设备动作能力（search_apps / launch_app /
+         * get_current_context / ask_user）不参与折叠，见 AgentToolCatalog.chatPilotCatalog。
+         *
+         * 出问题时关掉即回到「闲聊只裁提示文本、不动目录」的旧行为。
+         */
+        const val AGENT_CHAT_PILOT_CATALOG = "agent_chat_pilot_catalog"
+
         // 取值常量：设置页与运行时共用，避免两处硬编码字符串漂移。
         const val AGENT_DECISION_PROTOCOL_SYSTEMONE = "systemone"
         const val AGENT_DECISION_MODE_CONTROL = "control"
@@ -422,6 +439,8 @@ internal object Prefs {
             AGENT_DECISION_ESCALATION_ENABLED to false,
             // 默认开：control 漏选时保留 tools_use_group，让模型拿到解释性错误而不是死胡同。
             AGENT_DECISION_EMPTY_GROUP_RESCUE to true,
+            // 默认开：闲聊轮折叠技能/派发/朗读三族 schema；关掉即回到只裁提示文本。
+            AGENT_CHAT_PILOT_CATALOG to true,
             AGENT_TTS_AUTO_READ to false,
             AGENT_TTS_STREAM_SYNTH to true,
             // 默认停止：与改动前的实际行为一致（进入后台即停止自动朗读）。
@@ -440,6 +459,9 @@ internal object Prefs {
             LIVE_ACTIVITY_COMPLETION_BANNER to true,
             // 前台收起常驻运行卡改变了现有视觉基线，默认关。
             LIVE_ACTIVITY_FOREGROUND_SUPPRESS to false,
+            // 默认开：只在小米机型 + 超级岛档 + Shizuku 已授权时才真正生效，
+            // 未装 Shizuku 的用户完全不受影响（授权 Shizuku 本身就是一次显式同意）。
+            ISLAND_XMSF_BYPASS to true,
         )
 
         /** 由 Eta Runtime 最终裁决、不要求 Xposed 框架在线的开关。 */
@@ -462,6 +484,7 @@ internal object Prefs {
             AGENT_DECISION_SHADOW,
             AGENT_DECISION_ESCALATION_ENABLED,
             AGENT_DECISION_EMPTY_GROUP_RESCUE,
+            AGENT_CHAT_PILOT_CATALOG,
             AGENT_TTS_AUTO_READ,
             AGENT_TTS_STREAM_SYNTH,
             AGENT_TTS_AUTO_READ_BACKGROUND,
@@ -478,6 +501,7 @@ internal object Prefs {
             LIVE_ACTIVITY_ENABLE,
             LIVE_ACTIVITY_COMPLETION_BANNER,
             LIVE_ACTIVITY_FOREGROUND_SUPPRESS,
+            ISLAND_XMSF_BYPASS,
         )
     }
 

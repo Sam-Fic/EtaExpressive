@@ -103,7 +103,7 @@ class SubAgentErrorHintsTest {
         assertTrue(delegate.contains("never pass workspace_id"))
         assertTrue(delegate.contains("execution_stopped=true"))
         assertTrue(delegate.contains("different agent_id"))
-        assertTrue(delegate.contains("missing shell is not a reason for the parent to read that source itself"))
+        assertTrue(delegate.contains("Children cannot delegate or use shell/GUI."))
         assertTrue(description("get_task_result").contains("text_offset and text_limit always require text_field"))
         assertTrue(description("get_task_result").contains("not a worker/provider failure"))
         assertTrue(description("supervise_task").contains("need status exactly running"))

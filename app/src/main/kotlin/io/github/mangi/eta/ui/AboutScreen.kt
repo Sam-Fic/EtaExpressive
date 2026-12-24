@@ -282,6 +282,11 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             url = "https://github.com/Ralsei1337/dsha-island",
         ),
         CreditEntry(
+            name = "com_haooz_account/nexio_schedule",
+            summary = stringResource(R.string.credits_entry_nexio_schedule),
+            url = "https://gitee.com/com_haooz_account/nexio_schedule",
+        ),
+        CreditEntry(
             name = "liyunkkk/Eta",
             summary = stringResource(R.string.credits_entry_liyunkkk),
             url = "https://github.com/liyunkkk/Eta",
@@ -390,6 +395,11 @@ internal fun AboutCreditsScreen(onBack: () -> Unit) {
             name = "tiann/KernelSU",
             summary = stringResource(R.string.credits_entry_kernelsu),
             url = "https://github.com/tiann/KernelSU",
+        ),
+        CreditEntry(
+            name = "tiann/hapi",
+            summary = stringResource(R.string.credits_entry_hapi),
+            url = "https://github.com/tiann/hapi",
         ),
     )
 

@@ -183,9 +183,14 @@ internal sealed interface AgentEvent {
         val requestSystemState: String? = null,
         /** 历史这一段的状态；[requestPrefixState] 为 changed 时用它定位。 */
         val requestHistoryState: String? = null,
+        /**
+         * 本轮是否写入了会话粘滞键：official / rule / none；非 OpenAI 兼容协议为空。
+         * 前缀缓存是分片本地的，它在 `cached=0` 时区分「没配粘滞」与「前缀被改写」。
+         */
+        val cacheKeyState: String? = null,
     ) : AgentEvent {
         override fun toLogLine(): String =
-            "usage_received round=$round, projected=$projected, ctx=${usage.contextTokens}, in=${usage.inputTokens}, out=${usage.outputTokens}, reasoning=${usage.reasoningTokens}, cache=${usage.cachedTokens}, prefix=${requestPrefixState ?: "-"}, tools=${requestToolsState ?: "-"}, sys=${requestSystemState ?: "-"}, hist=${requestHistoryState ?: "-"}"
+            "usage_received round=$round, projected=$projected, ctx=${usage.contextTokens}, in=${usage.inputTokens}, out=${usage.outputTokens}, reasoning=${usage.reasoningTokens}, cache=${usage.cachedTokens}, prefix=${requestPrefixState ?: "-"}, tools=${requestToolsState ?: "-"}, sys=${requestSystemState ?: "-"}, hist=${requestHistoryState ?: "-"}, cache_key=${cacheKeyState ?: "-"}"
     }
 
     data class UserSupplementReceived(

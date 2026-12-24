@@ -50,28 +50,28 @@ class AgentInteractiveModePromptTest {
                             (if (delegation) 1 else 0) + (if (terminal) 1 else 0) + (if (browser) 2 else 0)
                         assertEquals(expectedCount, off.length())
                         assertEquals(off.length(), on.length())
-                        val baseIndex = (if (persona.isNotBlank()) 1 else 0) + (if (delegation) 1 else 0)
-                        for (index in 0 until off.length()) {
-                            assertEquals("system", on.getJSONObject(index).getString("role"))
-                            if (index != baseIndex) {
-                                assertEquals(off.getJSONObject(index).toString(), on.getJSONObject(index).toString())
-                            }
-                        }
-                        val offBase = off.getJSONObject(baseIndex).getString("content")
-                        val onBase = on.getJSONObject(baseIndex).getString("content")
-                        assertEquals(offBase.substringBefore("\n交互模式"), onBase.substringBefore("\n交互模式"))
-                        assertTrue(onBase.contains("交互模式已开启"))
-                        assertTrue(onBase.contains("无法从上下文可靠推断的关键歧义"))
-                        assertTrue(onBase.contains("2-8 个互不重叠且可执行的选项"))
-                        assertTrue(onBase.contains("不为交互而多问"))
-                        assertTrue(offBase.contains("交互模式已关闭"))
-                        assertTrue(offBase.contains("仍须用 ask_user 澄清"))
-                        for (guidance in listOf(offBase, onBase)) {
-                            assertQuestionDiscipline(guidance)
+                        val offContents = (0 until off.length()).map { off.getJSONObject(it).getString("content") }
+                        val onContents = (0 until on.length()).map { on.getJSONObject(it).getString("content") }
+                        // 提示已拆成逐段 system 消息：开关只应改写承载交互模式条款的那一条。
+                        val changed = offContents.indices.filter { offContents[it] != onContents[it] }
+                        assertEquals("开关只应改写交互模式所在消息", 1, changed.size)
+                        val offGuidance = offContents[changed.single()]
+                        val onGuidance = onContents[changed.single()]
+                        assertTrue(onGuidance.contains("交互模式已开启"))
+                        assertTrue(onGuidance.contains("无法从上下文可靠推断的关键歧义"))
+                        assertTrue(onGuidance.contains("2-8 个互不重叠且可执行的选项"))
+                        assertTrue(onGuidance.contains("不为交互而多问"))
+                        assertTrue(offGuidance.contains("交互模式已关闭"))
+                        assertTrue(offGuidance.contains("仍须用 ask_user 澄清"))
+                        for (guidance in listOf(offGuidance, onGuidance)) {
                             assertTrue(guidance.contains("不改变任何工具权限"))
                             assertTrue(guidance.contains("前台、后台、每次询问（ASK）执行偏好"))
                             assertTrue(guidance.contains("不要用 ask_user 询问执行位置"))
                         }
+                        val offDiscipline = offContents.single { it.contains("立即调用工具") }
+                        val onDiscipline = onContents.single { it.contains("立即调用工具") }
+                        assertEquals(offDiscipline, onDiscipline)
+                        assertQuestionDiscipline(offDiscipline)
                     }
                 }
             }
@@ -90,18 +90,26 @@ class AgentInteractiveModePromptTest {
         )
         val off = initial(false)
         val on = initial(true)
-        // 三个基础 system 消息 + 延迟工具域索引（未打开的域会追加一行索引）。
-        assertEquals(listOf("system", "system", "system", "system", "user", "assistant", "user"),
-            (0 until on.length()).map { on.getJSONObject(it).getString("role") })
+        // 系统消息逐段下发（核心策略、报告策略、记忆、技能、组索引等），条数由实际前缀决定。
+        val systemCount = on.length() - 3
+        assertEquals(
+            List(systemCount) { "system" } + listOf("user", "assistant", "user"),
+            (0 until on.length()).map { on.getJSONObject(it).getString("role") },
+        )
         assertEquals(off.length(), on.length())
-        assertTrue(on.getJSONObject(0).getString("content").contains("交互模式已开启"))
-        assertTrue(off.getJSONObject(0).getString("content").contains("交互模式已关闭"))
-        for (index in 1 until off.length()) {
-            assertEquals(off.getJSONObject(index).toString(), on.getJSONObject(index).toString())
+        val onGuidance = on.systemContents().single { it.contains("交互模式已开启") }
+        val offGuidance = off.systemContents().single { it.contains("交互模式已关闭") }
+        assertTrue(onGuidance.contains("无法从上下文可靠推断的关键歧义"))
+        assertTrue(offGuidance.contains("仍须用 ask_user 澄清"))
+        for (index in 0 until off.length()) {
+            val offMessage = off.getJSONObject(index)
+            val onMessage = on.getJSONObject(index)
+            if (index < systemCount && offMessage.getString("content").contains("交互模式已")) continue
+            assertEquals(offMessage.toString(), onMessage.toString())
         }
-        assertEquals("old question", on.getJSONObject(4).getString("content"))
-        assertEquals("old answer", on.getJSONObject(5).getString("content"))
-        assertEquals("current question", on.getJSONObject(6).getString("content"))
+        assertEquals("old question", on.getJSONObject(systemCount).getString("content"))
+        assertEquals("old answer", on.getJSONObject(systemCount + 1).getString("content"))
+        assertEquals("current question", on.getJSONObject(systemCount + 2).getString("content"))
     }
 
     @Test
@@ -138,14 +146,15 @@ class AgentInteractiveModePromptTest {
             // 3 轮 = 1 次初始 + 第 2/3 轮各 1 次。
             assertEquals(3, captures)
             provider.messages.forEachIndexed { round, messages ->
-                val guidance = messages.systemContents().single { it.contains("交互模式已") }
+                val systemContents = messages.systemContents()
+                val guidance = systemContents.single { it.contains("交互模式已") }
+                val discipline = systemContents.single { it.contains("立即调用工具") }
                 assertTrue(guidance.contains(if (enabled) "交互模式已开启" else "交互模式已关闭"))
                 assertFalse(guidance.contains(if (enabled) "交互模式已关闭" else "交互模式已开启"))
-                assertQuestionDiscipline(guidance)
-                assertEquals(round != 1, guidance.contains("相关应用私有文件与数据库"))
-                // 基础/终端指引/记忆/Skills/延迟组索引各一条，再加一条「已关闭能力」说明。
-                // 媒体语义搜索组开关已退役（并入单工具禁用），不再多出一条关闭说明。
-                assertEquals(5, messages.systemContents().size)
+                assertQuestionDiscipline(discipline)
+                assertEquals(round != 1, discipline.contains("相关应用私有文件与数据库"))
+                // 基础策略 / 报告策略（含交互模式条款）/ 终端指引 / 记忆 / Skills / 延迟组索引各一条。
+                assertEquals(6, systemContents.size)
             }
             provider.tools.forEach { assertTrue(it.toolNames().contains("ask_user")) }
             catalogs[enabled] = provider.tools.map { it.toString() }

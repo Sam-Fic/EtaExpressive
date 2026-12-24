@@ -50,13 +50,14 @@ internal object AgentTerminalToolCatalog {
                                                 .put("exec")
                                                 .put("open_and_exec")
                                                 .put("read_async_result")
+                                                .put("job_list")
                                                 .put("close")
                                                 .put("daemon_start")
                                                 .put("daemon_list")
                                                 .put("daemon_logs")
                                                 .put("daemon_stop")
                                         )
-                                        .put("description", "open: create session. exec: run in session/cwd. open_and_exec: one-shot, blocks until the process exits (use this for commands with a known endpoint). read_async_result: output by job_id; pass wait_ms to block server-side until the job finishes instead of polling. close: session_id or job_id. daemon_start: detached service, returns task_id. daemon_list: liveness. daemon_logs: tail. daemon_stop: terminate.")
+                                        .put("description", "open: create session. exec: run in session/cwd. open_and_exec: one-shot, blocks until the process exits (use this for commands with a known endpoint). read_async_result: output by job_id; pass wait_ms to block server-side until the job finishes instead of polling. job_list: every background job of this conversation, including jobs started by earlier runs. close: session_id or job_id. daemon_start: detached service, returns task_id. daemon_list: liveness. daemon_logs: tail. daemon_stop: terminate.")
                                 )
                                 .put(
                                     "identity",
@@ -106,7 +107,7 @@ internal object AgentTerminalToolCatalog {
                                     "job_id",
                                     JSONObject()
                                         .put("type", "string")
-                                        .put("description", "Async job id from async=true; use with read_async_result or close.")
+                                        .put("description", "Async job id from async=true or job_list; use with read_async_result or close. Jobs belong to the conversation, so ids from earlier runs stay valid while the job is tracked.")
                                 )
                                 .put(
                                     "task_id",
@@ -118,7 +119,7 @@ internal object AgentTerminalToolCatalog {
                                     "async",
                                     JSONObject()
                                         .put("type", "boolean")
-                                        .put("description", "Run in a separate background shell, return job_id immediately. Never combine with session_id. Only for jobs that must outlive a single tool call; read the result with read_async_result(wait_ms=...), never with repeated empty polls.")
+                                        .put("description", "Run in a separate background shell, return job_id immediately. Never combine with session_id. Only for jobs that must outlive a single tool call; read the result with read_async_result(wait_ms=...), never with repeated empty polls. A background job keeps running after this reply finishes normally; the user stopping the run or settings changes terminate it.")
                                 )
                                 .put(
                                     "offset_chars",

@@ -19,10 +19,17 @@ data class UsageDiagnostics(
     val historyState: String? = null,
     /** 本次写入缓存的 token 数；属于 inputTokens 的子集，不是命中。 */
     val cacheCreationTokens: Int? = null,
+    /**
+     * 本轮是否写入了会话粘滞键：official / rule / none；非 OpenAI 兼容协议为 null。
+     *
+     * 前缀缓存是节点 / 分片本地的：`cached=0` 且三段前缀都 same 时，`none` 基本可判定为
+     * 「网关没配粘滞、请求被随机分片」，而不是缓存本身失效。
+     */
+    val cacheKeyState: String? = null,
 ) {
     val isEmpty: Boolean
         get() = prefixState == null && toolsState == null && systemState == null &&
-            historyState == null && cacheCreationTokens == null
+            historyState == null && cacheCreationTokens == null && cacheKeyState == null
 }
 
 /** [UsageDiagnostics] 与 `conversation_messages.usage_diagnostics_json` 列的编解码。 */
@@ -32,6 +39,7 @@ internal object UsageDiagnosticsJson {
     private const val KEY_SYSTEM = "system"
     private const val KEY_HISTORY = "history"
     private const val KEY_CREATION = "creation"
+    private const val KEY_CACHE_KEY = "cacheKey"
 
     /** 空值返回空串：老数据与无诊断的回合不占空间。 */
     fun encode(value: UsageDiagnostics?): String {
@@ -42,6 +50,7 @@ internal object UsageDiagnosticsJson {
             value.systemState?.let { put(KEY_SYSTEM, it) }
             value.historyState?.let { put(KEY_HISTORY, it) }
             value.cacheCreationTokens?.let { put(KEY_CREATION, it) }
+            value.cacheKeyState?.let { put(KEY_CACHE_KEY, it) }
         }.toString()
     }
 
@@ -57,6 +66,7 @@ internal object UsageDiagnosticsJson {
             systemState = text(KEY_SYSTEM),
             historyState = text(KEY_HISTORY),
             cacheCreationTokens = creation,
+            cacheKeyState = text(KEY_CACHE_KEY),
         ).takeUnless { it.isEmpty }
     }
 }

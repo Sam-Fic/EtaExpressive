@@ -31,14 +31,13 @@ internal object AgentQuestionToolCatalog {
         tools.put(
             AgentToolSchema.function(
                 name = NAME,
+                // 只写"这个工具是什么、参数怎么填"。调用纪律（单独成批、推荐项不当选择、
+                // 只问无法推断的关键参数）已经在常驻策略段里，一份就够——两处重复既费 token
+                // 又会在改动时分叉。
                 description =
-                    "Ask the user one key question and wait for the answer. Use only when a critical parameter is missing " +
-                        "and cannot be inferred; handle inferable or defaultable details yourself. Call it alone in its batch " +
-                        "with exactly one ask_user. Provide 2-8 mutually exclusive, actionable options; recommended_option_id " +
-                        "is only a hint, so never decide for the user. The answer may choose an option, write a custom answer, " +
-                        "or defer the decision back to you (the result then carries guidance: pick the most reasonable " +
-                        "default yourself and move on — never wait or re-ask); request only capabilities that " +
-                        "allow_other/allow_delegation/allow_note grant.",
+                    "Ask the user one question and wait for the answer. Provide 2-8 mutually " +
+                        "exclusive, actionable options. The answer may be an option, a custom answer, " +
+                        "or a deferral back to you; the result carries guidance for the deferral case.",
                 parameters = JSONObject()
                     .put("type", "object")
                     .put("additionalProperties", false)
@@ -59,11 +58,11 @@ internal object AgentQuestionToolCatalog {
                                     .put("description", "2-8 candidate options; ids must be unique and stable."),
                             )
                             .put("recommended_option_id", JSONObject().put("type", "string").put("maxLength", 64)
-                                .put("description", "Optional hint; must match an option id and never selects automatically."))
+                                .put("description", "Optional hint; must match an option id."))
                             .put("allow_other", JSONObject().put("type", "boolean")
                                 .put("description", "Whether the user may write a custom answer; default true."))
                             .put("allow_delegation", JSONObject().put("type", "boolean")
-                                .put("description", "Whether the user may defer the question for later handling; default true."))
+                                .put("description", "Whether the user may defer; default true."))
                             .put("allow_note", JSONObject().put("type", "boolean")
                                 .put("description", "Whether the user may add a note; default true.")),
                     )

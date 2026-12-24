@@ -1,8 +1,7 @@
 # EtaExpressive
 
 <div align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-" alt="EtaExpressive" width="128" height="128">
+  <img src="docs/assets/eta-icon.svg" alt="EtaExpressive" width="128" height="128">
 </div>
 
 [简体中文](README.md)
@@ -145,6 +144,7 @@ Dedicated retrieval for contacts, SMS, and calendars currently still requires Ro
 - [Number444/Eta](https://github.com/Number444/Eta): Reference branch, source of Xiaomi Super Island implementation: official protocol for focus notification param_v2, dual-channel island expansion mechanism (expands only on first post, auto-dismisses in 8 seconds), and full-link on-device measurement documentation.
 - [baiyigrey/SubwayIsland](https://github.com/baiyigrey/SubwayIsland): Reference for the targeted bypass of SystemUI focus-notification permission and whitelist signature checks, plus plugin ClassLoader re-installation (MIT).
 - [Ralsei1337/dsha-island](https://github.com/Ralsei1337/dsha-island): Reference for the `canShowFocus` / `checkSignatures` bypass points and the target-package plus short-window approach (MIT).
+- [com_haooz_account/nexio_schedule](https://gitee.com/com_haooz_account/nexio_schedule): Reference for briefly blocking the Xiaomi Service Framework from the network via Shizuku so the focus-notification whitelist fails open (AGPL-3.0; no source copied — independent implementation in `agent/live/XmsfFocusBypass.kt`, see `docs/THIRD_PARTY_NOTICES.md`).
 - [liyunkkk/Eta](https://github.com/liyunkkk/Eta): Reference branch, source of Dynamic Island thought stream implementation: streaming preview of thinking/output, semantic tool labeling, and notification card breathing chronometer.
 - [NatumRagnag/Eta](https://github.com/NatumRagnag/Eta): Reference branch, source of Xiaomi host bridging implementation: HyperOS 4 UIAgent tool bridge, internal ToolsBridge, and vision / external Agent services.
 - [yooma1/Eta666](https://github.com/yooma1/Eta666): Reference branch, source of Mijia direct-control support: the Mijia cloud client (OAuth2 login / device sync / property read-write / actions), MIoT spec parsing, and Chinese voice matching were ported as-is, with the `mijia_control` tool catalog adopted unchanged; the settings UI was rewritten in this repo's M3 segmented-list style.
@@ -154,6 +154,7 @@ Dedicated retrieval for contacts, SMS, and calendars currently still requires Ro
 - [TaiJi](https://github.com/zhushanwen321/tai-ji): AI Agent desktop workspace. Reference for the "Dispatch Console" session form and mechanism: restricted tool whitelist dispatch mode, self-contained briefs, notify-once completion notification claims, and anti-injection discipline.
 - [OmniBot](https://github.com/omnimind-ai/OmniBot): Reference project for Android AI Agent direction.
 - [opencode](https://github.com/sst/opencode): Terminal AI coding agent. Protocol reference for remote OpenCode integration; the second protocol wire was verified from its serve implementation (v2.2.5).
+- [tiann/hapi](https://github.com/tiann/hapi): LAN agent hub. Protocol reference for remote HAPI integration (AGPL-3.0); no upstream source or golden fixtures were copied — the Kotlin client and test captures are independent implementations based on live hub observation, see `docs/HAPI_REMOTE_PLAN.md`.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) / [sherpa-ncnn](https://github.com/k2-fsa/sherpa-ncnn): offline speech runtime. The Kotlin JNI bindings of both projects are bundled (Apache-2.0), powering local speech recognition, synthesis, and VAD.
 - [OpenMinis](https://github.com/OpenMinis/OpenMinis): adapted source of the built-in browser. The browser code is adapted from this project (GPL-3.0) with package/resource isolation, Linux guest path mapping, cookie offload, and user takeover; see `third_party/openminis-browser/NOTICE.md`.
 - [lzhhhhc/imagine](https://github.com/lzhhhhc/imagine): image-generation protocol reference. Reference-image/mask editing, size tiers, and the JSON edit protocol were verified against its ApiModels and ImageRepository implementations.

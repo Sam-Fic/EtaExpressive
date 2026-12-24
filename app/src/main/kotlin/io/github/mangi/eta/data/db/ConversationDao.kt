@@ -13,7 +13,7 @@ internal interface ConversationDao {
     @Query(
         "SELECT id, title, thinking_enabled, reasoning_effort, " +
             "applied_runtime_run_ids_json, created_at, updated_at, folder_id, is_pinned, has_completion_marker, " +
-            "provider_id, model_id, assistant_id, deleted_at " +
+            "pure_chat, provider_id, model_id, assistant_id, deleted_at " +
             "FROM conversations ORDER BY updated_at DESC"
     )
     suspend fun conversations(): List<ConversationMetadata>
@@ -22,13 +22,13 @@ internal interface ConversationDao {
     @Query(
         "SELECT id, title, thinking_enabled, reasoning_effort, " +
             "applied_runtime_run_ids_json, created_at, updated_at, folder_id, is_pinned, has_completion_marker, " +
-            "provider_id, model_id, assistant_id, deleted_at " +
+            "pure_chat, provider_id, model_id, assistant_id, deleted_at " +
             "FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT :limit OFFSET :offset"
     )
     suspend fun conversationsPage(limit: Int, offset: Int): List<ConversationMetadata>
 
     @Query("SELECT id, title, thinking_enabled, reasoning_effort, applied_runtime_run_ids_json, " +
-        "created_at, updated_at, folder_id, is_pinned, has_completion_marker, provider_id, model_id, assistant_id, deleted_at " +
+        "created_at, updated_at, folder_id, is_pinned, has_completion_marker, pure_chat, provider_id, model_id, assistant_id, deleted_at " +
         "FROM conversations WHERE id = :id")
     suspend fun conversationMetadata(id: String): ConversationMetadata?
 

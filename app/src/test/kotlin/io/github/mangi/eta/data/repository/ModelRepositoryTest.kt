@@ -88,7 +88,7 @@ class ModelRepositoryTest {
     }
 
     @Test
-    fun remoteSyncPreservesManualAndCatalogModelsAndOnlyRemovesStaleRemoteModels() = runBlocking {
+    fun remoteSyncPreservesManualCatalogAndMarksStaleRemoteModels() = runBlocking {
         ProviderRepository.addProvider(
             provider(
                 models = listOf(
@@ -148,10 +148,12 @@ class ModelRepositoryTest {
 
         assertTrue(result.applied)
         assertEquals(1, result.addedCount)
-        assertEquals(1, result.removedCount)
+        // API Key 目录只增不减：远端缺失的自动导入条目保留，只标记下架。
+        assertEquals(0, result.removedCount)
+        assertEquals(1, result.missingCount)
         val restored = ModelRepository.modelsByProvider(PROVIDER_ID).associateBy { it.modelId }
-        assertEquals(setOf("manual-model", "catalog-model", "remote-new"), restored.keys)
-        assertFalse("remote-stale" in restored)
+        assertEquals(setOf("manual-model", "catalog-model", "remote-stale", "remote-new"), restored.keys)
+        assertEquals(ModelSource.REMOTE_STALE, restored.getValue("remote-stale").source)
         assertEquals(
             setOf("remote-new"),
             restored.values.filter { it.source == ModelSource.REMOTE }.mapTo(mutableSetOf()) { it.modelId },
@@ -161,7 +163,7 @@ class ModelRepositoryTest {
         assertEquals(1_000_000, restored.getValue("manual-model").contextWindow)
         assertEquals(256_000, restored.getValue("manual-model").effectiveContextWindow)
         assertEquals(
-            listOf(ReasoningEffort.OFF, ReasoningEffort.MINIMAL),
+            listOf(ReasoningEffort.OFF, ReasoningEffort.DEFAULT, ReasoningEffort.MINIMAL),
             restored.getValue("manual-model").effectiveReasoningCapabilities?.selectableEfforts,
         )
         assertEquals(ModelSource.CATALOG, restored.getValue("catalog-model").source)
@@ -173,7 +175,7 @@ class ModelRepositoryTest {
     }
 
     @Test
-    fun remoteSyncWithoutNewModelsShrinksTenRemoteModelsToFive() = runBlocking {
+    fun remoteSyncWithoutNewModelsMarksFiveExtraRemoteModelsStale() = runBlocking {
         val original = (1..10).map { remoteModel(it) }
         ProviderRepository.addProvider(provider(models = original))
 
@@ -186,12 +188,17 @@ class ModelRepositoryTest {
         assertTrue(result.applied)
         assertEquals(5, result.fetchedCount)
         assertEquals(0, result.addedCount)
-        assertEquals(5, result.removedCount)
+        // 不再删除远端缺失的条目，改为标记下架（保留本地行，用户可能仍在用）。
+        assertEquals(0, result.removedCount)
+        assertEquals(5, result.missingCount)
         // providerById also supplies local TTS catalog entries; count only REMOTE models.
         val remainingRemote = ModelRepository.modelsByProvider(PROVIDER_ID)
             .filter { it.source == ModelSource.REMOTE }
         assertEquals(original.take(5).map { it.id }, remainingRemote.map { it.id })
         assertEquals(original.take(5).map { it.modelId }, remainingRemote.map { it.modelId })
+        val stale = ModelRepository.modelsByProvider(PROVIDER_ID)
+            .filter { it.source == ModelSource.REMOTE_STALE }
+        assertEquals(original.drop(5).map { it.id }, stale.map { it.id })
     }
 
     @Test
@@ -275,7 +282,8 @@ class ModelRepositoryTest {
         )
 
         assertEquals(0, result.addedCount)
-        assertEquals(1, result.removedCount)
+        assertEquals(0, result.removedCount)
+        assertEquals(1, result.missingCount)
         val restored = ModelRepository.modelsByProvider(PROVIDER_ID).associateBy { it.modelId }
         assertEquals(manual.id, restored.getValue(manual.modelId).id)
         assertEquals(ModelSource.MANUAL, restored.getValue(manual.modelId).source)
@@ -283,7 +291,8 @@ class ModelRepositoryTest {
         assertEquals(catalog.id, restored.getValue(catalog.modelId).id)
         assertEquals(ModelSource.CATALOG, restored.getValue(catalog.modelId).source)
         assertTrue(restored.getValue(catalog.modelId).isBuiltIn)
-        assertFalse("remote-2" in restored)
+        // 远端缺失的自动导入条目保留成 REMOTE_STALE；未采纳的新条目仍不写入。
+        assertEquals(ModelSource.REMOTE_STALE, restored.getValue("remote-2").source)
         assertFalse("remote-3" in restored)
     }
 
@@ -298,7 +307,8 @@ class ModelRepositoryTest {
         val candidates = fetched.filter { it.modelId.trim().lowercase() !in existingKeys }
 
         assertEquals(0, result.addedCount)
-        assertEquals(1, result.removedCount)
+        assertEquals(0, result.removedCount)
+        assertEquals(1, result.missingCount)
         assertEquals(listOf("remote-2", "remote-3"), candidates.map { it.modelId })
         assertEquals(1, ModelRepository.addSelectedRemoteModels(PROVIDER_ID, listOf(candidates.first())))
         assertEquals(
@@ -321,6 +331,8 @@ class ModelRepositoryTest {
         assertTrue(repeated.applied)
         assertEquals(0, repeated.addedCount)
         assertEquals(0, repeated.removedCount)
+        // 已标记过 STALE 的条目不会在下一次同步里重复计数。
+        assertEquals(0, repeated.missingCount)
         assertEquals(afterFirst, ModelRepository.modelsByProvider(PROVIDER_ID))
     }
 

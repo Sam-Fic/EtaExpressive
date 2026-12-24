@@ -93,11 +93,11 @@ class AgentQuestionToolCatalogTest {
             rootAvailable = false,
         ).contents()
 
-        val guidance = contents.single { it.contains(AgentQuestionToolCatalog.NAME) }
-        assertTrue(guidance.contains("单独成批"))
-        assertTrue(guidance.contains("不自动替用户选择"))
-        assertTrue(guidance.contains("你看着办"))
-        assertTrue(guidance.contains("子代理不能直接向你提问"))
+        val prompt = contents.joinToString("\n")
+        assertTrue(prompt.contains("单独成批"))
+        assertTrue(prompt.contains("不自动替用户选择"))
+        assertTrue(prompt.contains("你看着办"))
+        assertTrue(prompt.contains("子代理不能直接向你提问"))
     }
 
     private fun JSONArray.toolNames(): Set<String> = (0 until length()).mapTo(linkedSetOf()) {

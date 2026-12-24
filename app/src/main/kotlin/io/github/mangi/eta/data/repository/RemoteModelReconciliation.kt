@@ -56,6 +56,10 @@ internal fun reconcileRemoteModels(
                         createdAt = stored.createdAt,
                     ))
                 }
+                // API Key 目录只增不减：远端不再返回的自动导入条目保留成 REMOTE_STALE，
+                // 由管理页标注「远端已下架」。账号目录（OAuth）是权威快照，仍按旧规则删除。
+                !accountCatalog && stored.source == ModelSource.REMOTE ->
+                    add(stored.copy(source = ModelSource.REMOTE_STALE))
                 stored.source == ModelSource.MANUAL || (!accountCatalog && stored.source != ModelSource.REMOTE) -> add(stored)
             }
         }
@@ -78,7 +82,18 @@ internal fun reconcileRemoteModels(
         applied = true,
         fetchedCount = remoteByKey.size,
         addedCount = merged.count { it.id !in existingIds },
+        // removedCount 只统计真正被删掉的条目（OAuth 账号目录）；API Key 路径恒为 0。
         removedCount = existing.count { it.id !in mergedIds },
+        // 本次新下架数：此前是 REMOTE、这次远端目录不再返回。已标记过的 STALE 不重复计数；
+        // 账号目录直接删除，不走「保留」语义。
+        missingCount = if (accountCatalog) {
+            0
+        } else {
+            existing.count { stored ->
+                stored.source == ModelSource.REMOTE &&
+                    stored.modelId.normalizedModelId() !in remoteByKey
+            }
+        },
     ))
 }
 

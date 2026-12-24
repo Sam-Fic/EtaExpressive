@@ -13,7 +13,9 @@ import kotlinx.serialization.json.JsonElement
  *
  * 隐私边界：敏感工具的 argumentsDetail / resultDetail / media 在落库时就已剔除，
  * 归档事件在写库时也会做同样的剔除，因此本文件不含这些原文；被剔除的调用 id
- * 列在 [withheldToolCallIds]，单条调用另有 detailsWithheld 标记。
+ * 列在 [withheldToolCallIds]，单条调用另有 detailsWithheld 标记。同一回合的 thinking
+ * 文本会引用这些原文，导出时替换为占位并列入 [withheldReasoningIds]；`history` 里
+ * 对应的 `reasoning_content` 与运行时原文一并清空。
  * 检查点的 cloud_usage_json（云侧计费回执展示态）同样有意不导出：
  * 对复盘无用，且会扩大可分享文件的隐私面；消息级 token 账单不受影响。
  *
@@ -37,6 +39,14 @@ internal data class EtaConversationAnalysisDocument(
     val config: EtaConversationAnalysisConfig = EtaConversationAnalysisConfig(),
     /** 因敏感工具策略而从未导出明细（参数 / 结果 / 预览）的工具调用 id。 */
     val withheldToolCallIds: List<String>? = null,
+    /**
+     * 因同一回合执行过敏感工具而未导出思考原文的消息 id。
+     *
+     * 工具结果在落库时就被剔除，但 thinking 文本常直接引用短信/通知正文；
+     * 只导工具明细那一步脱敏，分享出去的文件仍会带着原文。这些 id 对应的 content
+     * 已被替换为占位文本（[io.github.mangi.eta.agent.model.AgentConversationCodec.SENSITIVE_REASONING_OMITTED_TEXT]）。
+     */
+    val withheldReasoningIds: List<String>? = null,
     /** 是否命中存储层的截断；命中时 [truncatedIn] 给出具体位置。 */
     val truncated: Boolean? = null,
     val truncatedIn: List<String>? = null,
@@ -45,7 +55,12 @@ internal data class EtaConversationAnalysisDocument(
 ) {
     companion object {
         const val FORMAT = "eta-conversation-analysis"
-        const val SCHEMA_VERSION = 1
+
+        /**
+         * 2：新增 `withheldReasoningIds`（敏感回合的思考原文不再随导出文件外流）。
+         * 旧版读取仍按 1 解码，缺项视为没有需要隐藏的思考消息。
+         */
+        const val SCHEMA_VERSION = 2
     }
 }
 
@@ -154,9 +169,11 @@ internal data class EtaConversationAnalysisToolGroupAggregate(
 /**
  * 单个请求的前缀缓存归因。
  *
- * 三段状态是发请求前对 tools / system / history 与上一轮比较的结果（first / same / changed）；
- * 三段全 same 而 [EtaConversationAnalysisUsage.cachedTokens] 为 0，即上游缓存丢失（网关
- * 路由漂移或 TTL 过期），而不是框架改写了前缀。只含枚举与计数，不含原文。
+ * 三段状态是发请求前对 tools / system / history 与上一轮比较的结果（first / same / changed）。
+ * `history` 段比较的是「上一轮请求的消息序列是否仍是本轮序列的前缀」：尾部追加工具结果
+ * 记为 same（缓存友好），只有压缩、敏感结果占位替换、删除等中段改写才记为 changed。
+ * 因此三段全 same 而 [EtaConversationAnalysisUsage.cachedTokens] 为 0，才是真正的上游
+ * 缓存丢失（网关路由漂移或 TTL 过期），而不是框架改写了前缀。只含枚举与计数，不含原文。
  */
 @Serializable
 internal data class EtaConversationAnalysisCacheDiagnostics(
@@ -166,6 +183,12 @@ internal data class EtaConversationAnalysisCacheDiagnostics(
     val historyState: String? = null,
     /** 本次写入缓存的 token 数；属于 inputTokens 子集，不是命中。 */
     val cacheCreationTokens: Long = 0,
+    /**
+     * 本轮是否写入了会话粘滞键：official / rule / none；非 OpenAI 兼容协议省略。
+     * 三段前缀都 same 且 [EtaConversationAnalysisUsage.cachedTokens] 为 0 时，
+     * `none` 指向「网关没配粘滞、请求被随机分片」，而不是缓存本身失效。
+     */
+    val cacheKeyState: String? = null,
 )
 
 /** 一回合的 token 账单。 */

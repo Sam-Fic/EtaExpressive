@@ -402,6 +402,9 @@ internal object AgentCompletionNotifier {
                     palette = palette,
                 ),
             )
+            // 参数写完即开 XMSF 断网窗口：调用方拿到返回后就是 builder.build() + notify，
+            // 系统侧的在线白名单校验落在这段窗口里（详见 [XmsfFocusBypass]）。
+            XmsfFocusBypass.openWindow(context)
         }
     }
 

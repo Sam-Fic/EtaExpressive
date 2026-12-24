@@ -4,7 +4,6 @@ import io.github.mangi.eta.core.AgentLogger
 
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -23,6 +22,12 @@ internal class RootShellTerminalController(
     },
     private val rootAvailable: () -> Boolean = { TerminalRuntime.rootAvailable },
     private val resolveReadPath: (String) -> String = { it },
+    /**
+     * 后台 async job 的会话级宿主。进程在本 controller 启动，但记账、读取与终止归宿主：
+     * run 正常结束（close/interruptAll）不触碰 job，取消路径由调用方显式 host.killAll()。
+     * 默认值仅供单测；生产构造点必须传 [AgentShellJobHosts.get] 拿到的会话级实例。
+     */
+    private val jobHost: AsyncShellJobHost = AsyncShellJobHost(logger, rootAvailable),
 ) : AutoCloseable {
     private companion object {
         const val DEFAULT_CWD = "/data/local/tmp/eta"
@@ -34,9 +39,6 @@ internal class RootShellTerminalController(
         const val MAX_READ_BYTES = 256 * 1024
         const val MAX_WRITE_BYTES = 512 * 1024
         const val MAX_LIST_ENTRIES = 200
-        const val MAX_ASYNC_OUTPUT_CHARS = 64_000
-        /** read_async_result 单次等待上限，与命令执行上限对齐，避免工具调用无限挂起。 */
-        const val MAX_WAIT_MS = MAX_TIMEOUT_SECONDS * 1000
     }
 
     private val ownedDaemonIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -50,7 +52,6 @@ internal class RootShellTerminalController(
     }
 
     private val sessions = linkedMapOf<String, TerminalSession>()
-    private val asyncJobs = linkedMapOf<String, AsyncCommand>()
     private val cleanupStarted = AtomicBoolean(false)
 
     fun sessionEnvironmentWireName(sessionId: String): String? =
@@ -131,13 +132,14 @@ internal class RootShellTerminalController(
                 sessionId = sessionId,
                 async = async
             )
-            "read_async_result" -> readAsyncResult(
+            "read_async_result" -> jobHost.read(
                 jobId = jobId.orEmpty(),
                 offsetChars = offsetChars,
                 maxChars = maxChars,
                 closeIfDone = closeIfDone,
                 waitMs = waitMs
             )
+            "job_list" -> jobHost.list()
             "close" -> closeTerminal(sessionId = sessionId, jobId = jobId)
             "daemon_start" -> daemonStart(
                 command = command,
@@ -150,7 +152,7 @@ internal class RootShellTerminalController(
             "daemon_stop" -> daemonStop(taskId = taskId.orEmpty())
             else -> errorJson(
                 "UNSUPPORTED_TERMINAL_ACTION",
-                "terminal action 仅支持 open/exec/open_and_exec/read_async_result/close/daemon_start/daemon_list/daemon_logs/daemon_stop"
+                "terminal action 仅支持 open/exec/open_and_exec/read_async_result/job_list/close/daemon_start/daemon_list/daemon_logs/daemon_stop"
             )
         }
     }
@@ -308,8 +310,9 @@ internal class RootShellTerminalController(
         val id = "job_" + UUID.randomUUID().toString().take(8)
         val stdout = ByteArrayOutputCollector()
         val stderr = ByteArrayOutputCollector()
-        val job = AsyncCommand(
+        val job = AsyncShellJobHost.Job(
             id = id,
+            supervisor = processSupervisor,
             process = process,
             stdout = stdout,
             stderr = stderr,
@@ -323,10 +326,10 @@ internal class RootShellTerminalController(
             timeoutMs = timeoutMs.coerceIn(1_000, MAX_TIMEOUT_SECONDS * 1000)
         )
         job.stdoutThread = thread(name = "agent-terminal-async-stdout-$id", isDaemon = true) {
-            process.inputStream.use { input -> stdout.readFrom(input, MAX_ASYNC_OUTPUT_CHARS) }
+            process.inputStream.use { input -> stdout.readFrom(input, AsyncShellJobHost.MAX_ASYNC_OUTPUT_CHARS) }
         }
         job.stderrThread = thread(name = "agent-terminal-async-stderr-$id", isDaemon = true) {
-            process.errorStream.use { input -> stderr.readFrom(input, MAX_ASYNC_OUTPUT_CHARS) }
+            process.errorStream.use { input -> stderr.readFrom(input, AsyncShellJobHost.MAX_ASYNC_OUTPUT_CHARS) }
         }
         job.waiterThread = thread(name = "agent-terminal-async-waiter-$id", isDaemon = true) {
             try {
@@ -338,19 +341,25 @@ internal class RootShellTerminalController(
                 job.exitCode = runCatching { process.exitValue() }.getOrDefault(-2)
                 job.completedAt = System.currentTimeMillis()
             } finally {
-                // 先放行等待方：正常退出、超时杀进程、外部 close 都会走到这里，
+                // 先放行等待方：正常退出、超时杀进程、外部 killAll 都会走到这里，
                 // 即使 retire 抛异常也不能把 read_async_result 永久挂住。
                 job.done.countDown()
+                // 会话宿主据此判断最后一个活 job 已终态并释放保活租约；对已淘汰/已移除的 job 幂等。
+                jobHost.onJobTerminated(job)
                 processSupervisor.retireExitedProcess(process)
             }
         }
+        // transferActiveProcess 把进程从本 run supervisor 的回收网里摘出来并移交记账：
+        // 此后 job 的生死与会话宿主挂钩，run 关闭（interruptAll/closeAll）不再触碰它。
         if (!processSupervisor.transferActiveProcess(process) {
-                synchronized(asyncJobs) { asyncJobs[id] = job }
+                jobHost.register(job)
             }
         ) {
             processSupervisor.terminateProcessTree(process)
             return errorJson("TERMINAL_CLOSED", "terminal controller 已关闭")
         }
+        // 租约申请放在 supervisor 锁外：AgentExecutionService.acquire 可能同步回调 onStop。
+        jobHost.ensureKeepAlive(job)
         logger.info(
             "Agent terminal action=open_and_exec outcome=started async=true " +
                 "identity=$normalizedIdentity environment=${environment.wireName} " +
@@ -367,78 +376,6 @@ internal class RootShellTerminalController(
             .put("environment", environment.wireName)
             .put("cwd", safeCwd)
             .put("running", true)
-            .toString()
-    }
-
-    /**
-     * 读取后台任务输出。
-     *
-     * [waitMs] 大于 0 时在服务端阻塞到进程退出或超时，模型一次调用即可拿到终态，
-     * 不必靠反复 read_async_result 空轮询推进轮次；waitMs=0 保留即时快照语义。
-     * 完成信号由 AsyncCommand.done 给出，正常退出、超时杀进程、外部 close 都会触发，
-     * 因此工具调用不会被永久挂住。仍返回 running=true 时附带 wait_hint 纠正模型行为。
-     */
-    private fun readAsyncResult(
-        jobId: String,
-        offsetChars: Int,
-        maxChars: Int,
-        closeIfDone: Boolean,
-        waitMs: Int
-    ): String {
-        val job = synchronized(asyncJobs) { asyncJobs[jobId] }
-            ?: return errorJson("JOB_NOT_FOUND", "未找到 async terminal job：$jobId")
-        if (job.identity == "root" && !rootAvailable()) return errorJson("ROOT_REQUIRED", "Root 授权不可用")
-        val effectiveWaitMs = waitMs.coerceIn(0, MAX_WAIT_MS)
-        val waitStartedAt = System.currentTimeMillis()
-        if (effectiveWaitMs > 0 && job.exitCode == null) {
-            runCatching { job.done.await(effectiveWaitMs.toLong(), TimeUnit.MILLISECONDS) }
-        }
-        val waitedMs = System.currentTimeMillis() - waitStartedAt
-        val done = job.exitCode != null
-        if (done) {
-            // 进程退出到读线程排空管道之间有窗口，有界 join 保证最后一次读取拿到完整输出。
-            runCatching { if (job.stdoutThread.isAlive) job.stdoutThread.join(200) }
-            runCatching { if (job.stderrThread.isAlive) job.stderrThread.join(200) }
-        }
-        val stdoutRaw = job.stdout.text()
-        val stderrRaw = job.stderr.text()
-        val merged = stdoutRaw
-        val offset = offsetChars.coerceAtLeast(0).coerceAtMost(merged.length)
-        val limit = maxChars.coerceIn(1, MAX_OUTPUT_CHARS)
-        val slice = merged.substring(offset, (offset + limit).coerceAtMost(merged.length))
-        if (done && closeIfDone) {
-            synchronized(asyncJobs) { asyncJobs.remove(jobId) }?.let(::closeJob)
-        }
-        return JSONObject()
-            .put("ok", true)
-            .put("tool", "terminal")
-            .put("action", "read_async_result")
-            .put("job_id", job.id)
-            .put("session_id", job.sessionId ?: JSONObject.NULL)
-            .put("environment", job.environment.wireName)
-            .put("running", !done)
-            .put("exit_code", job.exitCode ?: JSONObject.NULL)
-            .put("timed_out", job.timedOut)
-            .put("stdout", slice)
-            .put("next_offset_chars", offset + slice.length)
-            .put("total_chars", merged.length)
-            .put("retained_chars", merged.length)
-            .put("stdout_total_bytes", job.stdout.totalBytesRead())
-            .put("stderr_total_bytes", job.stderr.totalBytesRead())
-            .put("truncated", offset + slice.length < merged.length)
-            .put("output_truncated", job.stdout.isTruncated() || job.stderr.isTruncated())
-            .put("stderr", if (job.mergeStderr) "" else stderrRaw.truncateForJson())
-            .put("stdout_truncated", job.stdout.isTruncated())
-            .put("stderr_truncated", !job.mergeStderr && job.stderr.isTruncated())
-            .put("waited_ms", waitedMs)
-            .apply {
-                if (!done) {
-                    put(
-                        "wait_hint",
-                        "job 仍在运行；不要连续调用 read_async_result 空轮询，改用 wait_ms 覆盖剩余时长一次等到完成或超时"
-                    )
-                }
-            }
             .toString()
     }
 
@@ -541,7 +478,7 @@ internal class RootShellTerminalController(
             closedSession = closeSession(id)
         }
         jobId?.takeIf { it.isNotBlank() }?.let { id ->
-            closedJob = closeJob(id)
+            closedJob = jobHost.close(id)
         }
         return JSONObject()
             .put("ok", closedSession || closedJob)
@@ -583,11 +520,8 @@ internal class RootShellTerminalController(
         val sessionIds = synchronized(sessions) { sessions.keys.toList() }
         sessionIds.forEach(::closeSession)
 
-        val jobs = synchronized(asyncJobs) {
-            asyncJobs.values.toList().also { asyncJobs.clear() }
-        }
-        jobs.forEach(::closeJob)
-
+        // async job 已移交会话级 AsyncShellJobHost，run 关闭不再终止后台任务；
+        // 取消路径（用户停止 / 助手删除 / 技能撤销）由调用方显式 jobHost.killAll()。
         val remainingProcesses = processSupervisor.takeRemainingProcesses()
         remainingProcesses.forEach { process ->
             processSupervisor.terminateAndReap(process)
@@ -605,20 +539,6 @@ internal class RootShellTerminalController(
         runCatching { session.waiterThread.join(500) }
         processSupervisor.unregisterProcess(session.process)
         return true
-    }
-
-    private fun closeJob(id: String): Boolean {
-        val job = synchronized(asyncJobs) { asyncJobs.remove(id) } ?: return false
-        closeJob(job)
-        return true
-    }
-
-    private fun closeJob(job: AsyncCommand) {
-        processSupervisor.terminateAndReap(job.process)
-        runCatching { job.stdoutThread.join(500) }
-        runCatching { job.stderrThread.join(500) }
-        runCatching { job.waiterThread.join(500) }
-        processSupervisor.unregisterProcess(job.process)
     }
 
     private fun execInSession(
@@ -672,6 +592,10 @@ internal class RootShellTerminalController(
             .put("stdout_truncated", rawStdout.length > stdout.length)
             .put("stderr_truncated", !mergeStderr && result.stderr.length > stderr.length)
             .put("session_closed", result.timedOut || session.closed)
+            .also { json ->
+                linuxEnvironmentFailureHint(session.environment, result.exitCode, result.stderr)
+                    ?.let { json.put("hint", it) }
+            }
             .toString()
     }
 
@@ -854,6 +778,10 @@ internal class RootShellTerminalController(
             .put("stderr", stderr)
             .put("stdout_truncated", rawStdout.length > stdout.length)
             .put("stderr_truncated", !mergeStderr && result.stderr.length > stderr.length)
+            .also { json ->
+                linuxEnvironmentFailureHint(environment, result.exitCode, result.stderr)
+                    ?.let { json.put("hint", it) }
+            }
             .toString()
     }
 
@@ -1225,35 +1153,27 @@ internal class RootShellTerminalController(
         lateinit var stderrThread: Thread
         lateinit var waiterThread: Thread
     }
+}
 
-    private class AsyncCommand(
-        val id: String,
-        val process: Process,
-        val stdout: ByteArrayOutputCollector,
-        val stderr: ByteArrayOutputCollector,
-        val command: String,
-        val cwd: String,
-        val identity: String,
-        val environment: TerminalEnvironment,
-        val mergeStderr: Boolean,
-        val sessionId: String?,
-        val startedAt: Long,
-        val timeoutMs: Int
-    ) {
-        /** 进程终结信号：read_async_result 靠它在服务端阻塞到终态，而不是靠模型轮询。 */
-        val done: CountDownLatch = CountDownLatch(1)
-
-        @Volatile
-        var exitCode: Int? = null
-
-        @Volatile
-        var timedOut: Boolean = false
-
-        @Volatile
-        var completedAt: Long? = null
-
-        lateinit var stdoutThread: Thread
-        lateinit var stderrThread: Thread
-        lateinit var waiterThread: Thread
+/**
+ * Linux 工具环境启动失败时给模型的下一步指引。
+ *
+ * 挂载失败只回裸 stderr（如 `mount ... No such file or directory`）时，模型只能自己猜是
+ * rootfs 坏了还是命令写错；把可执行的替代路径直接写进结果，省掉一整段排查思考。
+ */
+internal fun linuxEnvironmentFailureHint(
+    environment: TerminalEnvironment,
+    exitCode: Int,
+    stderr: String,
+): String? {
+    if (!environment.isLinux) return null
+    return when {
+        stderr.contains("ETA_LINUX_ENVIRONMENT_NOT_READY") ->
+            "Linux 工具环境尚未就绪。请先在设置中安装或修复 Linux 环境；设备上的 Android 命令请改用 environment=android。"
+        stderr.contains("ETA_LINUX_BUSYBOX_MISSING") ->
+            "未找到可用的 BusyBox，Linux 工具环境无法启动。请在设置中重新安装或修复 Linux 环境；设备上的 Android 命令请改用 environment=android。"
+        exitCode == 125 ->
+            "Linux 工具环境挂载失败（exit 125）。设备上的 Android 命令请改用 environment=android；继续使用 Linux 请在设置中修复或重新安装环境。"
+        else -> null
     }
 }

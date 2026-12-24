@@ -56,6 +56,23 @@ data class RemoteCapabilities(
     val supportsAttachments: Boolean,
     val supportsInterrupt: Boolean,
     val supportsHistoryPaging: Boolean,
+    /**
+     * 能否在手机上**新建**远程会话。
+     *
+     * 与 [supportsSessions]（能否列出/切换已有会话）分开：HAPI 建会话要挑机器、目录和
+     * agent，属于另一种能力；能看会话列表不等于能凭空造一个。没这一位时，
+     * 「+」只能落到「发送失败」上，而那是一条与事实不符的错误提示。
+     */
+    val supportsNewSession: Boolean,
+    /**
+     * 新建会话时是否要先选「在哪台机器、哪个目录、用哪个 agent」。
+     *
+     * 同样是「+」，两种语义：pi 的服务端只有它自己，新建就是「照旧再来一个」，
+     * 没有任何可选项；HAPI 的 hub 底下可能挂着多台机器，同一个目录配不同 agent
+     * 起出来的会话也完全不同。界面据此决定是直接发一帧还是先弹选择器——
+     * 这个判断不能靠协议 id 硬编码，否则每接一个协议就要改一次界面。
+     */
+    val newSessionNeedsTarget: Boolean,
 )
 
 // ─── Normalized content ──────────────────────────────────────────────────────
@@ -131,6 +148,66 @@ data class RemoteSessionInfo(
     val modified: String = "",
     val messageCount: Int = 0,
     val unsaved: Boolean = false,
+)
+
+// ─── 新建会话的三步选择 ──────────────────────────────────────────────────────
+//
+// 只有 [RemoteCapabilities.newSessionNeedsTarget] 为 true 的协议用得上这几样：
+// 新建会话要先选机器、再选目录、再选 agent。三者都是**服务端当下的状态**，
+// 不能缓存、不能写死（换一台机器、换一个 hub 版本，可选清单就不同）。
+
+/** 一种可以起会话的 agent（HAPI 的 flavor）。[id] 是回给服务端的原值。 */
+data class RemoteAgentOption(
+    val id: String,
+    val label: String,
+)
+
+/** 这台机器现在为什么建不了会话。存的是性质而不是成品文案，文案由界面按语言取。 */
+enum class RemoteHostBlocker {
+    /** runner 版本太旧，缺 `agent-availability` 能力，hub 会直接拒绝 spawn。 */
+    RunnerUpgradeRequired,
+
+    /** runner 没在跑（机器离线），连目录都读不到。 */
+    Offline,
+
+    /** 机器在线，但上面一个可用的 agent 都没有。 */
+    NoAgents,
+
+    /** 机器连工作目录都给不出来，无从选起。 */
+    NoDirectory,
+}
+
+/**
+ * 一台可以在其上新建会话的远程机器。
+ *
+ * [roots] 是允许浏览的起点（HAPI 的 `workspaceRoots`）。**空表不代表不能建**：
+ * hub 侧的判定是「没有 roots 就不限制」，所以空表时起点退回到 home 目录，见
+ * `HapiSpawn.hosts`。客户端自己也要守这条边界——用户不该被允许点到 roots 外面去，
+ * 那里建出来的会话服务端不认。
+ */
+data class RemoteHost(
+    val id: String,
+    val name: String,
+    val roots: List<String>,
+    val agents: List<RemoteAgentOption>,
+    /** null 表示现在就能建；否则界面把这一行禁用并说明原因。 */
+    val blocker: RemoteHostBlocker? = null,
+) {
+    val spawnable: Boolean get() = blocker == null
+}
+
+/**
+ * 目录里的一个条目。
+ *
+ * [path] 是拼好的绝对路径，点进去时原样回给服务端——不要拿 [name] 让它自己拼，
+ * 服务端只认绝对路径。
+ */
+data class RemoteDirectoryEntry(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    /** 这个目录本身是不是一个 git 仓库；只对目录有意义。 */
+    val isGitRepo: Boolean = false,
 )
 
 /**

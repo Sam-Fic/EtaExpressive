@@ -46,6 +46,7 @@ import io.github.mangi.eta.agent.virtualdisplay.CanvasRoutingPolicy
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayController
 import io.github.mangi.eta.agent.overlay.GestureIndicator
 import io.github.mangi.eta.agent.runtime.AgentAppContext
+import io.github.mangi.eta.agent.runtime.AgentExecutionService
 import io.github.mangi.eta.agent.skill.SkillArchiveInspectionResult
 import io.github.mangi.eta.agent.skill.SkillCompatibilityChecker
 import io.github.mangi.eta.agent.skill.SkillIndexEntry
@@ -68,6 +69,7 @@ import io.github.mangi.eta.agent.terminal.AlpineEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.DetachedTaskSupervisor
 import io.github.mangi.eta.agent.terminal.LinuxEnvironmentPaths
 import io.github.mangi.eta.agent.terminal.terminalEnvironment
+import io.github.mangi.eta.agent.terminal.AgentShellJobHosts
 import io.github.mangi.eta.agent.terminal.RootShellTerminalController
 import io.github.mangi.eta.agent.terminal.SharedFolderMounts
 import io.github.mangi.eta.config.Prefs
@@ -375,7 +377,25 @@ internal class AgentLocalTools(
         rootAvailable = rootAvailable,
     )
     private val selfAuthorTools = AgentSelfAuthorTools(recipeStore, rootAvailable, recipesViaCall = groupToolsViaCall)
+    /**
+     * 会话级后台 shell job 宿主（进程级单例，键为会话 id）。
+     *
+     * async job 跨 run 存活：回复正常结束不杀，用户停止 / 助手删除 / 技能撤销才 killAll；
+     * 同一会话后续 run 构造的工具执行器拿到同一实例，可直接 read_async_result / job_list。
+     * agentConversationId 为空的 run 退化为按 runId 隔离，等同旧版 run 级生命周期。
+     */
+    internal val shellJobHost = AgentShellJobHosts.get(
+        conversationId = agentConversationId.ifBlank { browserRunId },
+        logger = logger,
+        rootAvailable = rootAvailable,
+        // 与子代理组同一租约通道；countsAsExecutingSession=false——后台 job 不占「执行中会话」计数。
+        acquireLease = { id, onStop ->
+            AgentExecutionService.acquire(context, id, countsAsExecutingSession = false, onStop = onStop)
+        },
+        releaseLease = AgentExecutionService::release,
+    )
     private val terminalController = RootShellTerminalController(
+        jobHost = shellJobHost,
         processSupervisor = io.github.mangi.eta.agent.terminal.ShellProcessSupervisor(skillsDirectoryProvider = { runSkillsRoot }),
         logger = logger,
         rootAvailable = rootAvailable,
@@ -445,6 +465,12 @@ internal class AgentLocalTools(
         return io.github.mangi.eta.agent.device.VirtualDisplaySession.onRunAborted(context, browserRunId)
     }
 
+    /**
+     * 取消终态（用户停止 / 设置变更 / 最终网络失败）回收本会话全部后台 shell job。
+     * 正常回复结束不调用——job 归属会话，跨 run 继续。后台线程回收，不阻塞 finally。
+     */
+    fun killShellJobs() = shellJobHost.killAll()
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         io.github.mangi.eta.agent.device.VirtualDisplaySession.holdOnCancelledRun(browserRunId)
@@ -454,8 +480,15 @@ internal class AgentLocalTools(
         terminalController.interruptAll()
         kotlin.concurrent.thread(name = "agent-skill-view-release", isDaemon = true) {
             terminalController.closeAll()
+            // 活 job 与活守护任务一样钉住本 run 的技能目录：release 的 retain 判定必须并入 job。
+            val retainJobs = shellJobHost.hasRunning()
             runSkillsRoot?.let {
-                runCatching { SkillRuntime.releaseRunSkills(context, it, retain = terminalController.hasRunningOwnedDaemons()) }
+                runCatching {
+                    SkillRuntime.releaseRunSkills(
+                        context, it,
+                        retain = terminalController.hasRunningOwnedDaemons() || retainJobs,
+                    )
+                }
             }
         }
         rootCommandExecutor.close()
@@ -586,14 +619,14 @@ internal class AgentLocalTools(
         // 打开 server 不再改写请求前缀。没注入 MCP 执行器时退回原生语义
         // （MCP 是硬例外：执行侧没有第二份文档来源，见 mcpViaCall）。
         val viaCall = if (AgentToolGroups.isMcpGroupId(group.id)) mcpViaCall else groupToolsViaCall
-        // 组加载回执按预算带上参数文档：小组一次往返就够，放不下的只留名字（docs_omitted），
-        // 模型按需再取——整组 schema 一次性下发会撞上工具结果入历史上限被拦腰截断。
+        // 组内文档快照：按工具取文档与整组下发共用同一份来源。
         val allDocs = groupDocsOf(group, usable)
         if (requestedTools.isNotEmpty()) {
             val byName = jsonObjects(allDocs).associateBy { it.optString("name") }
             val missing = requestedTools.firstOrNull { it !in byName }
             if (missing != null) return AgentToolGroupCatalog.unknownTool(group, missing, usable)
             val wanted = requestedTools.mapNotNull { byName[it] }
+            // 按工具取文档的回执除文档外只有几百字符，直接用文档上限。
             var selection = AgentToolDocsBudget.select(wanted)
             // 单个工具超预算时不能只给名字：按工具取文档已是最后一步，再返回空集合就是死循环。
             // 这时照旧整份下发（MCP 的外部 schema 可能很大，撞上工具结果上限会被截断，
@@ -603,13 +636,24 @@ internal class AgentLocalTools(
             }
             return AgentToolGroupCatalog.toolDocResult(group, selection, requiresToolCall = viaCall)
         }
+        val usage = if (viaCall) AgentToolGroups.groupUsage(group.id) else null
+        // 组加载只有组名、没有相关性信号：整组装得下才随回执附文档，装不下就整段不附
+        // （按目录序塞前六七条等于赌命中率，硬塞整组又会撞上工具结果入历史上限被拦腰截断）。
+        val docs = if (viaCall) {
+            AgentToolDocsBudget.groupSelection(
+                AgentToolGroupCatalog.receiptCharsWithoutDocs(group, usable, usage, requiresToolCall = true),
+                jsonObjects(allDocs),
+            )
+        } else {
+            null
+        }
         return AgentToolGroupCatalog.result(
             group = group,
             availableTools = usable,
-            usage = if (viaCall) AgentToolGroups.groupUsage(group.id) else null,
+            usage = usage,
             requiresToolCall = viaCall,
             // 原生语义（next_turn）下 schema 本来就会进 `tools`，随回执再发一遍只是白占历史。
-            docs = if (viaCall) AgentToolDocsBudget.select(jsonObjects(allDocs)) else null,
+            docs = docs,
         )
     }
 
@@ -986,7 +1030,17 @@ internal class AgentLocalTools(
                 }
                 .associateBy { it.optString("name") }
             val hitNames = hits.filter { it.groupId in unlocked }.map { it.name }.distinct()
-            AgentToolDocsBudget.select(hitNames.mapNotNull { byName[it] })
+            // 命中侧带相关性，按**整份回执**剩余空间装子集：matches 本身就能吃掉上千字符。
+            val candidates = hitNames.mapNotNull { byName[it] }
+            AgentToolDocsBudget.select(
+                candidates,
+                AgentToolDocsBudget.roomFor(
+                    AgentToolSearchCatalog.receiptCharsWithoutDocs(
+                        hits, labels, unlocked, unavailable, requiresToolCall = true,
+                    ),
+                    candidates,
+                ),
+            )
         } else {
             null
         }
@@ -1248,6 +1302,7 @@ internal class AgentLocalTools(
             if (AssistantRepository.isReady() && AssistantRepository.currentProfile(memoryAssistantId) == null) {
                 terminalController.interruptAll()
                 terminalController.stopOwnedDaemons()
+                shellJobHost.killAll()
                 return@runCatching textResult(errorResult("ASSISTANT_DELETED", "任务所属助手已删除，工具未执行"))
             }
             val args = JSONObject(toolCall.argumentsJson.ifBlank { "{}" })
@@ -2589,6 +2644,7 @@ internal class AgentLocalTools(
                 ?.map { it.id }
                 ?.toSet()
         }
+                    shellJobHost.killAll()
         return SkillRunAuthorization.decide(
             repositoryReady = AssistantRepository.isReady(),
             profileLookupFailed = profileResult.isFailure,

@@ -96,6 +96,26 @@ internal object AgentToolCatalog {
          * `view_entry_screenshot`，执行侧仍会按屏幕开关兜底复查。
          */
         entryScreenFallback: Boolean = false,
+        /**
+         * 闲聊态精简目录（决策 chatOnly 且用户没关这条优化）：折叠「纯对话用不到」的三族。
+         *
+         * 折叠对象与理由，逐个都验过"误判也不至于说谎"：
+         * - 技能读取族（skills_list / skills_read / skills_read_resource / skills_list_curated，
+         *   约 960 token）：闲聊轮读不了技能最多是答得泛，用户会补一句，不会变成
+         *   「我没有这个能力」；
+         * - 派发族（delegate_task / get_task_result / continue_task / cancel_task，约 800 token）：
+         *   模型自己回答，而不是谎称没有工具；
+         * - 朗读与翻译（text_to_speech / translate，约 230 token）：都是显式指令才会触发的可选能力。
+         *
+         * **不折叠设备动作能力**（search_apps / launch_app / get_current_context / ask_user）：
+         * 判断模型把"打开微信"误判成闲聊时，模型必须还能真的去打开——2026-11-14 的教训
+         * （裁掉发现面后模型谎称没有终端能力）在设备动作上代价最高。
+         *
+         * 折叠不等于禁止：这些能力没有找到"下轮自动恢复"的通道，所以只折叠可降级的能力，
+         * 需要在下一轮（非 chatOnly）自然恢复。全量收窄需要把基础组拆成可打开的延迟组，
+         * 那会牵动设置页的组开关与 [AgentToolGroups.groups] 契约，另案处理。
+         */
+        chatPilotCatalog: Boolean = false,
     ): JSONArray {
         // 组开关只决定「参与下发」；延迟折叠与单工具禁用统一在最后一次过滤完成，
         // 目录过滤、索引行与 tools_use_group 枚举共用同一份可用性判定，
@@ -138,8 +158,8 @@ internal object AgentToolCatalog {
             basicTools = basicTools,
             entryScreenFallback = entryScreenFallback,
         )
-        if (basicTools) AgentSpeechToolCatalog.appendTo(emitted)
-        if (basicTools) AgentTranslateToolCatalog.appendTo(emitted)
+        if (basicTools && !chatPilotCatalog) AgentSpeechToolCatalog.appendTo(emitted)
+        if (basicTools && !chatPilotCatalog) AgentTranslateToolCatalog.appendTo(emitted)
         if (screenTools) {
             AgentGestureToolCatalog.appendTo(emitted)
             AgentTextSystemToolCatalog.appendTo(emitted)
@@ -157,7 +177,8 @@ internal object AgentToolCatalog {
             AgentBrowserToolCatalog.appendTo(emitted)
         }
         // Skills 核心读取属于基础交互组；GitHub 发现/安装属于扩展组，随扩展组开关下发。
-        if (basicTools) {
+        // 闲聊态整族折叠：见 [chatPilotCatalog]。
+        if (basicTools && !chatPilotCatalog) {
             AgentSkillToolCatalog.appendTo(
                 emitted,
                 githubDiscovery = skillGitHubDiscovery && extensionsTools,
@@ -165,7 +186,8 @@ internal object AgentToolCatalog {
             )
         }
         if (memoryTools) AgentMemoryToolCatalog.appendTo(emitted)
-        if (dispatchTools) AgentDispatchToolCatalog.appendTo(emitted)
+        // 派发族同样只在非闲聊轮下发：闲聊误判的代价是"自己回答"，不是"谎称没能力"。
+        if (dispatchTools && !chatPilotCatalog) AgentDispatchToolCatalog.appendTo(emitted)
         if (scheduledTasksManage) {
             io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.appendManageTool(emitted)
         }

@@ -39,6 +39,7 @@
   <string name="action_open_browser">打开浏览器</string>
   <string name="action_search_history">搜索记录</string>
   <string name="action_interactive_mode">更多询问</string>
+  <string name="action_agent_capability">Agent 能力</string>
   <string name="action_voice_settings">语音设置</string>
   <string name="search_history_hint">搜索标题与消息</string>
   <string name="search_history_empty">输入关键词搜索对话</string>
@@ -52,6 +53,13 @@
   <string name="token_usage_context">当前上下文</string>
   <string name="token_usage_total">累计请求（含重发）</string>
   <string name="token_usage_cache_percent">缓存占比</string>
+  <string name="token_usage_cache_affinity">缓存粘滞</string>
+  <string name="token_usage_cache_affinity_official">官方端点</string>
+  <string name="token_usage_cache_affinity_rule">网关规则</string>
+  <string name="token_usage_cache_affinity_none">未配置</string>
+  <string name="token_usage_cache_anomaly">缓存数据异常，异常命中量已忽略</string>
+  <string name="token_usage_cache_unattributed">未配置会话粘滞，0% 可能来自请求分片</string>
+  <string name="token_usage_cache_shard_hint">前缀未变但多轮未命中缓存，可能是网关分片；建议在供应商设置中配置会话粘滞规则</string>
   <string name="token_usage_empty">当前会话还没有用量数据</string>
   <string name="action_browse_workspace_files">浏览工作区文件</string>
   <string name="action_auto_compress_context">自动压缩</string>
@@ -627,6 +635,9 @@
   <string name="assistant_wake_overlay_missing_title">无法显示 Eta 助手</string>
   <string name="assistant_wake_overlay_missing_summary">Eta 作为系统助手唤起时需要悬浮窗权限才能显示界面，点按前往授权。</string>
   <string name="assistant_wake_start_failed">Eta 助手启动失败，请检查悬浮窗权限与 LSPosed 作用域。</string>
+  <string name="assistant_keyguard_capturing">正在录入…</string>
+  <string name="assistant_keyguard_wait_result">已录完，解锁后查看结果</string>
+  <string name="assistant_keyguard_unlock_required">解锁后即可使用助手</string>
   <string name="ui_memory_b55ff5">记忆</string>
   <string name="ui_set_up_7debf9">设置</string>
   <string name="ui_access_7f5641">访问</string>
@@ -1061,7 +1072,7 @@
   <string name="voice_screen_preset_organize">整理屏幕内容</string>
   <string name="voice_screen_preset_organize_prompt">整理本条消息附带的截图中的内容：提炼要点并重新组织成清晰的结构，只使用截图中出现的信息，不要编造</string>
   <string name="voice_screen_preset_pickup">记取码</string>
-  <string name="voice_screen_preset_pickup_prompt">识别本条消息附带截图中的取餐码/取件码：若下方已注入本地识别结果则以它为准核对，否则直接看截图识别；用 pickup_code 工具保存每个码（先 search 查重，同码未完成已存在则跳过），然后把码值与品牌告诉用户</string>
+  <string name="voice_screen_preset_pickup_prompt">识别本条消息附带截图中的取餐码/取件码：若下方已注入本地识别结果则以它为准核对，否则直接看截图识别；用 pickup_code 的 save_batch 一次保存全部码（同码未完成记录会自动跳过，无需先 search 查重），然后把码值与品牌告诉用户</string>
   <string name="voice_screen_preset_pickup_local_result">本地 OCR 识别结果（可直接保存）：</string>
   <string name="voice_screen_preset_solve">解答屏幕题目</string>
   <string name="voice_screen_preset_solve_prompt">解答本条消息附带的截图中的题目：先说清每题在问什么，再给出解题过程和最终答案；只使用截图中出现的信息，题目条件不全时说明缺什么并按最合理的理解作答，截图中没有题目就直接说明</string>
@@ -1597,6 +1608,9 @@
   <string name="provider_models_endpoint_summary">读取 %1$s 的 /models 列表</string>
   <string name="provider_models_sync_summary">已同步 %1$d 个远端模型，移除 %2$d 个远端已下架模型</string>
   <string name="provider_tag_non_chat">非对话模型</string>
+  <string name="provider_tag_decision">决策模型</string>
+  <string name="provider_tag_remote_missing">远端已下架</string>
+  <string name="provider_models_sync_summary_missing">已同步 %1$d 个远端模型，%2$d 个远端已下架（保留）</string>
   <string name="provider_model_no_composer_scene">该模型不能设为当前模型</string>
   <string name="provider_model_list_count">模型列表（共 %1$d 个）</string>
   <string name="provider_model_list_matches">模型列表（匹配 %1$d / %2$d 个）</string>
@@ -1806,6 +1820,8 @@
   <string name="chat_eta_working_named">%1$s 正在执行……</string>
   <string name="chat_input_hint">交给 Eta 去完成</string>
   <string name="chat_input_hint_named">交给 %1$s 去完成</string>
+  <string name="chat_input_hint_pure">随便聊聊</string>
+  <string name="chat_input_hint_pure_named">和 %1$s 聊聊</string>
   <string name="chat_stop">停止</string>
   <string name="chat_send">发送</string>
   <string name="chat_queue_steer_now">立即发送</string>
@@ -1999,6 +2015,8 @@
   <string name="remote_agents_resolved_endpoint">将连接：%1$s</string>
   <string name="remote_agents_hint_opencode">需在电脑上运行：OPENCODE_PASSWORD=密码 opencode serve --hostname 0.0.0.0（默认端口 4096）。密码填入令牌栏；不设环境变量时服务器会自动生成并在启动时打印一个密码，复制它即可。仅当服务器未设密码时留空。</string>
   <string name="remote_agents_hint_pi_summary">电脑端需安装 pi-remote 插件</string>
+  <string name="remote_agents_hint_hapi_summary">电脑端需运行 HAPI hub，且监听局域网</string>
+  <string name="remote_agents_hint_hapi">需在电脑上运行：npx @twsxtd/hapi hub（默认端口 3006）。它默认只监听 127.0.0.1，手机连不上，启动时请加 HAPI_LISTEN_HOST=0.0.0.0。令牌填 hub 设置页里的访问令牌（也可从 ~/.hapi/settings.json 的 cliApiToken 取）。仅供自家 Wi-Fi 内的明文连接使用——同一网络下别人也能看到这个令牌。</string>
   <string name="remote_agents_install_help">安装步骤</string>
   <string name="remote_agents_install_title">在电脑上安装 pi-remote</string>
   <string name="remote_agents_install_step_1">1. 电脑上需要 pi 0.80 或更高版本。</string>
@@ -2036,6 +2054,28 @@
   <string name="remote_switch_confirm">切换</string>
   <string name="remote_attach_failed">无法读取或上传该图片。</string>
   <string name="remote_attach_unsupported">远程智能体目前仅支持图片附件。</string>
+  <string name="remote_new_session_unsupported">该协议不支持在手机上新建会话</string>
+  <string name="remote_new_session_offline">与远程服务器的连接不可用</string>
+  <string name="remote_new_session_failed">新建会话失败</string>
+  <string name="remote_new_session_title">新建远程会话</string>
+  <string name="remote_new_session_host">机器</string>
+  <string name="remote_new_session_directory">目录</string>
+  <string name="remote_new_session_agent">智能体</string>
+  <string name="remote_new_session_create">创建</string>
+  <string name="remote_new_session_creating">创建中…</string>
+  <string name="remote_new_session_loading">读取中…</string>
+  <string name="remote_new_session_load_failed">读取失败</string>
+  <string name="remote_new_session_retry">重试</string>
+  <string name="remote_new_session_up">上一级</string>
+  <string name="remote_new_session_git_repo">git</string>
+  <string name="remote_new_session_empty_directory">这里没有子目录</string>
+  <string name="remote_new_session_no_hosts">这台服务器上没有能新建会话的机器</string>
+  <string name="remote_new_session_pick_directory">选择目录</string>
+  <string name="remote_new_session_root">根目录</string>
+  <string name="remote_host_upgrade_required">这台机器的 runner 版本太旧，升级后才能新建会话</string>
+  <string name="remote_host_offline">这台机器不在线</string>
+  <string name="remote_host_no_agents">这台机器上没有可用的智能体</string>
+  <string name="remote_host_no_directory">这台机器没有可用的工作目录</string>
   <string name="action_refresh">刷新</string>
   <string name="action_ok">知道了</string>
   <string name="recipe_page_summary">配方是模型用固定声明式步骤写出来的工具。只有启用后才会执行，保存后也要到下一轮请求才会出现在模型的工具列表里</string>
@@ -2673,6 +2713,7 @@
   <string name="decision_model_dropdown_description">%1$s，当前 %2$s</string>
   <string name="decision_model_model_title">判断模型</string>
   <string name="decision_model_picker_title">判断模型</string>
+  <string name="decision_model_picker_empty">暂无决策模型，请先在模型管理里添加 lingdt-decision-1.0</string>
   <string name="decision_model_not_selected">未选择</string>
   <string name="decision_model_endpoint_title">自定义端点</string>
   <string name="decision_model_endpoint_field_label">请求地址</string>
@@ -3071,6 +3112,13 @@
   <string name="trace_action_paste_text">粘贴文本</string>
   <string name="trace_action_clear_text">清空文本</string>
   <string name="trace_action_get_clipboard">读取剪贴板</string>
+  <string name="trace_action_pickup_save">保存取码</string>
+  <string name="trace_action_pickup_save_batch">保存 %1$d 个取码</string>
+  <string name="trace_action_pickup_search">查取码</string>
+  <string name="trace_action_pickup_list">查看取码列表</string>
+  <string name="trace_action_pickup_history">查看已取记录</string>
+  <string name="trace_action_pickup_complete">标记已取</string>
+  <string name="trace_action_pickup_delete">删除取码</string>
   <string name="trace_action_search_apps">搜索应用</string>
   <string name="trace_action_launch_app">打开应用</string>
   <string name="trace_action_context">读取当前上下文</string>
@@ -3132,6 +3180,10 @@
   <string name="tool_detail_arguments">调用参数</string>
   <string name="tool_detail_images">工具读到的图片</string>
   <string name="tool_detail_sensitive">参数与结果按隐私策略不写入会话记录</string>
+  <string name="tool_calendar_view_event">在日历中查看</string>
+  <string name="tool_calendar_view_event_indexed">查看日程 %1$d</string>
+  <string name="tool_calendar_open_action">查看日程详情</string>
+  <string name="tool_calendar_open_failed">无法打开日历详情</string>
   <string name="tool_detail_copy_arguments">复制参数</string>
   <string name="tool_detail_copy_result">复制结果</string>
   <string name="tool_detail_argument_count">%1$d 项参数</string>
@@ -3189,6 +3241,7 @@
   <string name="trace_term_open">创建会话</string>
   <string name="trace_term_open_exec">单次执行</string>
   <string name="trace_term_read_async">读取后台输出</string>
+  <string name="trace_term_job_list">查看后台任务</string>
   <string name="trace_term_close">关闭终端</string>
   <string name="trace_term_daemon_start">启动守护任务</string>
   <string name="trace_term_daemon_list">守护任务列表</string>
@@ -3531,6 +3584,7 @@
   <string name="mobile_actions_empty">模型尚未下载</string>
   <string name="mobile_actions_not_ready">模型尚未下载，请先在设置中下载</string>
   <string name="mobile_actions_error_timeout">模型响应超时</string>
+  <string name="mobile_actions_error_empty">模型没有返回任何结果，请重试</string>
   <string name="mobile_actions_error_generic">动作失败：%1$s</string>
   <string name="mobile_actions_error_no_flash">此设备没有可用的闪光灯</string>
   <string name="mobile_actions_error_no_app">没有应用可以处理该动作</string>
@@ -3606,6 +3660,7 @@
   <string name="remote_failure_cleartext">明文 HTTP 被系统网络安全策略拦截。</string>
   <string name="remote_failure_unauthorized">访问令牌被拒绝（HTTP %1$s）。请检查设置里的访问令牌。</string>
   <string name="remote_failure_not_found">服务器没有该路径（HTTP %1$s）。</string>
+  <string name="remote_failure_protocol_mismatch">协议版本不兼容（%1$s）。手机端与远程端需要升级到彼此支持的版本。</string>
   <string name="remote_failure_unsupported_protocol">未知协议：%1$s</string>
   <string name="remote_failure_bind_failed">这项对照没有执行：socket 没能绑到 Wi-Fi 网络</string>
   <string name="remote_failure_local_network_blocked">系统拦住了本应用访问局域网（Android 16+ 的「本地网络访问」），重试无用，请在系统设置里允许</string>
@@ -3696,4 +3751,7 @@
   <string name="decision_model_custom_body_field_label">请求体模板（JSON）</string>
   <string name="decision_model_custom_body_hint">留空即使用内置请求体。</string>
   <string name="decision_model_custom_body_invalid">模板替换后不是合法 JSON。</string>
+  <string name="provider_reasoning_auto_tiers">自动识别支持的档位</string>
+  <string name="provider_reasoning_auto_tiers_on">提供全部档位</string>
+  <string name="provider_reasoning_auto_tiers_off">仅勾选该模型支持的档位</string>
 </resources>

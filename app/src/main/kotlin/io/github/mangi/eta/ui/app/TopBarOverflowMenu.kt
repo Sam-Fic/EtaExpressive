@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.Terminal
@@ -53,7 +54,8 @@ import io.github.mangi.eta.ui.haptics.TouchHaptics
 internal fun TopBarOverflowMenu(
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onRefreshKimiWeb: () -> Unit,
@@ -70,6 +72,9 @@ internal fun TopBarOverflowMenu(
     onCompressConversation: () -> Unit = {},
     canDeleteCurrentConversation: Boolean = false,
     isDispatchConsole: Boolean = false,
+    /** 当前会话是否纯对话；「Agent 能力」开关的 checked 与之相反。 */
+    pureChat: Boolean = false,
+    onTogglePureChat: (Boolean) -> Unit = {},
     /** 远程智能体目标：隐藏只对本机会话有效的条目（搜索当前会话/用量/压缩/移入回收站）。 */
     isRemoteTarget: Boolean = false,
     onDeleteCurrentConversation: () -> Unit = {},
@@ -110,6 +115,8 @@ internal fun TopBarOverflowMenu(
                 onOpenSubAgentStatus = onOpenSubAgentStatus,
                 canDeleteCurrentConversation = canDeleteCurrentConversation,
                 isDispatchConsole = isDispatchConsole,
+                pureChat = pureChat,
+                onTogglePureChat = onTogglePureChat,
                 isRemoteTarget = isRemoteTarget,
                 onDeleteCurrentConversation = onDeleteCurrentConversation,
             )
@@ -130,7 +137,8 @@ internal fun TopBarMenuItems(
     dismiss: () -> Unit,
     onOpenTerminal: () -> Unit,
     onLaunchKimiWeb: () -> Unit,
-    kimiWebLabel: String,
+    /** Kimi Web 行文案；为 null（未安装）时整行不渲染，安装入口只在「设置 → Linux 环境」提供。 */
+    kimiWebLabel: String?,
     canStopKimiWeb: Boolean,
     onStopKimiWeb: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -146,6 +154,12 @@ internal fun TopBarMenuItems(
     onOpenSubAgentStatus: () -> Unit = {},
     canDeleteCurrentConversation: Boolean = false,
     isDispatchConsole: Boolean = false,
+    /**
+     * 当前会话是否纯对话（会话级状态，必须由持有 [io.github.mangi.eta.ui.model.AgentChatUiState]
+     * 的调用方传入）。「Agent 能力」开关的 checked 与之相反：开着才下发工具。
+     */
+    pureChat: Boolean = false,
+    onTogglePureChat: (Boolean) -> Unit = {},
     /** 远程智能体目标：隐藏搜索当前会话、用量、上下文压缩（含自动压缩开关）、移入回收站。 */
     isRemoteTarget: Boolean = false,
     onDeleteCurrentConversation: () -> Unit = {},
@@ -159,13 +173,15 @@ internal fun TopBarMenuItems(
     val showSearchHistory = !isRemoteTarget
     val showConversationTools = !isRemoteTarget
     val showTrash = !isDispatchConsole && !isRemoteTarget
+    // 远程会话的能力由服务器协议决定，调度台身份必须能派发任务：两者都不提供纯对话开关。
+    val showAgentCapability = !isRemoteTarget && !isDispatchConsole
 
     // 整张菜单是一个连续的条目列表：分段只决定分割线，行形状按全局位置取首行 / 末行，
     // 末行按下的高亮才会和容器底角同心。
     // 条目总数与各段起点按实际显示的行算，隐藏段落后首行 / 末行的圆角仍落在真正的首尾行上。
     val sectionFirstCount = if (showSearchHistory) 2 else 1
-    val sectionSecondCount = 1
-    val sectionThirdCount = 5
+    val sectionSecondCount = if (showAgentCapability) 2 else 1
+    val sectionThirdCount = if (kimiWebLabel != null) 5 else 4
     val sectionFourthCount = if (showConversationTools) 3 else 0
     val sectionFifthCount = if (showTrash) 1 else 0
     val sectionSixthCount = if (canStopKimiWeb) 1 else 0
@@ -225,6 +241,31 @@ internal fun TopBarMenuItems(
             ) {
                 Icon(Icons.Rounded.QuestionAnswer, contentDescription = null)
             }
+            // 「Agent 能力」：关掉即该会话纯对话——请求不带任何工具，提示只留人格。
+            // 开关只做状态显示（点击由整行承担），与下方自动压缩同款。
+            if (showAgentCapability) {
+                TopBarMenuItem(
+                    text = stringResource(R.string.action_agent_capability),
+                    index = secondSectionStart + 1,
+                    count = itemCount,
+                    modifier = Modifier.testTag("top-bar-agent-capability-row"),
+                    // 回调语义是「新的纯对话状态」：整行与开关都必须传翻转值。
+                    onClick = { onTogglePureChat(!pureChat) },
+                    trailingContent = {
+                        EtaSwitch(
+                            // 开关展示的是「Agent 能力开着」，与存储的 pureChat 取反。
+                            checked = !pureChat,
+                            onCheckedChange = { agentEnabled ->
+                                TouchHaptics.click(view)
+                                onTogglePureChat(!agentEnabled)
+                            },
+                            modifier = Modifier.testTag("top-bar-agent-capability-switch"),
+                        )
+                    },
+                ) {
+                    Icon(Icons.Rounded.SmartToy, contentDescription = null)
+                }
+            }
         }
 
         TopBarMenuSection {
@@ -260,16 +301,19 @@ internal fun TopBarMenuItems(
             ) {
                 Icon(Icons.Rounded.AccountTree, contentDescription = null)
             }
-            TopBarMenuItem(
-                text = kimiWebLabel,
-                index = thirdSectionStart + 4,
-                count = itemCount,
-                onClick = { dismiss(); onLaunchKimiWeb() },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kimi_code),
-                    contentDescription = null,
-                )
+            // 未安装时（label 为 null）整行不出现：安装入口已统一收进「设置 → Linux 环境」。
+            if (kimiWebLabel != null) {
+                TopBarMenuItem(
+                    text = kimiWebLabel,
+                    index = thirdSectionStart + 4,
+                    count = itemCount,
+                    onClick = { dismiss(); onLaunchKimiWeb() },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_kimi_code),
+                        contentDescription = null,
+                    )
+                }
             }
         }
 

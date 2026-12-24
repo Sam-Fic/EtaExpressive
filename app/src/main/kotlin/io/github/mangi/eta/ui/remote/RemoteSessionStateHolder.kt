@@ -280,8 +280,14 @@ internal class RemoteSessionStateHolder(
 
     /** Adopt a prompt (or clear it) and seed the draft so Submit always has a value. */
     private fun setPrompt(prompt: RemotePrompt?) {
+        val current = _prompt.value
         _prompt.value = prompt
-        promptDraft = prompt?.let { defaultPromptDraft(it) }
+        // 同一张卡被重复投影时不重置草稿。
+        // HAPI 每个快照都会把待审批重投一次（消息一到就重算），而快照是整份重建；
+        // 每次都重置的话，用户刚点好的选项会被别人的一条消息顶回默认值。
+        if (prompt == null || current?.id != prompt.id) {
+            promptDraft = prompt?.let { defaultPromptDraft(it) }
+        }
     }
 
     private fun defaultPromptDraft(prompt: RemotePrompt): AgentQuestionAnswer {

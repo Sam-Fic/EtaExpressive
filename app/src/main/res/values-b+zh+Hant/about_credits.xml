@@ -6,6 +6,7 @@
     <string name="credits_entry_number444">參考分支，小米超級島的實作來源：焦點通知 param_v2 官方協議、雙通道島展開機制（新 id 首發才展開、8 秒自動撤銷）與真機全鏈路測定文件。</string>
     <string name="credits_entry_subwayisland">SystemUI 焦點通知權限 / 白名單簽章校驗的定向放行與插件 ClassLoader 重裝實作參考（MIT）。</string>
     <string name="credits_entry_dsha_island">canShowFocus / checkSignatures 放行點與「目標套件名 + 短時間窗」做法的參考（MIT）。</string>
+    <string name="credits_entry_nexio_schedule">以 Shizuku 短暫攔停小米服務框架聯網、讓焦點通知白名單走離線放行的機制參考（AGPL-3.0；思路首發為星間晞 StarIs，本倉為獨立實作，未複製原始碼）。</string>
     <string name="credits_entry_liyunkkk">參考分支，靈動島思維流的實作來源：思考/輸出串流預覽、工具語意化與通知卡呼吸計時。</string>
     <string name="credits_entry_natumragnag">參考分支，小米宿主橋接的實作來源：HyperOS 4 UIAgent 工具橋、內部 ToolsBridge 與 vision / 外部 Agent 服務。</string>
     <string name="credits_entry_yooma1">參考分支，米家直連的實作來源：mijia 雲用戶端（OAuth2 授權 / 裝置同步 / 屬性讀寫 / 動作）、MIoT 規格解析與中文語音比對核心零改造移植，mijia_control 工具目錄原樣引入；設定介面按本倉 M3 分段清單口徑重寫。</string>
@@ -28,5 +29,6 @@
     <string name="credits_entry_zafiro">使用者對話氣泡的樣式參考。其氣泡設計與 Google Material Design 3 Expressive 的示例氣泡高度相似，因此採用並適配到本專案。</string>
     <string name="credits_entry_m3">Google Material Design 3 Expressive 官方站點，本程式的介面設計語言與視覺風格均參考自其中的示例與規範。</string>
     <string name="credits_entry_kernelsu">本應用「外觀與主題」子設定頁面的設計參考。</string>
+    <string name="credits_entry_hapi">區域網路 Agent hub。遠端 HAPI 接入的協定參考（AGPL-3.0）；未複製上游原始碼，用戶端為獨立實作。</string>
     <string name="credits_thanks">感謝所有在手機上本地部署運行的開源模型——包括語音合成與識別模型、Embedding 模型等——它們讓 EtaExpressive 能夠在不依賴雲端的情況下完成語音互動、語意檢索與本地推理。</string>
 </resources>

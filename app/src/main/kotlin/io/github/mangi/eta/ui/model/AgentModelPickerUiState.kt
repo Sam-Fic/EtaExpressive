@@ -51,6 +51,8 @@ internal data class AgentModelOptionUi(
     val supportsVideo: Boolean = false,
     val supportsVideoGeneration: Boolean = false,
     val gptSpeedSupported: Boolean = false,
+    /** 决策（System One）类型；判断模型选择器据此筛选。 */
+    val isDecisionModel: Boolean = false,
     val requestEndpoint: io.github.mangi.eta.agent.model.EndpointKind = io.github.mangi.eta.agent.model.EndpointKind.CHAT_COMPLETIONS,
 )
 
@@ -90,6 +92,11 @@ internal object AgentModelPickerProjector {
         includeSpeechModels: Boolean = false,
         speechOnly: Boolean = false,
         includeKeylessSources: Boolean = false,
+        // 放进没有发送场景的条目（isSceneSelectable == false）。
+        // 只有「判断模型」用：System One 决策模型的输出是结构化结果，远端常把
+        // output_modalities 声明成不含 text，按对话能力过滤会整批丢掉。
+        // 其余选择器保持默认 false，行为不变。
+        includeNonSceneModels: Boolean = false,
     ): AgentModelPickerUiState {
         val enabledProviders = providers
             .asSequence()
@@ -99,7 +106,7 @@ internal object AgentModelPickerProjector {
             .toList()
         val selectedProvider = enabledProviders.firstOrNull { it.id == selectedProviderId }
         val selectedModel = selectedProvider?.let { provider ->
-            listedModels(provider, includeSpeechModels || speechOnly, speechOnly)
+            listedModels(provider, includeSpeechModels || speechOnly, speechOnly, includeNonSceneModels)
                 .firstOrNull { it.id == selectedModelId && it.isEnabled }
                 ?.let { model -> provider.toOption(model) }
         }
@@ -109,7 +116,12 @@ internal object AgentModelPickerProjector {
             .filter { includeSpeechModels || speechOnly || !SpeechSynthesisModels.isSpeechOnlyProvider(it) }
             .mapNotNull { provider ->
                 val sourceType = ProviderSourceRegistry.resolve(provider)
-                val models = listedModels(provider, includeSpeechModels || speechOnly, speechOnly)
+                val models = listedModels(
+                    provider,
+                    includeSpeechModels || speechOnly,
+                    speechOnly,
+                    includeNonSceneModels,
+                )
                     .asSequence()
                     .filter { it.isEnabled }
                     .map { model -> provider.toOption(model) }
@@ -140,14 +152,19 @@ internal object AgentModelPickerProjector {
     private fun ProviderSetting.isKeylessSource(): Boolean =
         ProviderSourceRegistry.resolve(this) == ProviderSourceTypes.INDEX_TRANSLATE
 
-    private fun listedModels(provider: ProviderSetting, includeSpeechModels: Boolean, speechOnly: Boolean): List<Model> {
+    private fun listedModels(
+        provider: ProviderSetting,
+        includeSpeechModels: Boolean,
+        speechOnly: Boolean,
+        includeNonSceneModels: Boolean,
+    ): List<Model> {
         val seen = HashSet<String>()
         return SpeechSynthesisModels.mergeCatalog(provider).filter { model ->
             if (!model.isEnabled) return@filter false
             if (speechOnly && !SpeechSynthesisModels.isReadAloudModel(model, provider)) return@filter false
             // 语音合成模型只在朗读类选择器里出现；其余场景只列对话 / 生图 / 生视频。
             if (model.supportsSpeechSynthesis && !includeSpeechModels && !speechOnly) return@filter false
-            if (!model.isSceneSelectable) return@filter false
+            if (!includeNonSceneModels && !model.isSceneSelectable) return@filter false
             seen.add(model.modelId.lowercase())
         }
     }
@@ -168,6 +185,7 @@ internal object AgentModelPickerProjector {
             supportsImageGeneration = model.supportsImageGeneration,
             supportsVideo = model.supportsVideo,
             supportsVideoGeneration = model.supportsVideoGeneration,
+            isDecisionModel = model.isDecisionModel,
             requestEndpoint = when (this) {
                 is io.github.mangi.eta.data.model.AnthropicProviderSetting -> io.github.mangi.eta.agent.model.EndpointKind.ANTHROPIC_MESSAGES
                 else -> {

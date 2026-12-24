@@ -63,6 +63,25 @@ class CompactionQueryRetrievalContract(unittest.TestCase):
         self.assertIn("对脚注中的检查点 ID 定向回读命中周边片段", prompt)
         self.assertIn("再用 offset 有界分页", prompt)
 
+    def test_retrieval_rule_only_ships_when_a_summary_really_exists(self):
+        """没有摘要的会话没有可回读对象，这段约 470 token 不许常驻。"""
+        prompt = (MODEL / "AgentPromptBuilder.kt").read_text()
+        # 规则只以常量形式存在一处，不许再被内联回 core_strategy 的拼接里。
+        self.assertEqual(1, prompt.count("作为 query，"))
+        self.assertIn("internal const val COMPACTION_RETRIEVAL_RULE =", prompt)
+        self.assertIn(
+            'if (!pureChat && hasCompactedHistory) emit("compaction_strategy", COMPACTION_RETRIEVAL_RULE)',
+            prompt,
+        )
+        self.assertIn("internal fun historyHasCompactionSummary(", prompt)
+        # 判据复用压缩器那一份，避免"两套前缀判定"漂移。
+        self.assertIn("history.any(AgentContextCompactor::isCompressionSummary)", prompt)
+        # 每轮重建前缀这条路径必须按真实出站历史重算，否则本 run 中途压缩后规则永远缺席。
+        self.assertIn(
+            "hasCompactedHistory = AgentPromptBuilder.historyHasCompactionSummary(messages)",
+            (MODEL / "AgentModelClient.kt").read_text(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

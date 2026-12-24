@@ -19,6 +19,7 @@ internal class AgentPickupCodeTools(private val context: Context) {
         try {
             when (val action = args.optString("action").trim()) {
                 "save" -> save(args)
+                "save_batch" -> saveBatch(args)
                 "search" -> search(args)
                 "list" -> list(args)
                 "history" -> history(args)
@@ -68,6 +69,67 @@ internal class AgentPickupCodeTools(private val context: Context) {
             .put("code", code)
             .toString()
     }
+
+    /**
+     * 批量保存：一次调用写入多条，回执按「新增 / 已存在 / 无效」分桶。
+     *
+     * 单条 save 在多码场景下会把一次任务摊成 N 次调用、N 条结果（真实会话里 7 个取件码
+     * 就是 7 次并行调用）。批量入口保留同样的幂等语义，模型也不必自己推理哪个码重复：
+     * 重复项直接落在 duplicates 里，无效项带 index 和原因，不必整批失败。
+     */
+    private fun saveBatch(args: JSONObject): String {
+        val items = args.optJSONArray("items")
+            ?: return error("INVALID_ARGUMENT", "action=save_batch 需要 items 数组")
+        if (items.length() == 0) return error("INVALID_ARGUMENT", "items 不能为空")
+        if (items.length() > MAX_BATCH_ITEMS) {
+            return error("INVALID_ARGUMENT", "items 最多 $MAX_BATCH_ITEMS 条，请分批保存")
+        }
+        val repository = repository()
+        val created = JSONArray()
+        val duplicates = JSONArray()
+        val invalid = JSONArray()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index)
+            if (item == null) {
+                invalid.put(batchInvalid(index, "", "条目必须是对象"))
+                continue
+            }
+            val code = item.optString("code").trim()
+            if (code.isEmpty()) {
+                invalid.put(batchInvalid(index, "", "缺少 code"))
+                continue
+            }
+            val existing = repository.findUnfinishedByCode(code)
+            if (existing != null) {
+                duplicates.put(JSONObject().put("index", index).put("id", existing.id).put("code", code))
+                continue
+            }
+            val id = repository.insert(
+                code = code,
+                orderType = item.optString("order_type", "餐食").ifBlank { "餐食" },
+                brandName = item.optString("brand_name").trim().takeIf { it.isNotEmpty() },
+                pickupLocation = item.optString("pickup_location").trim().takeIf { it.isNotEmpty() },
+                source = PickupCodeSource.AGENT,
+                sourcePackage = null,
+                fullText = null,
+            )
+            created.put(JSONObject().put("index", index).put("id", id).put("code", code))
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("action", "save_batch")
+            .put("requested", items.length())
+            .put("created_count", created.length())
+            .put("duplicate_count", duplicates.length())
+            .put("invalid_count", invalid.length())
+            .put("created", created)
+            .put("duplicates", duplicates)
+            .put("invalid", invalid)
+            .toString()
+    }
+
+    private fun batchInvalid(index: Int, code: String, message: String): JSONObject =
+        JSONObject().put("index", index).put("code", code).put("message", message)
 
     private fun search(args: JSONObject): String {
         val query = args.optString("query").ifBlank {
@@ -147,5 +209,8 @@ internal class AgentPickupCodeTools(private val context: Context) {
     private companion object {
         const val DEFAULT_LIMIT = 20
         const val MAX_LIMIT = 50
+
+        /** 单次批量保存上限：取件码这类低频记录一次最多 20 条，超过就让模型分批。 */
+        const val MAX_BATCH_ITEMS = 20
     }
 }

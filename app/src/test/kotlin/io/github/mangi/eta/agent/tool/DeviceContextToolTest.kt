@@ -27,8 +27,10 @@ class DeviceContextToolTest {
             )
         )
 
-        assertEquals(4, result.length())
+        assertEquals(5, result.length())
         assertEquals("2026-07-10T12:05:06+08:00", result.getString("datetime"))
+        // epoch 毫秒与 datetime 同源（都截到秒）：短信/日程的时间列都是毫秒，模型不需要自己换算。
+        assertEquals(1783656306000L, result.getLong("epoch_ms"))
         assertEquals("Asia/Shanghai", result.getString("timezone"))
         assertEquals("星期五", result.getString("weekday"))
         result.getJSONObject("location").run {

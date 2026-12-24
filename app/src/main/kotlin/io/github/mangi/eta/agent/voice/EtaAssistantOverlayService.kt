@@ -107,6 +107,7 @@ import io.github.mangi.eta.ui.model.ThinkingMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
 import io.github.mangi.eta.ui.model.ToolActivityMessageUi
+import io.github.mangi.eta.ui.model.isResumeAfterCompress
 import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.TokenUsageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
@@ -400,6 +401,12 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
             // 不能静默 stopSelf：这条路径由系统助手会话在后台拉起，用户看到的只是
             // 「长按没反应」。通知带悬浮窗授权入口，关闭通知时退回 Toast。
             AssistantWakeNotifier.notifyOverlayPermissionMissing(this)
+            stopSelf()
+            return
+        }
+        // 安全锁屏兜底：若绕过上游漏斗直接进了本服务（少见），改由状态气泡 Activity 承载——
+        // 不在锁屏弹完整浮窗、不截屏、不重复震动。route 内部已判安全锁屏，非安全锁屏照常浮窗。
+        if (AssistantKeyguardGate.route(this)) {
             stopSelf()
             return
         }
@@ -986,7 +993,10 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
 
     private fun createComposeView(content: @Composable () -> Unit): ComposeView =
         ComposeView(this).apply {
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // 不额外 setLayerType(LAYER_TYPE_HARDWARE)：窗口本身已带
+            // FLAG_HARDWARE_ACCELERATED，Compose 内容也全走 RenderNode；再强制 View 级
+            // 硬件层会让全屏透明浮窗多出一块离屏纹理，首次弹出与逐帧重绘都要整层刷新，
+            // 是唤入场动画掉帧的一个来源。
             isFocusableInTouchMode = true
             setViewTreeLifecycleOwner(this@EtaAssistantOverlayService)
             setViewTreeSavedStateRegistryOwner(this@EtaAssistantOverlayService)
@@ -1846,7 +1856,8 @@ internal class EtaAssistantOverlayService : Service(), LifecycleOwner, SavedStat
         history: List<AgentModelClient.ConversationMessage>,
     ): List<AgentModelClient.ConversationMessage> {
         val supplements = uiState.messages.filterIsInstance<UserMessageUi>()
-            .filter { it.id.startsWith("user-$runId-supplement-") }
+            // 与 AgentAppState 同一条约束：只补真正的 steer，占位类气泡（resume）入历史时没有被包裹。
+            .filter { it.id.startsWith("user-$runId-supplement-") && !it.isResumeAfterCompress() }
         if (supplements.isEmpty()) return emptyList()
         val known = history
             .filter { it.role.equals("user", ignoreCase = true) && it.turnId == runId }

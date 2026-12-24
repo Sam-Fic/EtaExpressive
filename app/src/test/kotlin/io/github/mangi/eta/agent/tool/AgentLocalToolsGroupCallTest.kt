@@ -229,8 +229,8 @@ class AgentLocalToolsGroupCallTest {
                 .map { receipt.getJSONArray("tools").getString(it) }
             assertTrue("stat_file 应可经转发调用", "stat_file" in usable)
 
-            // 组回执按预算带参数文档：放得下就一次给全，放不下的只留名字（docs_omitted）。
-            // 任何情况下都不得超预算——超了会被工具结果上限拦腰截断，截断的 schema 比没有更糟。
+            // 组加载只有组名、没有相关性信号，所以是全有或全无：整组装得下就带全部文档，
+            // 装不下就整段不附（只列名字），由模型按真正要用的工具名批量取。
             val receiptDocs = receipt.optJSONArray("tool_docs")
             val documented = receiptDocs?.let { array ->
                 (0 until array.length()).map { array.getJSONObject(it).getString("name") }
@@ -238,9 +238,10 @@ class AgentLocalToolsGroupCallTest {
             val omitted = receipt.optJSONArray("docs_omitted")?.let { array ->
                 (0 until array.length()).map { array.getString(it) }
             }.orEmpty()
+            assertTrue("组加载不能只附部分文档再把剩下的塞进 docs_omitted", omitted.isEmpty())
             assertTrue(
-                "回执里的每个可用工具要么带文档，要么列进 docs_omitted",
-                usable.all { it in documented || it in omitted },
+                "要么整组文档都给，要么一条都不给",
+                receiptDocs == null || usable.all { it in documented },
             )
             if (receiptDocs != null) {
                 assertTrue(
@@ -259,6 +260,41 @@ class AgentLocalToolsGroupCallTest {
             assertTrue(statFile.getString("description").isNotEmpty())
             val required = statFile.getJSONObject("parameters").getJSONArray("required")
             assertTrue((0 until required.length()).any { required.getString(it) == "path" })
+        } finally {
+            tools.close()
+        }
+    }
+
+    /**
+     * 真实组的加载回执按原文计长：超过工具结果入历史上限会被头尾截断，
+     * schema 拦腰断裂比不附文档更糟（模型会照残缺参数发必然失败的调用）。
+     * 组加载只有组名，所以要么整组装下、要么整段不附——不能出现半份名单带半份文档。
+     */
+    @Test fun everyOpenableGroupReceiptStaysWithinHistoryCap() {
+        val tools = tools()
+        try {
+            var opened = 0
+            AgentToolGroups.deferredGroups.forEach { group ->
+                val content = tools.execute(
+                    AgentModelClient.ToolCall(
+                        "cap-${group.id}",
+                        AgentToolGroupCatalog.USE_GROUP,
+                        JSONObject().put("group", group.id).toString(),
+                    ),
+                ).content
+                val receipt = JSONObject(content)
+                if (!receipt.optBoolean("ok")) return@forEach
+                opened += 1
+                assertTrue(
+                    "${group.id} 组回执 ${content.length} 超过历史上限",
+                    content.length <= AgentToolDocsBudget.HISTORY_CAP,
+                )
+                assertFalse(
+                    "${group.id} 组只附了部分文档：要么全给，要么整段不给",
+                    receipt.has("docs_omitted"),
+                )
+            }
+            assertTrue("测试环境至少要能打开一个延迟组，否则本用例空跑", opened > 0)
         } finally {
             tools.close()
         }

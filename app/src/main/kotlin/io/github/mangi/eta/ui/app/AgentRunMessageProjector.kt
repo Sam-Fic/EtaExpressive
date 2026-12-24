@@ -6,6 +6,7 @@ import io.github.mangi.eta.agent.dispatch.AgentDispatchReport
 import io.github.mangi.eta.agent.media.AgentToolMediaPreviews
 import io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy
 import io.github.mangi.eta.agent.runtime.AgentEvent
+import io.github.mangi.eta.agent.tool.CalendarEventLinks
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.incrementalSnapshot
 import io.github.mangi.eta.ui.model.mapPreservingSnapshot
@@ -651,6 +652,9 @@ internal class AgentRunMessageProjector(
                     resultSummary = event.resultSummary,
                     imageCount = event.imageCount,
                     resultDetail = event.resultDetail,
+                    // 当次事件 resultDetail 带原文时提取日程 ID 与标题；重放脱敏归档拿不到原文时保留已存项。
+                    calendarEvents = CalendarEventLinks.extractEvents(event.name, event.resultDetail)
+                        .ifEmpty { message.calendarEvents },
                     mediaPreviews = AgentToolMediaPreviews.decode(event.mediaPreviewsJson),
                     // 敏感工具的事件里本来就带着原文（供当次查看），是否落库由会话存储层决定；
                     // 记录里没有原文时才需要用一句话解释「为什么只剩一句完成」。

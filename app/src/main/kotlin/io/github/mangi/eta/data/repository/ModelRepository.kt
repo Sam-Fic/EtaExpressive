@@ -150,6 +150,11 @@ internal object ModelRepository {
             }
 
             val existing = currentModels(providerId)
+            // API Key 目录只增不减：远端不再返回的自动导入条目保留成 REMOTE_STALE，
+            // 由管理页标注「远端已下架」。账号目录（OAuth）是权威快照，仍按旧规则删除。
+            val retainMissing = !ProviderAuthModes.isOAuth(
+                requireNotNull(ProviderRepository.providerById(providerId)) { "Provider 不存在" }.authMode
+            )
             val consumed = mutableSetOf<String>()
             val merged = buildList {
                 existing.forEach { stored ->
@@ -172,11 +177,18 @@ internal object ModelRepository {
                                     visionOverride = stored.visionOverride,
                                     reasoningCapabilitiesOverride = stored.reasoningCapabilitiesOverride,
                                     preferredReasoningEffort = stored.preferredReasoningEffort,
-                                    source = stored.source,
+                                    // 远端重新返回即恢复成 REMOTE，手工来源保持不变。
+                                    source = if (stored.source == ModelSource.MANUAL) {
+                                        ModelSource.MANUAL
+                                    } else {
+                                        ModelSource.REMOTE
+                                    },
                                     createdAt = stored.createdAt,
                                 )
                             )
                         }
+                        retainMissing && stored.source == ModelSource.REMOTE ->
+                            add(stored.copy(source = ModelSource.REMOTE_STALE))
                         stored.source != ModelSource.REMOTE -> add(stored)
                     }
                 }
@@ -197,14 +209,18 @@ internal object ModelRepository {
 
             ProviderRepository.replaceModels(providerId, merged)
             ProviderRepository.repairSelection()
+            val newlyMissing = existing.count { stored ->
+                stored.source == ModelSource.REMOTE &&
+                    stored.modelId.normalizedModelId() !in remoteByKey
+            }
             RemoteModelSyncResult(
                 applied = true,
                 fetchedCount = remoteByKey.size,
                 addedCount = merged.count { model -> existing.none { it.id == model.id } },
-                removedCount = existing.count { stored ->
-                    stored.source == ModelSource.REMOTE &&
-                        stored.modelId.normalizedModelId() !in remoteByKey
-                },
+                // removedCount 只统计真正被删掉的条目（OAuth 账号目录）；API Key 路径恒为 0。
+                removedCount = if (retainMissing) 0 else newlyMissing,
+                // 本次新下架数：此前是 REMOTE、这次远端目录不再返回。已标记过的 STALE 不重复计数。
+                missingCount = if (retainMissing) newlyMissing else 0,
             )
         }
 
@@ -263,5 +279,8 @@ internal data class RemoteModelSyncResult(
     val applied: Boolean,
     val fetchedCount: Int = 0,
     val addedCount: Int = 0,
+    /** 真正被删掉的条目（仅 OAuth 账号目录）。 */
     val removedCount: Int = 0,
+    /** 本次新标记为远端已下架、但仍保留在本地的条目（仅 API Key 目录）。 */
+    val missingCount: Int = 0,
 )

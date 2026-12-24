@@ -38,6 +38,11 @@ internal class EtaVoiceInteractionSession(context: Context) : VoiceInteractionSe
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        // 安全锁屏：改由状态气泡 Activity 承载（会话进程同 UID 直起主进程 Activity）。命中即收起会话。
+        if (AssistantKeyguardGate.route(context)) {
+            hide()
+            return
+        }
         if (!EtaAssistantOverlayService.show(context)) {
             // 会话进程没有前台身份时 startService 会被后台启动限制拒绝（Android 12+）。
             // 透明桥 Activity 能先取得前台身份，再由它启动同一个浮窗服务。

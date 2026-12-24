@@ -8,6 +8,7 @@ import io.github.mangi.eta.agent.model.AgentConversationCodec
 import io.github.mangi.eta.agent.model.AgentContextCompactor
 import io.github.mangi.eta.agent.model.AgentSensitiveToolPolicy
 import io.github.mangi.eta.agent.media.AgentToolMediaPreviews
+import io.github.mangi.eta.agent.tool.CalendarEventLinks
 import io.github.mangi.eta.agent.model.AgentTurnIdentity
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.agent.model.ConversationCheckpointTooLargeException
@@ -176,6 +177,7 @@ internal object AgentConversationStore {
                         folderId = folderIds[id].orEmpty(),
                         isPinned = id in pinnedIds,
                         hasCompletionMarker = id in completionMarkerIds,
+                        pureChat = state.pureChat,
                         providerId = state.providerId,
                         modelId = state.modelId,
                         assistantId = state.assistantId,
@@ -203,8 +205,8 @@ internal object AgentConversationStore {
                     dao.updateConversationMetadata(metadata.map { row ->
                         ConversationMetadata(row.id, row.title, row.thinkingEnabled, row.reasoningEffort,
                             row.appliedRuntimeRunIdsJson, row.createdAt, row.updatedAt, row.folderId,
-                            row.isPinned, row.hasCompletionMarker, row.providerId, row.modelId, row.assistantId,
-                            row.deletedAt)
+                            row.isPinned, row.hasCompletionMarker, row.pureChat, row.providerId, row.modelId,
+                            row.assistantId, row.deletedAt)
                     })
                     dao.deleteState()
                     for ((conversationId, state) in sorted) {
@@ -501,6 +503,7 @@ internal object AgentConversationStore {
             providerId = if (conversation.providerId.isBlank() && conversation.modelId.isBlank()) fallbackProviderId else conversation.providerId,
             modelId = if (conversation.providerId.isBlank() && conversation.modelId.isBlank()) fallbackModelId else conversation.modelId,
             assistantId = conversation.assistantId,
+            pureChat = conversation.pureChat,
             livePromptTokens = receipt?.inputTokens,
             contextBudgetReceiptTokens = receipt?.takeIf {
                 io.github.mangi.eta.ui.model.RequestOverheadCalibration.hasUsableBaseline(
@@ -753,6 +756,9 @@ internal object AgentConversationStore {
                     mediaJson = if (sensitive) AgentToolMediaPreviews.EMPTY
                     else AgentToolMediaPreviews.encodePreviews(mediaPreviews),
                     imageCount = imageCount,
+                    // TYPE_TOOL 的 tools_json 原本恒为 "[]"：借它落库日程跳转引用（仅事件 ID 与短标题），
+                    // 无需新增 Room 列，敏感工具的 resultDetail 仍按上面策略清空。
+                    toolsJson = CalendarEventLinks.encodeEvents(calendarEvents),
                 )
             }
 
@@ -852,6 +858,7 @@ internal object AgentConversationStore {
                 mediaPreviews = AgentToolMediaPreviews.decode(mediaJson),
                 detailsWithheld = AgentSensitiveToolPolicy.isSensitive(toolName.orEmpty()) &&
                     argumentsDetail.isNullOrBlank() && resultDetail.isNullOrBlank(),
+                calendarEvents = CalendarEventLinks.decodeEvents(toolsJson),
             )
 
             TYPE_TOOL_SUMMARY -> ToolSummaryMessageUi(

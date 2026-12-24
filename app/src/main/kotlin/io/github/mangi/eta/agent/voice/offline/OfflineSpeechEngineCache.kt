@@ -295,19 +295,37 @@ internal data class AcquiredSpeechEngine(
 
 private fun createEngine(model: SpeechModelCatalog.Model, dir: File): CachedSpeechEngine {
     val key = model.engineKey()
-    return when (model.engine) {
-        SpeechModelCatalog.Engine.ONNX_OFFLINE_SENSE_VOICE -> {
-            fun path(name: String) = File(dir, name).absolutePath
-            CachedBatchEngine(
-                key,
-                SenseVoiceEngine(
-                    model = path(SpeechModelCatalog.SENSE_VOICE_MODEL),
-                    tokens = path(SpeechModelCatalog.TOKENS),
-                    vadModel = path(SpeechModelCatalog.SILERO_VAD),
-                ),
-            )
+    // JNI 运行库缺失 / 与当前 ABI 不匹配时，首次触碰引擎类会在静态初始化里抛
+    // UnsatisfiedLinkError（属 LinkageError，不是 Exception）。若直接放行，唤醒即听写、
+    // 语音对话、预热的协程都只兜 Exception，Error 会逃出协程直接把整个进程崩掉——
+    // 表现就是助手浮窗「弹一下就没」（真机 5.8.0 实测：缺 libsherpa-onnx-jni.so 时
+    // 浮窗挂出~300ms 后进程 FATAL）。这里在唯一的原生装载边界统一降级成普通异常，
+    // 交由上层按既有失败态提示，浮窗与进程都保住。
+    return runCatching {
+        when (model.engine) {
+            SpeechModelCatalog.Engine.ONNX_OFFLINE_SENSE_VOICE -> {
+                fun path(name: String) = File(dir, name).absolutePath
+                CachedBatchEngine(
+                    key,
+                    SenseVoiceEngine(
+                        model = path(SpeechModelCatalog.SENSE_VOICE_MODEL),
+                        tokens = path(SpeechModelCatalog.TOKENS),
+                        vadModel = path(SpeechModelCatalog.SILERO_VAD),
+                    ),
+                )
+            }
+            else -> CachedStreamingEngine(key, createStreamingEngine(model, dir))
         }
-        else -> CachedStreamingEngine(key, createStreamingEngine(model, dir))
+    }.getOrElse { error ->
+        if (error is LinkageError) {
+            AndroidAgentLogger.warnThrottled("offline_speech_engine_linkage_missing") {
+                "On-device speech native library unavailable, type=${error.javaClass.simpleName}"
+            }
+            // message 留空：UI 侧按 error.message ?: 本地化失败文案 回退，避免把英文异常串
+            // 直接弹给中文用户；真正的诊断信息走上面的日志。
+            throw IllegalStateException(null, error)
+        }
+        throw error
     }
 }
 

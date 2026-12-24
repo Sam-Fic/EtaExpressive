@@ -278,6 +278,51 @@ class EtaDatabaseMigrationTest {
     }
 
     @Test
+    fun migration45To46AddsPureChatColumnIdempotently() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val databaseName = "migration-45-46-${UUID.randomUUID()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(databaseName)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(45) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {
+                            db.execSQL(
+                                "CREATE TABLE conversations (" +
+                                    "id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, " +
+                                    "thinking_enabled INTEGER NOT NULL, reasoning_effort TEXT NOT NULL DEFAULT 'default')",
+                            )
+                            db.execSQL(
+                                "INSERT INTO conversations (id, title, thinking_enabled, reasoning_effort) " +
+                                    "VALUES ('conv-keep', '保留的会话', 0, 'default')",
+                            )
+                        }
+
+                        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    },
+                )
+                .build(),
+        )
+        try {
+            val db = helper.writableDatabase
+            EtaDatabase.MIGRATION_45_46.migrate(db)
+            // 第二次必须是空操作：迁移带 tableHasColumn 守卫，脏工作树重复执行不炸。
+            EtaDatabase.MIGRATION_45_46.migrate(db)
+            db.query(
+                "SELECT title, pure_chat FROM conversations WHERE id = 'conv-keep'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("保留的会话", cursor.getString(0))
+                // 老数据默认 Agent 模式：新列必须落 0，而不是 NULL。
+                assertEquals(0, cursor.getInt(1))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migration44To45AddsDurationColumnIdempotently() {
         val context = RuntimeEnvironment.getApplication() as Context
         val databaseName = "migration-44-45-${UUID.randomUUID()}.db"
