@@ -56,20 +56,36 @@ internal class AgentInvalidToolArgumentsGuard {
      * 升级为「先读参数文档」的强提示，永不设置 [stopMessage]。同工具一次成功调用
      * 会清掉它的桶。
      */
-    fun rejectRedactedPlaceholder(toolName: String): Rejection {
+    fun rejectRedactedPlaceholder(
+        toolName: String,
+        parameterHint: String? = null,
+        deferredGroupId: String? = null,
+    ): Rejection {
         val key = toolName.trim().ifBlank { "tool_call" }
         val count = ((redactedPlaceholderHints[key] ?: 0) + 1).coerceAtMost(MAX_REDACTED_PLACEHOLDER_HINTS)
         redactedPlaceholderHints[key] = count
+        val paramClause = parameterHint?.takeIf { it.isNotBlank() }?.let { " 本工具参数字段：$it。" }.orEmpty()
         val message = if (count >= MAX_REDACTED_PLACEHOLDER_HINTS) {
+            val recoveryStep = if (deferredGroupId != null) {
+                "请先调用 tools_use_group(group=$deferredGroupId, tool=$key) 读取该工具的参数文档，" +
+                    "再按文档重新构造 arguments；经 tool_call 转发时还要给出回执里列出的 name。"
+            } else {
+                "该工具已在当前能力目录中直接声明，请勿调用 tools_use_group；" +
+                    "直接按其 Schema 参数重新构造 arguments 并移除 redacted 键后再调用。"
+            }
             "工具 $key 的 arguments 已连续 $count 次是历史脱敏占位（{\"redacted\":true}）。" +
                 "本次调用未执行；占位不会计入参数硬停预算，但继续回传也永远不会成功。" +
-                "请先调用 tools_use_group(group=<所属组>, tool=$key) 读取该工具的参数文档，" +
-                "再按文档重新构造 arguments；经 tool_call 转发时还要给出回执里列出的 name。"
+                paramClause + recoveryStep
         } else {
+            val forwardClause = if (deferredGroupId != null) {
+                "（经 tool_call 转发的组工具还需给出回执里列出的 name）"
+            } else {
+                ""
+            }
             "工具 $key 的 arguments 是历史脱敏占位（{\"redacted\":true}），不是真实参数。" +
                 "敏感工具的参数只在执行它的回合内可见，之后在历史里一律显示为该占位。" +
                 "本次调用未执行；请不要照抄占位，按该工具的参数文档自行构造 arguments" +
-                "（经 tool_call 转发的组工具还需给出回执里列出的 name）。"
+                "$forwardClause。" + paramClause
         }
         return Rejection(REDACTED_PLACEHOLDER_CODE, message)
     }

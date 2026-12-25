@@ -84,4 +84,8 @@ internal fun AppRoute.frameDiagnosticPage(): FrameDiagnosticPage = when (this) {
     is AppRoute.RemoteAgentEditor -> FrameDiagnosticPage.Settings
     AppRoute.PickupCodes, AppRoute.PickupRules, AppRoute.PickupRuleWords -> FrameDiagnosticPage.Settings
     is AppRoute.PickupRuleBrand -> FrameDiagnosticPage.Settings
+    AppRoute.ScheduledTasks -> FrameDiagnosticPage.Settings
+    is AppRoute.ScheduledTaskDetail,
+    is AppRoute.ScheduledTaskEditor,
+    -> FrameDiagnosticPage.Settings
 }

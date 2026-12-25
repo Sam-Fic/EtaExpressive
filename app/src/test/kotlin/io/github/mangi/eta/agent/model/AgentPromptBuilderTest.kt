@@ -554,6 +554,92 @@ class AgentPromptBuilderTest {
         assertFalse("冗余的工具禁用话术应已删除", fast.contains("不要调用取时、屏幕、搜索等其它工具"))
     }
 
+    @Test
+    fun redactedHistoricalToolCallsAreFoldedIntoProseWithoutLeakingPlaceholderJson() {
+        val mixedCalls = """
+            [
+              {"id":"call_mem","type":"function","function":{"name":"memory_get","arguments":"{\"redacted\":true,\"note\":\"历史脱敏占位\"}"}},
+              {"id":"call_skills","type":"function","function":{"name":"skills_list","arguments":"{}"}}
+            ]
+        """.trimIndent()
+        val messages = AgentPromptBuilder.buildInitialMessages(
+            config = modelConfig("", terminalTools = false, browserTools = false),
+            prompt = "继续读取技能",
+            images = emptyList(),
+            history = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "帮我找回忆并看技能"),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant",
+                    content = "先查看相关上下文",
+                    toolCallsJson = mixedCalls,
+                ),
+                AgentModelClient.ConversationMessage(
+                    role = "tool",
+                    toolCallId = "call_mem",
+                    content = "[敏感工具参数与原始结果只在执行它的回合内可见]\n结构化字段：{\"ok\":true,\"event_id\":42}",
+                ),
+                AgentModelClient.ConversationMessage(
+                    role = "tool",
+                    toolCallId = "call_skills",
+                    content = """{"skills":["eta-demo"]}""",
+                ),
+                AgentModelClient.ConversationMessage(role = "assistant", content = "已找到"),
+            ),
+            skillContext = SkillContext.EMPTY,
+            rootAvailable = false,
+        )
+
+        val serialized = messages.toString()
+        assertFalse("脱敏占位 JSON 不得进入模型上下文", serialized.contains("\"redacted\""))
+        assertTrue("结构化锚点字段应随纯文本保留", serialized.contains("event_id"))
+        assertEquals(
+            // 与当前常驻前缀一致：屏幕组未打开时为 6 条 system（见上方同类断言）。
+            listOf("system", "system", "system", "system", "system", "system", "user", "assistant", "tool", "assistant", "user"),
+            messages.roles(),
+        )
+        val remainingCalls = messages.getJSONObject(7).getJSONArray("tool_calls")
+        assertEquals(1, remainingCalls.length())
+        assertEquals("skills_list", remainingCalls.getJSONObject(0).getJSONObject("function").getString("name"))
+        assertEquals("call_skills", messages.getJSONObject(8).getString("tool_call_id"))
+    }
+
+    @Test
+    fun pureRedactedHistoricalTurnBecomesPlainAssistantMessage() {
+        val redactedOnly = """
+            [{"id":"call_cal","type":"function","function":{"name":"search_calendar_events","arguments":"{\"redacted\":true}"}}]
+        """.trimIndent()
+        val messages = AgentPromptBuilder.buildInitialMessages(
+            config = modelConfig("", terminalTools = false, browserTools = false),
+            prompt = "下一步",
+            images = emptyList(),
+            history = listOf(
+                AgentModelClient.ConversationMessage(role = "user", content = "查日程"),
+                AgentModelClient.ConversationMessage(
+                    role = "assistant",
+                    content = "",
+                    toolCallsJson = redactedOnly,
+                ),
+                AgentModelClient.ConversationMessage(
+                    role = "tool",
+                    toolCallId = "call_cal",
+                    content = "[敏感工具结果已省略]",
+                ),
+            ),
+            skillContext = SkillContext.EMPTY,
+            rootAvailable = false,
+        )
+
+        val serialized = messages.toString()
+        assertFalse(serialized.contains("\"redacted\""))
+        assertEquals(
+            listOf("system", "system", "system", "system", "system", "system", "user", "assistant", "user"),
+            messages.roles(),
+        )
+        val assistantMsg = messages.getJSONObject(7)
+        assertFalse(assistantMsg.has("tool_calls"))
+        assertTrue(assistantMsg.getString("content").contains("search_calendar_events"))
+    }
+
     /**
      * 首次派发时随回执下发、只有续跑/压缩后才回到前缀的结果解读规则。挑这几句是因为它们各自代表一类：
      * 后台继续语义、显式暂停不被覆盖、不许把「派发成功」当完成、分页取回、completed 的验收要求、

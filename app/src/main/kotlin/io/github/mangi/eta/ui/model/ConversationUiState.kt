@@ -20,6 +20,12 @@ data class ConversationPaneUiState(
  */
 const val DISPATCH_CONSOLE_CONVERSATION_ID: String = "dispatch-console"
 
+/**
+ * DOT 主动日程伴侣专属会话的稳定 id（与 `ProactiveCompanion.CONVERSATION_ID` 同值）。
+ * 侧栏中按系统级专属条目高亮显示、置顶并受不可删除保护。
+ */
+const val PROACTIVE_COMPANION_CONVERSATION_ID: String = "companion_proactive_dot"
+
 @Immutable
 data class ConversationFolderUi(
     val id: String,
@@ -51,6 +57,8 @@ data class ConversationSummaryUi(
     val isDispatchManaged: Boolean = false,
     /** 调度台本体：侧栏中的系统级条目，不可删除、置顶强制成立。 */
     val isDispatchConsole: Boolean = false,
+    /** DOT 主动日程伙伴专属会话：侧栏高亮显示、置顶且不可删除。 */
+    val isProactiveCompanion: Boolean = false,
     val folderId: String? = null,
     // Captured with timeLabel; consumers must not classify it using a live clock.
     val isToday: Boolean = false,
@@ -69,13 +77,15 @@ const val UNCATEGORIZED_FOLDER_ID: String = "\$uncategorized"
 
 /**
  * null = 「聊天」tab：包含所有对话（含调度台系统条目）；[UNCATEGORIZED_FOLDER_ID] = 未分类：
- * 仅未归入文件夹的普通会话（调度台是系统级条目，不参与分类，不进未分类组）；
+ * 仅未归入文件夹的普通会话（调度台/日程伙伴是系统级条目，不参与分类，不进未分类组）；
  * 其余为具体文件夹 id：仅该文件夹下的对话。
  */
 fun List<ConversationSummaryUi>.filterForFolder(selectedFolderId: String?): List<ConversationSummaryUi> =
     when (selectedFolderId) {
         null -> this
-        UNCATEGORIZED_FOLDER_ID -> filter { it.folderId.isNullOrBlank() && !it.isDispatchConsole }
+        UNCATEGORIZED_FOLDER_ID -> filter {
+            it.folderId.isNullOrBlank() && !it.isDispatchConsole && !it.isProactiveCompanion
+        }
         else -> filter { it.folderId == selectedFolderId }
     }
 

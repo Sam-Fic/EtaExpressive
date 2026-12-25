@@ -97,6 +97,9 @@ private val appRouteTypes: List<KClass<out AppRoute>> = listOf(
     AppRoute.PickupRules::class,
     AppRoute.PickupRuleBrand::class,
     AppRoute.PickupRuleWords::class,
+    AppRoute.ScheduledTasks::class,
+    AppRoute.ScheduledTaskDetail::class,
+    AppRoute.ScheduledTaskEditor::class,
 )
 
 /** 显式登记表的类型集合（容器兜底用；O(1) 判重，避免每次重组线性扫描 66 项）。 */

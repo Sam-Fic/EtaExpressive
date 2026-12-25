@@ -288,10 +288,15 @@ internal object MiuiIslandFocus {
      * 后台重探旧版焦点协议：应用启动（EtaApp）预热一次，此后每次 run 开始重探——
      * 用户可能随时在系统设置里开关「焦点通知」权限，进程内不能久缓存探测结果。
      */
-    fun warmUpProbeAsync(context: Context) {
+    fun warmUpProbeAsync(context: Context, onUpdated: (() -> Unit)? = null) {
         if (Build.VERSION.SDK_INT >= 36 || !isXiaomiDevice()) return
         val appContext = context.applicationContext
-        probeExecutor.execute { legacyFocusProtocol = probeFocusProtocol(appContext) }
+        probeExecutor.execute {
+            val previous = legacyFocusProtocol
+            val next = probeFocusProtocol(appContext)
+            legacyFocusProtocol = next
+            if (next != previous) onUpdated?.invoke()
+        }
     }
 
     /**

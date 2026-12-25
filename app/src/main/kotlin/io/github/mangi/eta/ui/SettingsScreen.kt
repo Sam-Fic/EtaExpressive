@@ -477,6 +477,14 @@ internal fun SettingsScreen(
                         leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.PICKUP_CODES)) },
                         onClick = { onNavigate(AppRoute.PickupCodes) })
                 }
+
+                row(key = SettingsKeys.SCHEDULED_TASKS) {
+                    EtaClickableRow(
+                        title = stringResource(R.string.settings_scheduled_tasks_title),
+                        leading = { PreferenceIcon(icon = SettingsIcons.of(SettingsKeys.SCHEDULED_TASKS)) },
+                        onClick = { onNavigate(AppRoute.ScheduledTasks) },
+                    )
+                }
             }
 
             // ── 通用 ────────────────────────────────────────────────────

@@ -82,6 +82,8 @@ internal object AgentPromptBuilder {
         entryScreenFallback: Boolean = false,
         /** 「添加日程」快速路径：用一条专用短系统约束替换全部常驻规则。 */
         calendarFastTask: Boolean = false,
+        /** 定时任务 / DOT 主动规划运行态系统指导；非空时作为独立 system 消息注入。 */
+        scheduledTaskGuidance: String = "",
         /**
          * 历史里是否已有压缩摘要；决定 [COMPACTION_RETRIEVAL_RULE] 是否下发。
          *
@@ -111,6 +113,7 @@ internal object AgentPromptBuilder {
             screenObservationRule = screenObservationRule,
             entryScreenFallback = entryScreenFallback,
             calendarFastTask = calendarFastTask,
+            scheduledTaskGuidance = scheduledTaskGuidance,
             hasCompactedHistory = hasCompactedHistory,
             onPromptSections = onPromptSections,
         )
@@ -121,56 +124,146 @@ internal object AgentPromptBuilder {
     }
 
     /**
-     * 端侧动作模型只从独立入口使用，不属于当前对话模型的能力。
-     * 旧会话可能残留 `device_actions` 的工具往返；这里在组装上下文时剔除调用与结果，
-     * 避免其他模型从历史中推断出该工具存在并再次尝试调用。
+     * 组装历史消息时做两类模型侧净化（不改动 Room 持久历史与 UI 卡片）：
+     * 1. 端侧动作模型只从独立入口使用，剔除旧会话残留的 `device_actions` 工具往返；
+     * 2. 已被持久层脱敏（`{"redacted":true}`）的历史敏感工具调用：不再把占位 JSON 放进
+     *    `tool_calls` 发给模型——否则模型会把历史 `tool_calls` 里的 `{"redacted":true}` 当成
+     *    参数示例照抄到 `skills_read` 等后续调用中。这里将其与配对 `tool` 结果（保留其中的
+     *    结构化字段摘要）折叠进助手纯文本记录，避免模型见到脱敏 JSON 形态。
      */
     private fun appendHistoryForModel(
         history: List<AgentModelClient.ConversationMessage>,
         target: JSONArray,
     ) {
         val retiredCallIds = mutableSetOf<String>()
+        val redactedCallIds = mutableSetOf<String>()
         var hasRetiredCall = false
+        var hasRedactedCall = false
         for (item in history) {
             val calls = item.toolCallsJson.toolCallsOrNull() ?: continue
             for (index in 0 until calls.length()) {
                 val call = calls.optJSONObject(index) ?: continue
-                if (call.optJSONObject("function")?.optString("name") != RETIRED_ON_DEVICE_ACTION_TOOL) continue
-                hasRetiredCall = true
-                call.optString("id").takeIf(String::isNotBlank)?.let(retiredCallIds::add)
+                val fn = call.optJSONObject("function") ?: continue
+                val callId = call.optString("id").takeIf(String::isNotBlank)
+                val name = fn.optString("name")
+                val args = fn.optString("arguments")
+                if (name == RETIRED_ON_DEVICE_ACTION_TOOL) {
+                    hasRetiredCall = true
+                    callId?.let(retiredCallIds::add)
+                } else if (AgentConversationCodec.isRedactedArgumentsPlaceholder(args)) {
+                    hasRedactedCall = true
+                    callId?.let(redactedCallIds::add)
+                }
             }
         }
-        if (!hasRetiredCall) {
+        if (!hasRetiredCall && !hasRedactedCall) {
             history.forEach { item -> target.appendHistoryMessage(item) }
             return
         }
+        val redactedToolSummaries = if (redactedCallIds.isEmpty()) {
+            emptyMap()
+        } else {
+            buildMap {
+                for (item in history) {
+                    if (item.role == "tool" && item.toolCallId in redactedCallIds) {
+                        put(item.toolCallId, summarizeRedactedToolResult(item.content))
+                    }
+                }
+            }
+        }
         for (item in history) {
-            if (item.role == "tool" && item.toolCallId in retiredCallIds) continue
+            if (item.role == "tool" && (item.toolCallId in retiredCallIds || item.toolCallId in redactedCallIds)) {
+                continue
+            }
             val calls = item.toolCallsJson.toolCallsOrNull()
             if (calls == null) {
                 target.appendHistoryMessage(item)
                 continue
             }
             val keptCalls = JSONArray()
+            val foldedNotes = mutableListOf<String>()
             var removedCall = false
             for (index in 0 until calls.length()) {
                 val call = calls.optJSONObject(index) ?: continue
-                if (call.optJSONObject("function")?.optString("name") == RETIRED_ON_DEVICE_ACTION_TOOL) {
-                    removedCall = true
-                } else {
-                    keptCalls.put(call)
+                val fn = call.optJSONObject("function")
+                val name = fn?.optString("name").orEmpty()
+                val args = fn?.optString("arguments").orEmpty()
+                val callId = call.optString("id")
+                when {
+                    name == RETIRED_ON_DEVICE_ACTION_TOOL -> {
+                        removedCall = true
+                    }
+                    AgentConversationCodec.isRedactedArgumentsPlaceholder(args) -> {
+                        removedCall = true
+                        val toolLabel = name.ifBlank { "敏感工具" }
+                        val resultNote = callId.takeIf(String::isNotBlank)
+                            ?.let { redactedToolSummaries[it] }
+                            ?.takeIf(String::isNotBlank)
+                        foldedNotes += buildString {
+                            append("[历史已执行工具 ").append(toolLabel)
+                            append("（参数与原始输出因隐私已脱敏省略；如需再次调用请按该工具 Schema 填写真实参数）")
+                            resultNote?.let { append("：").append(it) }
+                            append(']')
+                        }
+                    }
+                    else -> keptCalls.put(call)
                 }
             }
             if (!removedCall) {
                 target.appendHistoryMessage(item)
                 continue
             }
-            // 只有端侧动作且没有正文的 assistant 轮次整体丢弃；其余消息保留正文与其它工具调用。
-            if (keptCalls.length() == 0 && item.content.isBlank() && item.contentJson.isBlank()) continue
-            target.appendHistoryMessage(
-                item.copy(toolCallsJson = keptCalls.takeIf { it.length() > 0 }?.toString().orEmpty()),
-            )
+            if (foldedNotes.isEmpty()) {
+                // 只有端侧动作且没有正文的 assistant 轮次整体丢弃；其余消息保留正文与其它工具调用。
+                if (keptCalls.length() == 0 && item.content.isBlank() && item.contentJson.isBlank()) continue
+                target.appendHistoryMessage(
+                    item.copy(toolCallsJson = keptCalls.takeIf { it.length() > 0 }?.toString().orEmpty()),
+                )
+            } else {
+                val noteBlock = foldedNotes.joinToString("\n")
+                val updated = appendTextNoteToHistoryItem(item, noteBlock).copy(
+                    toolCallsJson = keptCalls.takeIf { it.length() > 0 }?.toString().orEmpty(),
+                )
+                target.appendHistoryMessage(updated)
+            }
         }
+    }
+
+    private fun summarizeRedactedToolResult(rawContent: String): String {
+        val trimmed = rawContent.trim()
+        if (trimmed.isEmpty()) return ""
+        val structuredMarker = "结构化字段："
+        val markerIdx = trimmed.indexOf(structuredMarker)
+        if (markerIdx >= 0) {
+            return trimmed.substring(markerIdx).replace("redacted", "").take(300)
+        }
+        if (trimmed.contains("敏感工具") || trimmed.contains("redacted", ignoreCase = true)) {
+            return ""
+        }
+        return trimmed.take(180)
+    }
+
+    private fun appendTextNoteToHistoryItem(
+        item: AgentModelClient.ConversationMessage,
+        noteBlock: String,
+    ): AgentModelClient.ConversationMessage {
+        if (item.contentJson.isNotBlank()) {
+            val array = runCatching { JSONArray(item.contentJson) }.getOrNull()
+            if (array != null) {
+                val updated = JSONArray(array.toString()).put(
+                    JSONObject().put("type", "text").put("text", noteBlock),
+                )
+                return item.copy(contentJson = updated.toString())
+            }
+            val merged = listOf(AgentConversationCodec.textContent(item).trim(), noteBlock)
+                .filter { it.isNotEmpty() }
+                .joinToString("\n\n")
+            return item.copy(content = merged, contentJson = "")
+        }
+        val merged = listOf(item.content.trim(), noteBlock)
+            .filter { it.isNotEmpty() }
+            .joinToString("\n\n")
+        return item.copy(content = merged)
     }
 
     private fun JSONArray.appendHistoryMessage(item: AgentModelClient.ConversationMessage) {
@@ -356,6 +449,8 @@ internal object AgentPromptBuilder {
          * 又会与专用规则冲突；更短的 system 前缀也直接降低首字延迟。
          */
         calendarFastTask: Boolean = false,
+        /** 定时任务 / DOT 主动规划运行态系统指导。 */
+        scheduledTaskGuidance: String = "",
         /**
          * 历史里是否已有压缩摘要；决定 [COMPACTION_RETRIEVAL_RULE] 是否下发。
          *
@@ -481,6 +576,10 @@ internal object AgentPromptBuilder {
         // 语音「创建屏幕日程」预设：直接把请求发起时刻的真实系统时间写进提示，
         // 模型可一步换算相对日期并调用创建工具，省掉「先取时间」的一次往返。
         presetRunAt?.let { emit("preset_time", presetRunAtRule(it)) }
+        // 定时任务 / DOT 主动规划：注入无人值守运行契约、高自主日历审计协议与任务 Memo。
+        if (scheduledTaskGuidance.isNotBlank()) {
+            emit("scheduled_task_guidance", scheduledTaskGuidance)
+        }
         // 唤起即屏幕上下文（助手弹窗）：用户指令依赖其当前屏幕内容且消息未附图，引导模型
         // 一步到位拿到画面，省一次「解锁屏幕组 → 观察」的往返。入口已备好截图时优先
         // view_entry_screenshot（不重新截屏）；否则退回 observe_screen 带截图。

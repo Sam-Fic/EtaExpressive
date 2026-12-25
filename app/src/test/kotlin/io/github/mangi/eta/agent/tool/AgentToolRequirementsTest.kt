@@ -21,7 +21,8 @@ class AgentToolRequirementsTest {
         val closed = catalog(root = true, virtualDisplay = true, openedGroups = emptySet())
         val opened = catalog(root = true, virtualDisplay = true)
         val entryScreenFallback = catalog(root = true, virtualDisplay = true, entryScreenFallback = true)
-        val covered = closed.names() + opened.names() + entryScreenFallback.names()
+        val scheduledRun = catalog(root = true, virtualDisplay = true, scheduledTaskRunTools = true)
+        val covered = closed.names() + opened.names() + entryScreenFallback.names() + scheduledRun.names()
         assertEquals(AgentToolRequirements.toolNames, covered)
         assertTrue("view_entry_screenshot" in entryScreenFallback.names())
         assertFalse("view_entry_screenshot" in opened.names())
@@ -103,9 +104,12 @@ class AgentToolRequirementsTest {
         virtualDisplay: Boolean = false,
         openedGroups: Set<String> = AgentToolGroups.allIds,
         entryScreenFallback: Boolean = false,
+        scheduledTaskRunTools: Boolean = false,
     ) = AgentToolCatalog.build(
         terminalTools = true, browserTools = true,
         deviceTools = true, personalTools = true, dispatchTools = true,
+        scheduledTasksManage = !scheduledTaskRunTools,
+        scheduledTaskRunTools = scheduledTaskRunTools,
         skillGitHubDiscovery = true, skillGitHubInstall = true, memoryTools = true,
         capabilities = AgentToolCapabilities(rootAvailable = root, virtualDisplay = virtualDisplay),
         openedToolGroups = openedGroups,

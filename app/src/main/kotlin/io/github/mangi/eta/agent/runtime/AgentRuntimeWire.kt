@@ -40,6 +40,9 @@ internal object AgentRuntimeWire {
     /** 调度台派发：handoff.payload 携带 [io.github.mangi.eta.agent.dispatch.AgentDispatchPayload]。 */
     const val ETA_DISPATCH_HANDOFF_SOURCE = "eta_dispatch"
 
+    /** 定时任务与 DOT 主动规划：handoff.payload 携带 ScheduledTaskRunContext JSON。 */
+    const val ETA_SCHEDULED_HANDOFF_SOURCE = "eta_scheduled"
+
     internal class PayloadTooLargeException(sizeBytes: Int) : IllegalArgumentException(
         "Agent Runtime 请求元数据过大（$sizeBytes bytes）；请缩短输入或会话历史后重试"
     )

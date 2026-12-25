@@ -332,7 +332,9 @@ internal object AgentCompletionNotifier {
                     null
                 }
             LiveActivityStyle.COLOROS_FLUID ->
-                if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA) {
+                if (Build.VERSION.SDK_INT >= 36 &&
+                    Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA
+                ) {
                     style
                 } else {
                     Log.w(TAG, "岛呈现跳过：低于 Android 16.0 style=$style")
@@ -368,6 +370,7 @@ internal object AgentCompletionNotifier {
         useProgressStyle: Boolean,
     ) {
         if (style == LiveActivityStyle.COLOROS_FLUID &&
+            Build.VERSION.SDK_INT >= 36 &&
             Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA
         ) {
             if (useProgressStyle) {

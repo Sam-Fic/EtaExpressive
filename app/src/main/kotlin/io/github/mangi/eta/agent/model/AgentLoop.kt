@@ -1619,7 +1619,7 @@ internal class AgentLoop(
             AgentSensitiveToolPolicy.isSensitive(toolCall.name, toolCall.argumentsJson) &&
             AgentConversationCodec.isRedactedArgumentsPlaceholder(toolCall.argumentsJson)
         ) {
-            val hint = invalidToolArgumentsGuard.rejectRedactedPlaceholder(displayToolName(toolCall))
+            val hint = rejectRedactedPlaceholderHint(toolCall)
             return rejectedToolOutcome(round, toolCall, hint.code, hint.message)
         }
         // 已经真正执行过、但持续返回同一失败码的调用：第 maxFailures 次之后不再执行。
@@ -1692,7 +1692,7 @@ internal class AgentLoop(
             // 占位是持久化层的历史形态，不是模型构造的参数；单独计数、升级文案，
             // 不占 3 次参数硬停预算，避免一次跨 run 误读直接终止整轮并触发错误重连。
             if (AgentConversationCodec.isRedactedArgumentsPlaceholder(toolCall.argumentsJson)) {
-                val hint = invalidToolArgumentsGuard.rejectRedactedPlaceholder(toolCall.name)
+                val hint = rejectRedactedPlaceholderHint(toolCall)
                 return rejectedToolOutcome(
                     round = round,
                     toolCall = toolCall,
@@ -1824,6 +1824,23 @@ internal class AgentLoop(
      */
     private fun displayToolName(call: AgentModelClient.ToolCall): String =
         AgentSensitiveToolPolicy.resolveName(call.name, call.argumentsJson)
+
+    private fun rejectRedactedPlaceholderHint(
+        toolCall: AgentModelClient.ToolCall,
+    ): AgentInvalidToolArgumentsGuard.Rejection {
+        val resolvedName = displayToolName(toolCall)
+        val deferredGroupId = if (toolCall.name == AgentToolGroupCatalog.CALL) {
+            "<所属组>"
+        } else {
+            AgentToolGroups.groupOfTool(resolvedName)
+                ?.takeIf { AgentToolGroups.isDeferredTool(resolvedName) }
+        }
+        return invalidToolArgumentsGuard.rejectRedactedPlaceholder(
+            toolName = resolvedName,
+            parameterHint = toolCallValidator.parameterHint(toolCall.name),
+            deferredGroupId = deferredGroupId,
+        )
+    }
 
     private fun emitToolFinished(
         round: Int,

@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Search
@@ -97,6 +98,8 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import io.github.mangi.eta.ui.adaptive.LocalEtaSegmentedRowContainerColor
+import io.github.mangi.eta.ui.adaptive.LocalEtaSegmentedRowContentColor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1439,6 +1442,16 @@ private fun Material3ConversationRow(
                 ),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
+                val specialHighlight =
+                    (conversation.isProactiveCompanion || conversation.isDispatchConsole) && !selected
+                CompositionLocalProvider(
+                    LocalEtaSegmentedRowContainerColor provides if (specialHighlight) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else null,
+                    LocalEtaSegmentedRowContentColor provides if (specialHighlight) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else null,
+                ) {
                 EtaSegmentedRow(
                     selected = selected,
                     choiceRow = true,
@@ -1454,9 +1467,8 @@ private fun Material3ConversationRow(
                     modifier = Modifier.fillMaxWidth(),
                     leadingContent = if (conversation.isDispatchConsole) {
                         // 调度台是系统级条目：行首用专属图标区分，不靠标题匹配。
-                        // 颜色跟随行内容色（LocalContentColor）：未选中为常规内容色，选中行
-                        // 背景是 tertiaryContainer，图标自动取 onTertiaryContainer，不再出现
-                        // primary 画在容器色上的角色错配（浅色/深色/纯黑下都保持可读）。
+                        // 颜色跟随行内容色（LocalContentColor）：未选中为 onSecondaryContainer，
+                        // 选中行背景是 tertiaryContainer，图标自动取 onTertiaryContainer。
                         ({
                             Icon(
                                 imageVector = Icons.Rounded.Hub,
@@ -1464,7 +1476,14 @@ private fun Material3ConversationRow(
                                 modifier = Modifier.size(20.dp),
                             )
                         })
-                    } else if (conversation.isDispatchManaged) ({
+                    } else if (conversation.isProactiveCompanion) ({
+                        // DOT 主动日程伙伴专属会话：与调度台同款系统条目高亮层级。
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }) else if (conversation.isDispatchManaged) ({
                         // 派生会话标记：调度台所建或接续使用中（fork 出的副本不继承）。
                         Icon(
                             imageVector = Icons.Rounded.AccountTree,
@@ -1549,15 +1568,16 @@ private fun Material3ConversationRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                }
 
                 EtaMenuPopup(
                     expanded = showActionMenu,
                     onDismissRequest = { showActionMenu = false },
                 ) {
                     EtaMenuGroup(index = 0, count = 1) {
-                        // 调度台是系统条目：显示名固定，但重命名仍改真实标题；取消置顶、
+                        // 调度台与日程伙伴是系统条目：保留重命名/导出；取消置顶、
                         // 移动到分类与删除入口不提供（分类归属是普通会话的整理属性）。
-                        val systemEntry = conversation.isDispatchConsole
+                        val systemEntry = conversation.isDispatchConsole || conversation.isProactiveCompanion
                         val actionCount = if (systemEntry) 3 else 6
                         var actionIndex = 0
                         DrawerActionMenuItem(

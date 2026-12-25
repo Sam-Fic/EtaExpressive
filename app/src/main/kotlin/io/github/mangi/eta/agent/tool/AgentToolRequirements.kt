@@ -64,6 +64,11 @@ internal object AgentToolRequirements {
         // 调度台专用工具：只做会话查询与任务派发，不触达设备。名字与目录保持单一出处，
         // 漏登记会在目录投影时抛 IllegalArgumentException，导致调度台 run 在首次请求前就失败。
         register(RootRequirement.NONE, *AgentDispatchToolCatalog.TOOL_NAMES.toTypedArray())
+        // 定时任务与 DOT 主动提醒工具：仅读写自有 JSON 存储与调度闹钟，无 Root 需求。
+        register(
+            RootRequirement.NONE,
+            *io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.allNames.toTypedArray(),
+        )
         register(
             RootRequirement.PARTIAL,
             "press_key", "network_info", "get_setting", "recent_notifications",

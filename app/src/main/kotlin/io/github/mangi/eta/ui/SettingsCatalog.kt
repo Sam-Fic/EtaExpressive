@@ -43,6 +43,7 @@ internal object SettingsKeys {
     const val SUB_AGENTS = "sub_agents"
     const val REMOTE_AGENTS = "remote_agents"
     const val PICKUP_CODES = "pickup_codes"
+    const val SCHEDULED_TASKS = "scheduled_tasks"
 
     // 通用
     const val DISPATCH_HOME = "dispatch_home"
@@ -382,6 +383,17 @@ internal fun settingsCatalog(): List<SettingsEntry> {
                 icon = SettingsIcons.of(SettingsKeys.PICKUP_CODES),
                 group = groupContextExtensions,
                 destination = SettingsDestination.Route(AppRoute.PickupCodes),
+            ),
+        )
+        add(
+            SettingsEntry(
+                key = SettingsKeys.SCHEDULED_TASKS,
+                title = stringResource(R.string.settings_scheduled_tasks_title),
+                summary = null,
+                keywords = "scheduled proactive dot 定时 主动 日程 伙伴 早报 晚报 心跳 提醒 简报 规划 cron",
+                icon = SettingsIcons.of(SettingsKeys.SCHEDULED_TASKS),
+                group = groupContextExtensions,
+                destination = SettingsDestination.Route(AppRoute.ScheduledTasks),
             ),
         )
 

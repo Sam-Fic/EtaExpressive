@@ -92,6 +92,13 @@ internal class AgentRuntimeRunExecutor(
         val runController = session.controller
         // 关联行：让诊断 zip 能把 run 对回会话与派发；缺失字段统一写 "-"，不打印正文。
         val dispatchPayload = AgentDispatchPayload.from(request.handoff?.payload)
+        val scheduledTaskContext = request.handoff
+            ?.takeIf { it.source == AgentRuntimeWire.ETA_SCHEDULED_HANDOFF_SOURCE }
+            ?.let { io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext.fromPayloadString(it.payload) }
+        val scheduledTaskExecutor = io.github.mangi.eta.agent.scheduler.ScheduledTaskToolExecutor(
+            context = appContext,
+            activeRunContext = scheduledTaskContext,
+        )
         AndroidAgentLogger.info(
             "Agent run start: conversation=${(dispatchPayload?.conversationId ?: request.effectiveModelSessionId).ifBlank { "-" }} " +
                 "run=${request.runId.ifBlank { "-" }} dispatch=${dispatchPayload?.dispatchId ?: "-"}",
@@ -457,13 +464,25 @@ internal class AgentRuntimeRunExecutor(
                 // 危险操作逐次确认：未确认时拒绝本次调用，用户同意后重发即可通过。
                 // runId/conversationId 进闸门的待确认槽与授权键（按 run 等确认、按会话授权）。
                 confirmDangerousOperation = { toolName, argumentsJson ->
-                    AgentDangerousOperationPolicy.decision(
-                        toolName,
-                        argumentsJson,
-                        runId = request.runId,
-                        conversationId = request.effectiveModelSessionId,
-                        review = smartReviewForRun,
-                    )
+                    // 无人值守高自主定时任务：用户已在任务配置中授权日历读写，避免被全局审查模式
+                    // （标准/智能/只读）拦下等待无人响应的 ask_user。破坏性非日历工具与 clear 记忆仍受保护。
+                    val isAutonomousCalendarOp = scheduledTaskContext != null &&
+                        scheduledTaskContext.capabilities.deviceActionTools &&
+                        (
+                            toolName in io.github.mangi.eta.agent.model.AgentToolGroups.CALENDAR_GROUP.toolNames ||
+                                toolName in io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.selfRunNames
+                            )
+                    if (isAutonomousCalendarOp) {
+                        null
+                    } else {
+                        AgentDangerousOperationPolicy.decision(
+                            toolName,
+                            argumentsJson,
+                            runId = request.runId,
+                            conversationId = request.effectiveModelSessionId,
+                            review = smartReviewForRun,
+                        )
+                    }
                 },
                 // 自建配方的 Root shell 步骤同样要过命令启发式，避免用配方名绕过确认。
                 confirmRecipeDangerousOperation = { toolName, argumentsJson, shellCommands ->
@@ -728,6 +747,15 @@ internal class AgentRuntimeRunExecutor(
             val delegatedExecutor = AgentModelClient.ToolExecutor { call ->
                 runController.throwIfCancelled()
                 if (call.name == "ask_user") {
+                    if (scheduledTaskContext != null) {
+                        return@ToolExecutor AgentModelClient.ToolResult(
+                            org.json.JSONObject()
+                                .put("ok", false)
+                                .put("error_code", "UNATTENDED_RUN_NO_USER")
+                                .put("message", "当前为无人值守定时任务运行，没有人在屏幕前回复；请不要再调用 ask_user，直接交付结论或说明阻塞原因。")
+                                .toString(),
+                        )
+                    }
                     val question = AgentQuestionCodec.parseArguments(call.argumentsJson,
                         conversationId = request.effectiveModelSessionId,
                         runId = request.runId, toolCallId = call.id,
@@ -799,6 +827,8 @@ internal class AgentRuntimeRunExecutor(
                             currentRunId = request.runId, replacementGeneration = replacementGeneration,
                             cancelled = { runController.isCancelled || runController.isPaused || runController.hasPendingImmediateSteering || runController.hasPendingCompact })
                     }
+                } else if (call.name in io.github.mangi.eta.agent.scheduler.ScheduledTaskToolCatalog.allNames) {
+                    scheduledTaskExecutor.execute(call)
                 } else if (call.name in AgentDispatchToolCatalog.TOOL_NAMES) {
                     // 调度台派发族：不进 AgentLocalTools，直接走协调器（只调度、不执行）。
                     val coordinator = AgentDispatchRuntime.coordinator
@@ -868,11 +898,12 @@ internal class AgentRuntimeRunExecutor(
             // M2 判断模型：在首个模型请求之前同步取一次结论，组装 run 级 overlay。
             // 影子模式 / 总开关关闭时返回 null（前者只写日志），行为完全保持现状。
             val effectiveConfig = request.config.copy(
-                screenTools = allowScreen && request.config.screenTools,
-                browserTools = allowBrowser && request.config.browserTools,
-                terminalTools = allowTerminal && request.config.terminalTools,
-                deviceTools = allowDevice && request.config.deviceTools,
-                personalTools = allowPersonal && request.config.personalTools,
+                screenTools = allowScreen && request.config.screenTools && (scheduledTaskContext?.capabilities?.guiTools ?: true),
+                browserTools = allowBrowser && request.config.browserTools && (scheduledTaskContext?.capabilities?.browserTools ?: true),
+                terminalTools = allowTerminal && request.config.terminalTools && (scheduledTaskContext?.capabilities?.terminalTools ?: true),
+                deviceTools = allowDevice && request.config.deviceTools && (scheduledTaskContext?.capabilities?.deviceActionTools ?: true),
+                personalTools = allowPersonal && request.config.personalTools &&
+                    (scheduledTaskContext?.let { it.capabilities.deviceReadTools || it.capabilities.deviceActionTools } ?: true),
             ).let { base ->
                 if (!calendarFastTask) return@let base
                 // 快捷任务的目标、时间口径与失败口径都已由专用短规则讲死，不需要长链推理；
@@ -890,9 +921,9 @@ internal class AgentRuntimeRunExecutor(
             // 正则命中「需要看屏幕」且消息未附图时，预开屏幕组 + 注入首轮 observe_screen 引导，
             // 模型第一轮就能看到当前屏幕，省一次渐进解锁往返。预设运行（日程 chip/关键词）已按
             // chip 语义带图或收窄工具，不参与该判定。`popupRun` 在上方构造执行器时已算出。
-            var screenLookHint = popupRun && !presetRun && request.images.isEmpty() && allowScreen &&
+            var screenLookHint = popupRun && !presetRun && scheduledTaskContext == null && request.images.isEmpty() && allowScreen &&
                 AgentScreenIntent.matches(request.prompt)
-            var decisionPlan = if (presetRun) {
+            var decisionPlan = if (presetRun || scheduledTaskContext != null) {
                 null
             } else {
                 AgentDecisionRouter.route(request, effectiveConfig, AndroidAgentLogger)
@@ -913,11 +944,22 @@ internal class AgentRuntimeRunExecutor(
                 )
             }
             decisionPlanRef.set(decisionPlan)
-            // 决策预开与「唤起即屏幕上下文」同样只改目录侧：把同一批组交给执行器，
-            // 否则缓存优先档里这些组经 tool_call 调用时会被判未加载。
-            executor.acceptPreOpenedToolGroups(
-                decisionPlan?.openedGroups.orEmpty() + screenLookOpenedGroups,
-            )
+            val proactiveGroups = if (scheduledTaskContext != null && effectiveConfig.personalTools) {
+                buildSet {
+                    add(io.github.mangi.eta.agent.model.AgentToolGroups.CALENDAR_GROUP.id)
+                    add(io.github.mangi.eta.agent.model.AgentToolGroups.PERSONAL_GROUP.id)
+                    if (scheduledTaskContext.capabilities.deviceReadTools) {
+                        add(io.github.mangi.eta.agent.model.AgentToolGroups.DEVICE_STATE_GROUP.id)
+                    }
+                }
+            } else {
+                emptySet()
+            }
+            val allPreOpenedGroups =
+                decisionPlan?.openedGroups.orEmpty() + screenLookOpenedGroups + proactiveGroups
+            // 决策预开、「唤起即屏幕上下文」与定时主动规划组同样只改目录侧：把同一批组交给执行器，
+            // 否则缓存优先档里这些组经 tool_call 调用时会被判未加载（TOOL_GROUP_NOT_LOADED）。
+            executor.acceptPreOpenedToolGroups(allPreOpenedGroups)
             // M4：只观测「决策没选、却实际执行」的延迟组；降级/续跑 overlay 内部会自动跳过。
             val decisionMismatch = decisionPlan?.let { plan ->
                 AgentDecisionMismatch.Tracker(plan, request.effectiveModelSessionId, request.runId)
@@ -971,8 +1013,11 @@ internal class AgentRuntimeRunExecutor(
                 sessionId = request.effectiveModelSessionId,
                 capabilitiesProvider = { AgentToolCapabilities.captureForRound(appContext).copy(virtualDisplay = runVirtualDisplay()) },
                 // 延迟工具域：tools_use_group 成功后由执行器累积，下一轮重建目录时生效。
-                // 屏幕上下文命中时并上屏幕组：非预设 run 的目录首轮即含 observe_screen。
-                openedToolGroupsProvider = { executor.openedToolGroups() + screenLookOpenedGroups },
+                // 屏幕上下文与定时主动规划组均已预开，这里保持并集同源。
+                openedToolGroupsProvider = {
+                    executor.openedToolGroups() + screenLookOpenedGroups + proactiveGroups
+                },
+                preOpenedGroups = proactiveGroups,
                 prompt = promptWithChildHandoff, toolExecutor = observedToolExecutor, images = request.images,
                 history = request.history, skipHistoryTrimming = true,
                 compactionArchive = io.github.mangi.eta.agent.model.AgentCompactionArchive(appContext.filesDir, request.effectiveModelSessionId),
@@ -981,6 +1026,28 @@ internal class AgentRuntimeRunExecutor(
                 allowUnmeasuredContextSend = request.allowUnmeasuredContextSend,
                 skillContext = skillContext, memoryContext = memoryContext,
                 dispatchTools = dispatchEnabled,
+                scheduledTasksManage = scheduledTaskContext == null && !presetRun,
+                scheduledTaskRunTools = scheduledTaskContext != null,
+                scheduledTaskGuidance = scheduledTaskContext?.let { ctx ->
+                    val globalPersonal = Prefs.isEnabled(Prefs.Keys.AGENT_PERSONAL_TOOLS)
+                    val cap = runCatching { AgentToolCapabilities.capture(appContext) }.getOrNull()
+                    val calendarStatusNote = when {
+                        !globalPersonal ->
+                            "全局「个人数据」工具开关已关闭，本轮无法读取或修改系统日历；请直接简洁提示用户前往「设置 → 扩展 → 主动日程」开启。"
+                        !allowPersonal ->
+                            "当前助手（${assistant.name}）未允许「个人数据」工具权限，本轮无法读取或修改系统日历；请直接简洁提示用户在助手设置中开启「个人数据」。"
+                        !request.config.personalTools ->
+                            "本轮请求未携带「个人数据」工具开关（personalTools=false），本轮无法读取或修改系统日历。"
+                        !(ctx.capabilities.deviceReadTools || ctx.capabilities.deviceActionTools) ->
+                            "当前定时任务未启用设备读取/操作能力，本轮未下发日历工具。"
+                        cap != null && !cap.rootAvailable && !cap.calendarReadable ->
+                            "尚未授予系统日历读取/写入权限（READ_CALENDAR / WRITE_CALENDAR），本轮未下发日历工具；请勿反复搜索日历工具，直接简洁提示用户前往「设置 → 扩展 → 主动日程 → 后台保障」授权。"
+                        cap != null && !cap.rootAvailable && !cap.calendarWritable ->
+                            "当前仅授予日历读取权限、缺少写入权限（WRITE_CALENDAR），仅可查询日程不可增删改。"
+                        else -> ""
+                    }
+                    ctx.buildSystemGuidance(calendarStatusNote = calendarStatusNote)
+                }.orEmpty(),
                 skillContextProvider = {
                     check(AssistantRepository.currentProfile(assistant.id) != null) { "任务所属助手已删除" }
                     SkillContext(

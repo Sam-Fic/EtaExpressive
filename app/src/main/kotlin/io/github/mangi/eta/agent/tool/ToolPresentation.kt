@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenshotMonitor
 import androidx.compose.material.icons.rounded.Search
@@ -144,6 +145,9 @@ internal object ToolPresentation {
         "conversation_status" -> R.string.tool_conversation_status
         "task_dispatch" -> R.string.tool_task_dispatch
         "task_abort" -> R.string.tool_task_abort
+        "scheduled_tasks" -> R.string.tool_scheduled_tasks
+        "scheduled_task_update_memo" -> R.string.tool_scheduled_task_update_memo
+        "scheduled_task_report" -> R.string.tool_scheduled_task_report
         "press_key" -> R.string.tool_press_key
         "open_system_panel" -> R.string.tool_open_system_panel
         "set_alarm" -> R.string.tool_set_alarm
@@ -303,6 +307,9 @@ internal object ToolPresentation {
         "conversations_list", "conversation_history", "conversation_status" -> Icons.Rounded.History
         "task_dispatch" -> Icons.Rounded.Send
         "task_abort" -> Icons.Rounded.Cancel
+        "scheduled_tasks" -> Icons.Rounded.Schedule
+        "scheduled_task_update_memo" -> Icons.AutoMirrored.Rounded.StickyNote2
+        "scheduled_task_report" -> Icons.Rounded.NotificationsActive
         "press_key" -> Icons.Rounded.KeyboardCommandKey
         "open_system_panel" -> Icons.Rounded.WebAsset
         "read_image" -> Icons.Rounded.Image
