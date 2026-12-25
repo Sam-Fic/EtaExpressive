@@ -51,7 +51,8 @@ class ScheduledTaskDeliveryDecisionTest {
         val longNoChange = "本次巡检已检查未来 6 小时的系统日历、核心记忆与最近对话记录，并与任务小记事本中的上次检查状态逐项对比。" +
             "当前时间段内没有任何待办临期、没有发现时间冲突，也没有需要调整的日历事件。" +
             "已将本次检查时间戳记录到小记事本中，整体日程安排平稳有序。" +
-            "此外，最近对话中未出现新的临时约定或需跟进事项，因此目前无需提醒，本次巡检保持静默。"
+            "此外，最近对话中未出现新的临时约定或需跟进事项，因此目前无需提醒，本次巡检保持静默。" +
+            "如后续有临近会议或日程变动需要同步，会在下次巡检时结合当前策略统一判断是否需要通知。"
         assertTrue(longNoChange.length > 180)
         assertTrue(
             ScheduledTaskRunner.resolveNoChangeDecision(

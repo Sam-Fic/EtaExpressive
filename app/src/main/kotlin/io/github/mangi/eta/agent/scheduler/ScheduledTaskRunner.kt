@@ -634,7 +634,9 @@ internal object ScheduledTaskRunner {
         val clean = content.trim()
         if (clean.isBlank()) return true
         if (clean.length > 600) return false
-        val hasActionOrAlert = EXPLICIT_ALERT_MARKERS.any { clean.contains(it, ignoreCase = true) }
+        // 先剔除「时间冲突」的否定表述（如没有/没有发现/未发现时间冲突），避免命中子串而误判为非静默。
+        val withoutNegatedConflict = clean.replace(NEGATED_CONFLICT_REGEX, "")
+        val hasActionOrAlert = EXPLICIT_ALERT_MARKERS.any { withoutNegatedConflict.contains(it, ignoreCase = true) }
         if (hasActionOrAlert) return false
         return EXPLICIT_NO_CHANGE_MARKERS.any { clean.contains(it, ignoreCase = true) }
     }
@@ -675,6 +677,9 @@ internal object ScheduledTaskRunner {
         "nothing new",
         "nothing to report",
     )
+
+    /** 「时间冲突」前的常见否定词与可选修饰词（没有/没有发现/未发现/无任何等）。 */
+    private val NEGATED_CONFLICT_REGEX = Regex("(?:没有|未发现|无|并无|不存在)(?:发现|任何|其他)?时间冲突")
 
     private val EXPLICIT_ALERT_MARKERS = listOf(
         "已创建",
