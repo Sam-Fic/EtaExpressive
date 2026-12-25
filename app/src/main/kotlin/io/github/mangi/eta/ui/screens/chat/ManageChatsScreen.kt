@@ -421,26 +421,32 @@ internal fun ManageChatsScreen(
                         val sectionExpanded = section.key in expandedSectionKeys
                         // 组勾选的作用域：本卡全部会话（与折叠态无关，收起组同样计入）。
                         val sectionMemberIds = section.members.map { it.id }
+                        // 成员行首次展开前不挂载（见下方注释）。挂载后每次展开都要重新走
+                        // 「先 0 高度定型、下一帧再放开」的两拍：`membersVisible` 不能只在
+                        // 首挂载时放开一次——卡片滚出 Lazy 视口被回收、或配置变更重建时
+                        // `remember` 状态会回到初值，旧的 `LaunchedEffect(Unit)` 已消费完，
+                        // 不会再置 true，于是箭头朝下（已展开）而成员行高度恒为 0，表现为
+                        // 「反复展开收起后展不开、没东西展开出来」。
                         var membersMounted by remember(section.key) {
                             mutableStateOf(sectionExpanded)
                         }
                         var membersVisible by remember(section.key) {
                             mutableStateOf(sectionExpanded)
                         }
-                        LaunchedEffect(sectionExpanded) {
-                            if (!sectionExpanded) membersVisible = false
-                            else if (!membersMounted) membersMounted = true
-                        }
-                        if (membersMounted) {
-                            // 挂载帧按 `membersVisible = false` 组合（高度 0）；等一帧让 0 高度
-                            // 落定后再放开，`animateFloatAsState` 才会从 0 起跑，而不是直接
-                            // 以当前位置为初值瞬间撑开。恢复态（`rememberSaveable` 里本就展开）
-                            // 已按展开渲染，这里补动画。
-                            LaunchedEffect(Unit) {
-                                if (!membersVisible) {
-                                    withFrameNanos { }
-                                    membersVisible = true
-                                }
+                        LaunchedEffect(sectionExpanded, membersMounted) {
+                            if (!sectionExpanded) {
+                                membersVisible = false
+                                return@LaunchedEffect
+                            }
+                            if (!membersMounted) {
+                                // 挂载帧按 `membersVisible = false` 组合（高度 0）；等一帧让
+                                // 0 高度落定后再放开，`animateFloatAsState` 才会从 0 起跑。
+                                membersMounted = true
+                                return@LaunchedEffect
+                            }
+                            if (!membersVisible) {
+                                withFrameNanos { }
+                                membersVisible = true
                             }
                         }
                         EtaSegmentedColumn(modifier = groupModifier) {
