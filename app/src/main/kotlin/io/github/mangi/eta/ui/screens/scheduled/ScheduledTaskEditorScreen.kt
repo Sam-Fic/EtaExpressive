@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.scheduler.ProactiveCompanion
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskScheduleCalculator
 import io.github.mangi.eta.data.model.ScheduledTask
@@ -43,6 +45,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedDropdownRow
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
+import io.github.mangi.eta.ui.components.TopBarIconButton
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -52,6 +55,9 @@ import kotlinx.coroutines.launch
  *
  * 支持配置名称、指令、触发类型（每天/工作日/每周/间隔/Cron/一次性）、安静时段、
  * 交付方式、会话归属以及高自主日历/GUI 能力开关。
+ *
+ * 保存挂在顶栏动作位（`Icons.Rounded.Save` 图标按钮，与远程智能体编辑页、助手编辑页、
+ * MCP 服务器编辑页、工具配方编辑页同款），取消由返回箭头代替，表单尾部不再放整宽按钮。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -117,9 +123,92 @@ internal fun ScheduledTaskEditorScreen(
     val sessionModes = ScheduledTaskSessionMode.entries
     val misfirePolicies = ScheduledTaskMisfirePolicy.entries
 
+    // 顶栏保存（同远程智能体 / 助手 / MCP / 工具配方编辑页）：图标按钮与返回箭头左右对称，
+    // 也不挤占大标题；取消即返回箭头，动作位不再另设「取消」。
+    // 校验失败仍走页内错误行（errorMessage），与原先底部按钮同一条通路。
+    val save: () -> Unit = {
+        TouchHaptics.click(view)
+        val trimmedName = name.trim()
+        val trimmedPrompt = prompt.trim()
+        when {
+            trimmedName.isEmpty() -> errorMessage = "请输入任务名称"
+            trimmedPrompt.isEmpty() -> errorMessage = "请输入执行指令"
+            else -> {
+                val now = System.currentTimeMillis()
+                val onceEpoch = if (triggerKind == ScheduledTaskTriggerKind.ONCE) {
+                    ScheduledTaskScheduleCalculator.parseIsoOrLocalDateTime(onceTimeText)
+                } else {
+                    existing?.schedule?.triggerAtEpochMs
+                }
+                val schedule = ScheduledTaskSchedule(
+                    kind = triggerKind,
+                    triggerAtEpochMs = onceEpoch,
+                    hour = hourText.toIntOrNull() ?: -1,
+                    minute = minuteText.toIntOrNull() ?: -1,
+                    daysOfWeek = daysOfWeek,
+                    intervalMinutes = intervalText.toIntOrNull() ?: 0,
+                    cronExpression = cronText.trim(),
+                )
+                val validation = ScheduledTaskScheduleCalculator.validateSchedule(schedule, now)
+                if (validation != null) {
+                    errorMessage = validation
+                } else {
+                    val base = existing
+                    val taskToSave = ScheduledTask(
+                        id = base?.id ?: "task-${UUID.randomUUID()}",
+                        name = trimmedName,
+                        prompt = trimmedPrompt,
+                        enabled = enabled,
+                        schedule = schedule,
+                        misfirePolicy = misfirePolicy,
+                        misfireWindowMinutes = base?.misfireWindowMinutes ?: ScheduledTask.DEFAULT_MISFIRE_WINDOW_MINUTES,
+                        quietHours = ScheduledTaskQuietHours(
+                            enabled = quietEnabled,
+                            startHour = quietStartHour,
+                            startMinute = 0,
+                            endHour = quietEndHour,
+                            endMinute = 30,
+                        ),
+                        deliveryMode = deliveryMode,
+                        showRunningNotification = showRunningNotification,
+                        sessionMode = sessionMode,
+                        dedicatedConversationKey = if (sessionMode == ScheduledTaskSessionMode.DEDICATED) {
+                            base?.dedicatedConversationKey?.takeIf { it.isNotBlank() } ?: ProactiveCompanion.CONVERSATION_ID
+                        } else null,
+                        modelId = base?.modelId,
+                        reasoningEffort = base?.reasoningEffort,
+                        capabilities = (base?.capabilities ?: ScheduledTaskCapabilities()).copy(
+                            deviceReadTools = true,
+                            deviceActionTools = allowDeviceAction,
+                            guiTools = allowGui,
+                        ),
+                        timeoutSeconds = base?.timeoutSeconds ?: ScheduledTask.DEFAULT_TIMEOUT_SECONDS,
+                        memo = base?.memo.orEmpty(),
+                        memoUpdatedAt = base?.memoUpdatedAt ?: 0L,
+                        isProactivePreset = base?.isProactivePreset ?: false,
+                        presetKind = base?.presetKind.orEmpty(),
+                        createdAt = base?.createdAt ?: now,
+                        updatedAt = now,
+                    )
+                    scope.launch {
+                        ScheduledTaskRepository.upsertTask(taskToSave, context = context, nowMs = now)
+                        onBack()
+                    }
+                }
+            }
+        }
+    }
+
     EtaScaffoldPage(
         title = if (taskId.isNullOrBlank()) "新建定时任务" else "编辑定时任务",
         onBack = onBack,
+        actions = {
+            TopBarIconButton(
+                icon = Icons.Rounded.Save,
+                contentDescription = stringResource(R.string.action_save),
+                onClick = save,
+            )
+        },
     ) {
         item(key = "basic_fields") {
             Column(
@@ -132,6 +221,16 @@ internal fun ScheduledTaskEditorScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 第一节标题：与下方两个分组同用 titleSmallEmphasized + primary 组标题样式
+                // （即 EtaSegmentedColumn 内建标题的同一规格），让三个章节在同一层级上齐平。
+                // 名称/指令是裸输入框而非分段条目，故这里不套 EtaSegmentedColumn（会把条目切成
+                // 分段形状），只借标题样式；控件形态本轮不动。
+                Text(
+                    text = "任务内容",
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; errorMessage = null },
@@ -152,7 +251,9 @@ internal fun ScheduledTaskEditorScreen(
 
         item(key = "schedule_group") {
             EtaSegmentedColumn(
-                title = "触发排期",
+                // 标题覆盖组内四项：触发频率在「什么时候跑」，通知方式/会话归属/漏跑策略
+                // 在「怎么交付、错过怎么办」，故用「排期与通知」而不是只覆盖第一项的「触发排期」。
+                title = "排期与通知",
                 modifier = Modifier.padding(
                     start = EtaGroupHorizontalPadding,
                     end = EtaGroupHorizontalPadding,
@@ -195,6 +296,16 @@ internal fun ScheduledTaskEditorScreen(
                         itemSummaries = misfirePolicies.map(ScheduledTaskUiFormatting::misfirePolicySummary),
                         selectedIndex = misfirePolicies.indexOf(misfirePolicy),
                         onItemSelected = { misfirePolicy = misfirePolicies[it] },
+                    )
+                }
+                // 免打扰时段放在排期组末尾：它约束的是触发时机（该时段内跳过周期触发），
+                // 与上面四个下拉项同属「什么时候跑」，不再混进权限组。
+                item {
+                    EtaSwitchRow(
+                        title = "启用免打扰时段",
+                        summary = "${quietStartHour.toString().padStart(2, '0')}:00 至 ${quietEndHour.toString().padStart(2, '0')}:30 跳过周期触发",
+                        checked = quietEnabled,
+                        onCheckedChange = { quietEnabled = it },
                     )
                 }
             }
@@ -298,21 +409,15 @@ internal fun ScheduledTaskEditorScreen(
 
         item(key = "capabilities_group") {
             EtaSegmentedColumn(
-                title = "运行策略与权限",
+                // 免打扰时段已上移至排期组（它决定哪些触发被跳过，属于排期语义），
+                // 本组只剩权限与进度通知，标题相应收窄为「运行与权限」。
+                title = "运行与权限",
                 modifier = Modifier.padding(
                     start = EtaGroupHorizontalPadding,
                     end = EtaGroupHorizontalPadding,
                     bottom = EtaSegmentedGroupSpacing,
                 ),
             ) {
-                item {
-                    EtaSwitchRow(
-                        title = "启用免打扰时段",
-                        summary = "${quietStartHour.toString().padStart(2, '0')}:00 至 ${quietEndHour.toString().padStart(2, '0')}:30 跳过周期触发",
-                        checked = quietEnabled,
-                        onCheckedChange = { quietEnabled = it },
-                    )
-                }
                 item {
                     EtaSwitchRow(
                         title = "允许自主增改系统日历",
@@ -351,91 +456,6 @@ internal fun ScheduledTaskEditorScreen(
                         vertical = 8.dp,
                     ),
                 )
-            }
-        }
-
-        item(key = "save_action") {
-            Button(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EtaGroupHorizontalPadding, vertical = 8.dp),
-                shapes = ButtonDefaults.shapes(),
-                onClick = {
-                    TouchHaptics.click(view)
-                    val trimmedName = name.trim()
-                    val trimmedPrompt = prompt.trim()
-                    if (trimmedName.isEmpty()) {
-                        errorMessage = "请输入任务名称"
-                        return@Button
-                    }
-                    if (trimmedPrompt.isEmpty()) {
-                        errorMessage = "请输入执行指令"
-                        return@Button
-                    }
-                    val now = System.currentTimeMillis()
-                    val onceEpoch = if (triggerKind == ScheduledTaskTriggerKind.ONCE) {
-                        ScheduledTaskScheduleCalculator.parseIsoOrLocalDateTime(onceTimeText)
-                    } else {
-                        existing?.schedule?.triggerAtEpochMs
-                    }
-                    val schedule = ScheduledTaskSchedule(
-                        kind = triggerKind,
-                        triggerAtEpochMs = onceEpoch,
-                        hour = hourText.toIntOrNull() ?: -1,
-                        minute = minuteText.toIntOrNull() ?: -1,
-                        daysOfWeek = daysOfWeek,
-                        intervalMinutes = intervalText.toIntOrNull() ?: 0,
-                        cronExpression = cronText.trim(),
-                    )
-                    val validation = ScheduledTaskScheduleCalculator.validateSchedule(schedule, now)
-                    if (validation != null) {
-                        errorMessage = validation
-                        return@Button
-                    }
-                    val base = existing
-                    val taskToSave = ScheduledTask(
-                        id = base?.id ?: "task-${UUID.randomUUID()}",
-                        name = trimmedName,
-                        prompt = trimmedPrompt,
-                        enabled = enabled,
-                        schedule = schedule,
-                        misfirePolicy = misfirePolicy,
-                        misfireWindowMinutes = base?.misfireWindowMinutes ?: ScheduledTask.DEFAULT_MISFIRE_WINDOW_MINUTES,
-                        quietHours = ScheduledTaskQuietHours(
-                            enabled = quietEnabled,
-                            startHour = quietStartHour,
-                            startMinute = 0,
-                            endHour = quietEndHour,
-                            endMinute = 30,
-                        ),
-                        deliveryMode = deliveryMode,
-                        showRunningNotification = showRunningNotification,
-                        sessionMode = sessionMode,
-                        dedicatedConversationKey = if (sessionMode == ScheduledTaskSessionMode.DEDICATED) {
-                            base?.dedicatedConversationKey?.takeIf { it.isNotBlank() } ?: ProactiveCompanion.CONVERSATION_ID
-                        } else null,
-                        modelId = base?.modelId,
-                        reasoningEffort = base?.reasoningEffort,
-                        capabilities = (base?.capabilities ?: ScheduledTaskCapabilities()).copy(
-                            deviceReadTools = true,
-                            deviceActionTools = allowDeviceAction,
-                            guiTools = allowGui,
-                        ),
-                        timeoutSeconds = base?.timeoutSeconds ?: ScheduledTask.DEFAULT_TIMEOUT_SECONDS,
-                        memo = base?.memo.orEmpty(),
-                        memoUpdatedAt = base?.memoUpdatedAt ?: 0L,
-                        isProactivePreset = base?.isProactivePreset ?: false,
-                        presetKind = base?.presetKind.orEmpty(),
-                        createdAt = base?.createdAt ?: now,
-                        updatedAt = now,
-                    )
-                    scope.launch {
-                        ScheduledTaskRepository.upsertTask(taskToSave, context = context, nowMs = now)
-                        onBack()
-                    }
-                },
-            ) {
-                Text("保存")
             }
         }
     }

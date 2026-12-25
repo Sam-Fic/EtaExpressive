@@ -10,15 +10,12 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,9 +41,14 @@ import io.github.mangi.eta.ui.adaptive.EtaClickableRow
 import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
 import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
+import io.github.mangi.eta.ui.adaptive.EtaSegmentedItemContainer
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
+import io.github.mangi.eta.ui.adaptive.EtaSwitch
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
+import io.github.mangi.eta.ui.adaptive.EtaExtendedFab
+import io.github.mangi.eta.ui.adaptive.rememberFabExpandedState
 import io.github.mangi.eta.ui.components.PreferenceIcon
+import io.github.mangi.eta.ui.components.ListEmptyState
 import io.github.mangi.eta.ui.haptics.TouchHaptics
 import kotlinx.coroutines.launch
 
@@ -56,7 +58,7 @@ import kotlinx.coroutines.launch
  * 使用本仓 M3E 分段列与官方图标口径：
  * - 后台保障（通知、电池优化、精确闹钟、系统日历读写权限一键授权、个人数据工具总开关），
  *   并在从系统设置返回时自动刷新；
- * - 专属「日程伙伴」会话直达入口与三大内置预设一键总开关；
+ * - 专属「日程伙伴」会话直达入口；
  * - 预设任务组（早间规划简报 / 晚间复盘预排 / 动态心跳跟进）；
  * - 自定义定时任务组（点击进详情，行尾开关即时启停）。
  */
@@ -100,24 +102,28 @@ internal fun ScheduledTasksScreen(
 
     val presetTasks = remember(tasks) { tasks.filter { it.isProactivePreset } }
     val customTasks = remember(tasks) { tasks.filterNot { it.isProactivePreset } }
-    val allPresetsEnabled = presetTasks.isNotEmpty() && presetTasks.all { it.enabled }
     val nowMs = System.currentTimeMillis()
+
+    val listState = rememberLazyListState()
+    // FAB 展开态随列表滚动收起 / 回顶展开，与其他管理页（MCP / 助手 / 技能等）同款状态机。
+    val fabExpanded by rememberFabExpandedState(listState)
 
     EtaScaffoldPage(
         title = stringResource(R.string.settings_scheduled_tasks_title),
         onBack = onBack,
+        listState = listState,
         floatingActionButton = {
-            FloatingActionButton(
+            // 统一走 EtaExtendedFab（RULES §2.19）：展开态带描述文字，滚动收起时由
+            // 图标 contentDescription 承载同一标签。
+            EtaExtendedFab(
+                text = stringResource(R.string.scheduled_tasks_add),
+                icon = Icons.Rounded.Add,
+                expanded = fabExpanded,
                 onClick = {
                     TouchHaptics.click(view)
                     onOpenEditor(null)
                 },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "新建定时任务",
-                )
-            }
+            )
         },
     ) {
         if (!health.allHealthy) {
@@ -228,20 +234,6 @@ internal fun ScheduledTasksScreen(
                         },
                     )
                 }
-                item {
-                    EtaSwitchRow(
-                        title = "启用全部主动规划预设",
-                        summary = "早间简报、晚间复盘与动态心跳全部运行中",
-                        summaryOff = "默认关闭，开启后按预设时间自动唤醒",
-                        checked = allPresetsEnabled,
-                        leading = { PreferenceIcon(icon = Icons.Rounded.NotificationsActive) },
-                        onCheckedChange = { enabled ->
-                            scope.launch {
-                                ScheduledTaskRepository.setProactivePresetsEnabled(enabled, context)
-                            }
-                        },
-                    )
-                }
             }
         }
 
@@ -266,7 +258,10 @@ internal fun ScheduledTasksScreen(
                                 ),
                                 leading = { PreferenceIcon(icon = Icons.Rounded.Schedule) },
                                 endActions = {
-                                    Switch(
+                                    // 用本仓统一开关（EtaSwitch → EtaExpressiveSwitch，拇指常驻
+                                    // Close/Check 图标），不再直接用官方 material3.Switch
+                                    // （裸样式无拇指状态图标）。
+                                    EtaSwitch(
                                         checked = task.enabled,
                                         onCheckedChange = { checked ->
                                             TouchHaptics.toggle(view, checked)
@@ -295,12 +290,14 @@ internal fun ScheduledTasksScreen(
             ) {
                 if (customTasks.isEmpty()) {
                     item {
-                        EtaClickableRow(
-                            title = "还没有自定义定时任务",
-                            summary = "点右下角新建，或在聊天里直接让我帮你定提醒",
-                            leading = { PreferenceIcon(icon = Icons.Rounded.Add) },
-                            onClick = { onOpenEditor(null) },
-                        )
+                        // 分组级空态按 RULES §2.14 用通用 ListEmptyState（EtaSegmentedItemContainer
+                        // 包裹），不做可点击入口行；新建入口只保留右下角 FAB。
+                        EtaSegmentedItemContainer {
+                            ListEmptyState(
+                                title = "还没有自定义定时任务",
+                                summary = "点右下角新建，或在聊天里直接让我帮你定提醒",
+                            )
+                        }
                     }
                 } else {
                     customTasks.forEach { task ->
@@ -314,7 +311,10 @@ internal fun ScheduledTasksScreen(
                                 ),
                                 leading = { PreferenceIcon(icon = Icons.Rounded.Schedule) },
                                 endActions = {
-                                    Switch(
+                                    // 用本仓统一开关（EtaSwitch → EtaExpressiveSwitch，拇指常驻
+                                    // Close/Check 图标），不再直接用官方 material3.Switch
+                                    // （裸样式无拇指状态图标）。
+                                    EtaSwitch(
                                         checked = task.enabled,
                                         onCheckedChange = { checked ->
                                             TouchHaptics.toggle(view, checked)

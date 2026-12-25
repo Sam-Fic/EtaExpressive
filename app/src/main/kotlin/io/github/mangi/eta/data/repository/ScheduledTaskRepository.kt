@@ -258,46 +258,6 @@ internal object ScheduledTaskRepository {
         return updated
     }
 
-    /** 批量启停 3 个 DOT 内置预设。 */
-    suspend fun setProactivePresetsEnabled(
-        enabled: Boolean,
-        context: Context,
-        nowMs: Long = System.currentTimeMillis(),
-    ): List<ScheduledTask> {
-        ensureProactivePresets(context)
-        val result = withContext(Dispatchers.IO) {
-            synchronized(lock) {
-                ensureLoadedLocked(context)
-                val updated = _tasks.value.map { task ->
-                    if (!task.isProactivePreset) {
-                        task
-                    } else {
-                        val nextRun = if (enabled) {
-                            ScheduledTaskScheduleCalculator.computeNextRunAt(
-                                schedule = task.schedule,
-                                afterMs = nowMs,
-                                quietHours = task.quietHours,
-                            )
-                        } else {
-                            null
-                        }
-                        task.copy(
-                            enabled = enabled,
-                            nextRunAt = nextRun,
-                            consecutiveFailures = if (enabled) 0 else task.consecutiveFailures,
-                            autoDisabledReason = if (enabled) null else task.autoDisabledReason,
-                            updatedAt = nowMs,
-                        )
-                    }
-                }
-                saveTasksLocked(context, updated)
-                _tasks.value
-            }
-        }
-        ScheduledTaskAlarmScheduler.syncNextAlarm(context, nowMs)
-        return result
-    }
-
     suspend fun deleteTask(id: String, context: Context): Boolean {
         val deleted = withContext(Dispatchers.IO) {
             synchronized(lock) {

@@ -1,8 +1,6 @@
 package io.github.mangi.eta.ui.screens.scheduled
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,20 +8,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,9 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import io.github.mangi.eta.agent.scheduler.ProactiveCompanion
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskRunner
 import io.github.mangi.eta.agent.scheduler.ScheduledTaskScheduleCalculator
 import io.github.mangi.eta.data.repository.ScheduledTaskRepository
@@ -50,13 +39,18 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSwitchRow
 import io.github.mangi.eta.ui.components.PreferenceIcon
-import io.github.mangi.eta.ui.haptics.TouchHaptics
+import io.github.mangi.eta.ui.components.TopBarIconButton
 import kotlinx.coroutines.launch
 
 /**
  * 定时任务详情控制中心（独立路由 `AppRoute.ScheduledTaskDetail`）。
  *
- * 展示排期摘要、启停、立即试跑/停止、打开专属会话、任务私有 Memo（支持清空）以及最近运行时间线。
+ * 顶栏右上角为「立即试跑 / 停止运行」动作位（纯图标，长按提示动作名），
+ * 列表依次展示排期摘要与启停、任务私有 Memo（支持清空）以及最近运行时间线。
+ *
+ * 不提供「打开会话」入口：固定「日程伙伴」会话的直达入口统一收在主动日程总览页
+ * [ScheduledTasksScreen] 的「日程伙伴」分组，详情页不再重复；独立执行的任务本就没有
+ * 可打开的专属会话。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -64,11 +58,9 @@ internal fun ScheduledTaskDetailScreen(
     taskId: String,
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
-    onOpenConversation: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
 
     val allTasks by ScheduledTaskRepository.tasks.collectAsState()
     val allRuns by ScheduledTaskRepository.runs.collectAsState()
@@ -89,17 +81,20 @@ internal fun ScheduledTaskDetailScreen(
     EtaScaffoldPage(
         title = task?.name ?: "定时任务详情",
         onBack = onBack,
+        // 立即试跑 / 停止运行属于页面主操作，按 RULES §2.9 收进大标题栏右上角动作位（纯图标 + 长按提示）。
         actions = {
             if (task != null) {
-                IconButton(
-                    shapes = IconButtonDefaults.shapes(),
+                TopBarIconButton(
+                    icon = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isRunning) "停止运行" else "立即试跑",
                     onClick = {
-                        TouchHaptics.click(view)
-                        onEdit(task.id)
+                        if (isRunning) {
+                            ScheduledTaskRunner.cancelRunningTask(context, task.id)
+                        } else {
+                            scope.launch { ScheduledTaskRunner.triggerManualRun(context, task.id) }
+                        }
                     },
-                ) {
-                    Icon(imageVector = Icons.Rounded.Tune, contentDescription = "编辑")
-                }
+                )
             }
         },
     ) {
@@ -121,55 +116,6 @@ internal fun ScheduledTaskDetailScreen(
                 }
             }
             return@EtaScaffoldPage
-        }
-
-        item(key = "actions_bar") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = EtaGroupHorizontalPadding,
-                        end = EtaGroupHorizontalPadding,
-                        bottom = EtaSegmentedGroupSpacing,
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Button(
-                    modifier = Modifier.weight(1f),
-                    shapes = ButtonDefaults.shapes(),
-                    onClick = {
-                        TouchHaptics.click(view)
-                        if (isRunning) {
-                            ScheduledTaskRunner.cancelRunningTask(context, task.id)
-                        } else {
-                            scope.launch { ScheduledTaskRunner.triggerManualRun(context, task.id) }
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                    )
-                    Text(text = if (isRunning) " 停止运行" else " 立即试跑")
-                }
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    shapes = ButtonDefaults.shapes(),
-                    onClick = {
-                        TouchHaptics.click(view)
-                        val convId = task.dedicatedConversationKey
-                            ?.takeIf { it.isNotBlank() }
-                            ?: ProactiveCompanion.CONVERSATION_ID
-                        scope.launch {
-                            ProactiveCompanion.ensureConversationExists(context, convId)
-                            onOpenConversation(convId)
-                        }
-                    },
-                ) {
-                    Icon(imageVector = Icons.Rounded.ChatBubble, contentDescription = null)
-                    Text(text = " 打开会话")
-                }
-            }
         }
 
         item(key = "status_group") {
@@ -250,7 +196,7 @@ internal fun ScheduledTaskDetailScreen(
                     item {
                         EtaClickableRow(
                             title = "尚未执行过",
-                            summary = "点击上方「立即试跑」可先验证一次效果",
+                            summary = "点右上角「立即试跑」可先验证一次效果",
                             leading = { PreferenceIcon(icon = Icons.Rounded.History) },
                             showChevron = false,
                         )

@@ -1079,6 +1079,7 @@
 
   <string name="settings_pickup_codes_title">取码</string>
   <string name="settings_scheduled_tasks_title">主动日程</string>
+  <string name="scheduled_tasks_add">新建定时任务</string>
   <string name="tool_scheduled_tasks">管理定时任务</string>
   <string name="tool_scheduled_task_update_memo">更新任务记事本</string>
   <string name="tool_scheduled_task_report">上报任务结论</string>

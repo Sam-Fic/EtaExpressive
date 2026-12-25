@@ -473,6 +473,7 @@
 
   <string name="settings_pickup_codes_title">Pickup codes</string>
   <string name="settings_scheduled_tasks_title">Proactive schedule</string>
+  <string name="scheduled_tasks_add">New scheduled task</string>
   <string name="tool_scheduled_tasks">Manage scheduled tasks</string>
   <string name="tool_scheduled_task_update_memo">Update task memo</string>
   <string name="tool_scheduled_task_report">Report task status</string>

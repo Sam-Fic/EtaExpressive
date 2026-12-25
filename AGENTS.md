@@ -13,6 +13,7 @@ Eta — Android Jetpack Compose（Kotlin）+ Material 3 Expressive（material3 1
 - **行首图标同组全有或全无**：一个 `settingsGroup` 内不允许部分行带 `PreferenceIcon` / `icon =`；何时整组加、何时整组不加的判据见 `docs/RULES.md` §2.15（R7 执法）。设置主页与搜索索引的图标值只能取 `SettingsIcons.of(key)`（R8 执法）。同一页面内语义不同的行尽量不共用同一图标（语义优先于去重，允许的例外见 §2.15 第 6 条）。**配色一律走 `PreferenceIcon`**（`onSurfaceVariant` / 禁用 38% / `destructive = true`），禁止在行首槽手写 `tint =` 或裸 `Icon`，细则见 §2.15「配色（唯一出处）」。
 - **行内副标题能省则省**：标题 + 行尾当前值已说清就不传 `summary`；要写只写一句当前状态；各档差异走 `EtaSegmentedDropdownRow.itemSummaries`（只在菜单第二行显示，不复制到行内），禁止把多档说明拼成一段，细则见 `docs/RULES.md` §2.16。
 - **整屏子页必须做成路由**；确实不能路由的页内子页（如共用不可序列化运行态），手补转场必须逐项对齐 NavDisplay 程序化转场（规格 + effects 层缺一不可），细则见 `docs/RULES.md` §3.3。
+- **页面 FAB 一律用 `EtaExtendedFab` 并带描述文字**：禁止裸用官方图标 FAB，展开态随列表滚动收起 / 回顶展开，细则见 `docs/RULES.md` §2.19。
 
 ## 工程纪律
 

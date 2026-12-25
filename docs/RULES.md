@@ -253,6 +253,15 @@ R6（`ListEmptyState` 必须在分段卡片内）由 `DesignSystemRulesTest` 执
 
 通用语义靠评审；远程智能体页的 `showChevron` 漏传由 `test_manage_pages_multiselect_contract.py` 结构测试兜底。
 
+### 2.19 页面 FAB：一律 `EtaExtendedFab`，必须带描述文字
+
+页面右下角的主操作浮动按钮**禁止裸用** `androidx.compose.material3.FloatingActionButton` / `ExtendedFloatingActionButton`（孤零零一个加号图标），**必须统一走 `ui/adaptive/EtaButtons.kt` 的 `EtaExtendedFab`**：
+
+1. **必须传描述文字**：`text` 走 `stringResource`（新增类如「新建定时任务」，导入类如「导入配方」），不得只给图标；折叠态由组件自动把同一文案落到图标 `contentDescription`，无障碍与视觉共用一份标签。
+2. **必须接滚动状态机**：`expanded = rememberFabExpandedState(listState)` 由 `EtaScaffoldPage` 同一份 `listState` 驱动，滚动收起、回顶展开，不得常驻展开写死。
+3. **宿主与形态对齐**：位置与底部安全区交给 `EtaScaffoldPage(floatingActionButton = …)`；多选态按 §2.18 隐藏 FAB 让位批量操作栏。
+4. 现行样板：MCP 服务器页（`McpServersScreen`）、助手页、技能页、配方页、工作区页、远程设备页、会话管理页；`ScheduledTasksScreen` 曾裸用图标 FAB，已按本条整改，作为反例存档。
+
 ## 3. 行为红线
 
 ### 3.1 内置助手

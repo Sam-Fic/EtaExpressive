@@ -2061,10 +2061,6 @@ fun AgentAppRoot(
                     taskId = route.taskId,
                     onBack = ::popRoute,
                     onEdit = { taskId -> pushRoute(AppRoute.ScheduledTaskEditor(taskId)) },
-                    onOpenConversation = { conversationId ->
-                        selectConversation(conversationId)
-                        while (backStack.size > 1) popRoute()
-                    },
                 )
             }
             entry<AppRoute.ScheduledTaskEditor>(swipeDismiss = navSwipeDismiss) { route ->
