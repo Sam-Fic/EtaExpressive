@@ -261,7 +261,7 @@ class TopBarInteractiveModeContractTest(unittest.TestCase):
                 self.assertRegex(declaration, r"\b" + name + r"\s*:")
                 self.assertIn(f"{name} = {name}", caller)
         auto = next(entry for entry in self.entries if "R.string.action_auto_compress_context" in entry)
-        self.assertIn("checked = autoCompressEnabled", arguments(auto, "EtaExpressiveSwitch"))
+        self.assertIn("checked = autoCompressEnabled", arguments(auto, "EtaSwitch"))
         self.assertIn("onToggleAutoCompress(!autoCompressEnabled)", callback(auto, "onClick"))
 
 

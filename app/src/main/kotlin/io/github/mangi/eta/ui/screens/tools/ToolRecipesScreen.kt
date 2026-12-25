@@ -709,7 +709,8 @@ private fun RecipeSwitch(
     EtaSwitch(
         checked = checked,
         onCheckedChange = { enabled ->
-            TouchHaptics.click(view)
+            // 开关翻转统一用 toggle 反馈，与 EtaSwitchRow 一致。
+            TouchHaptics.toggle(view, enabled)
             onToggle(enabled)
         },
     )

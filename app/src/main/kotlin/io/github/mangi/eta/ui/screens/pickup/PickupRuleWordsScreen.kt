@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -47,6 +48,7 @@ import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSwitch
 import io.github.mangi.eta.ui.adaptive.rememberFabExpandedState
+import io.github.mangi.eta.ui.haptics.TouchHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +57,7 @@ import kotlinx.coroutines.withContext
 internal fun PickupRuleWordsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
     val listState = rememberLazyListState()
     val fabExpanded by rememberFabExpandedState(listState)
 
@@ -168,7 +171,10 @@ internal fun PickupRuleWordsScreen(onBack: () -> Unit) {
                                     endActions = {
                                         EtaSwitch(
                                             checked = word.enabled,
-                                            onCheckedChange = { enabled -> setEnabled(type, word, enabled) },
+                                            onCheckedChange = { enabled ->
+                                                TouchHaptics.toggle(view, enabled)
+                                                setEnabled(type, word, enabled)
+                                            },
                                         )
                                     },
                                 )

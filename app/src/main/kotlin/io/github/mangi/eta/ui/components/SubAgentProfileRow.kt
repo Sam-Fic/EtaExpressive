@@ -433,6 +433,7 @@ internal fun SubAgentProfileHeaderCard(
     menuContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     EtaSegmentedRow(
         modifier = modifier,
         enabled = switchEnabled,
@@ -455,7 +456,12 @@ internal fun SubAgentProfileHeaderCard(
                     modifier = Modifier.semantics {
                         contentDescription = switchDescription ?: context.getString(R.string.sas_enable_for, name)
                     },
-                    onCheckedChange = onEnabledChange,
+                    onCheckedChange = { next ->
+                        // 开关翻转统一用 toggle 反馈，与 EtaSwitchRow 一致；
+                        // 行本身的点击反馈由 EtaSegmentedRow 触发，互不叠加。
+                        TouchHaptics.toggle(view, next)
+                        onEnabledChange(next)
+                    },
                 )
             }
         },

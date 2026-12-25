@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -37,6 +38,7 @@ import io.github.mangi.eta.ui.adaptive.EtaGroupHorizontalPadding
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedScope
 import io.github.mangi.eta.ui.adaptive.EtaSwitch
 import io.github.mangi.eta.ui.adaptive.EtaDimens
+import io.github.mangi.eta.ui.haptics.TouchHaptics
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +97,7 @@ private fun ProviderBalanceOptionHeader(
 ) {
     var expanded by remember { mutableStateOf(balanceOption.enabled) }
     val context = LocalContext.current
+    val view = LocalView.current
     ProviderExpandableRow(
         title = stringResource(R.string.ui_balance_info_title),
         summary = stringResource(R.string.ui_balance_info_summary),
@@ -104,6 +107,7 @@ private fun ProviderBalanceOptionHeader(
             EtaSwitch(
                 checked = balanceOption.enabled,
                 onCheckedChange = { value ->
+                    TouchHaptics.toggle(view, value)
                     onBalanceOptionChange(balanceOption.copy(enabled = value))
                     if (value) expanded = true
                 },

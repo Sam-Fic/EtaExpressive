@@ -120,7 +120,8 @@ internal fun ToolListRow(
                     checked = tool.enabled,
                     enabled = groupEnabled,
                     onCheckedChange = { enabled ->
-                        TouchHaptics.click(view)
+                        // 开关翻转统一用 toggle 反馈，与 EtaSwitchRow 一致。
+                        TouchHaptics.toggle(view, enabled)
                         onAction(AgentToolsAction.ToggleTool(actualToolName(tool.id), enabled))
                     },
                 )

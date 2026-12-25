@@ -616,6 +616,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
                     },
                     holdDownState = appearance.morphLoadingIndicator && morphLoadingExpanded,
                     endActions = {
+                        val view = LocalView.current
                         if (appearance.morphLoadingIndicator) {
                             EtaExpandChevron(
                                 expanded = morphLoadingExpanded,
@@ -633,6 +634,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceMaterial3Co
                         EtaSwitch(
                             checked = appearance.morphLoadingIndicator,
                             onCheckedChange = { enabled ->
+                                // 开关翻转统一用 toggle 反馈，与 EtaSwitchRow 一致。
+                                TouchHaptics.toggle(view, enabled)
                                 onSetMorphLoading(enabled)
                                 onMorphLoadingExpandedChange(enabled)
                             },

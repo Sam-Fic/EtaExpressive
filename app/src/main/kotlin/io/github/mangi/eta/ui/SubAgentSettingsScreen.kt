@@ -155,7 +155,8 @@ internal fun SubAgentSettingsScreen(
                                                 },
                                                 onCheckedChange = { next ->
                                                     if (catalogEditor.enabled) {
-                                                        TouchHaptics.click(view)
+                                                        // 开关翻转统一用 toggle 反馈。
+                                                        TouchHaptics.toggle(view, next)
                                                         catalogEditor.updateProfile(profile.id) { it.copy(enabled = next) }
                                                     }
                                                 },

@@ -34,7 +34,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.eta.R
 import io.github.mangi.eta.config.InteractiveModePreference
-import io.github.mangi.eta.ui.adaptive.EtaExpressiveSwitch
 import io.github.mangi.eta.ui.adaptive.EtaMenuDivider
 import io.github.mangi.eta.ui.adaptive.EtaMenuGroup
 import io.github.mangi.eta.ui.adaptive.EtaMenuItemShape
@@ -349,7 +348,8 @@ internal fun TopBarMenuItems(
                     count = itemCount,
                     onClick = { onToggleAutoCompress(!autoCompressEnabled) },
                     trailingContent = {
-                        EtaExpressiveSwitch(checked = autoCompressEnabled, onCheckedChange = null)
+                        // 只做状态展示：开关本体不接管点击（点击由整行承担）。
+                        EtaSwitch(checked = autoCompressEnabled, onCheckedChange = null)
                     },
                 ) {
                     Icon(Icons.Rounded.Compress, contentDescription = null)

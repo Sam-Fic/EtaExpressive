@@ -201,7 +201,8 @@ internal fun SubAgentStatusScreen(
                                                             },
                                                             onCheckedChange = { next ->
                                                                 if (sessionEnabled) {
-                                                                    TouchHaptics.click(view)
+                                                                    // 开关翻转统一用 toggle 反馈。
+                                                                    TouchHaptics.toggle(view, next)
                                                                     conversationEditor.setHidden(profile.id, !next)
                                                                 }
                                                             },

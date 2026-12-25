@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -51,6 +52,7 @@ import io.github.mangi.eta.ui.adaptive.EtaScaffoldPage
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedColumn
 import io.github.mangi.eta.ui.adaptive.EtaSegmentedGroupSpacing
 import io.github.mangi.eta.ui.adaptive.EtaSwitch
+import io.github.mangi.eta.ui.haptics.TouchHaptics
 import io.github.mangi.eta.ui.adaptive.rememberFabExpandedState
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +66,7 @@ internal fun PickupRuleBrandScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
     val listState = rememberLazyListState()
     val fabExpanded by rememberFabExpandedState(listState)
 
@@ -213,6 +216,7 @@ internal fun PickupRuleBrandScreen(
                                 EtaSwitch(
                                     checked = current.enabled,
                                     onCheckedChange = { enabled ->
+                                        TouchHaptics.toggle(view, enabled)
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
                                                 SimpleRuleRepository(context.applicationContext).update { pack ->
@@ -252,6 +256,7 @@ internal fun PickupRuleBrandScreen(
                                     EtaSwitch(
                                         checked = template.enabled,
                                         onCheckedChange = { enabled ->
+                                            TouchHaptics.toggle(view, enabled)
                                             scope.launch {
                                                 withContext(Dispatchers.IO) {
                                                     SimpleRuleRepository(context.applicationContext).update { pack ->

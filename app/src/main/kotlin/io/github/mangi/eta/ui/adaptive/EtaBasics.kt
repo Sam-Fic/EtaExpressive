@@ -138,16 +138,24 @@ fun EtaText(
     )
 }
 
-/** 自适应开关。 */
+/**
+ * 自适应开关（全仓唯一入口：不要直接用 `material3.Switch` 或 `EtaExpressiveSwitch`）。
+ *
+ * @param onCheckedChange 传 null 表示「只展示状态、不接管点击」，由外层行承接
+ *        （菜单项等）。此时官方 `Switch` 不加 toggleable 与 48dp 最小触控区，
+ *        列宽退回本体 52×32，不会在菜单行里撑高、也不会吃掉行边缘的点击。
+ */
 @Composable
 fun EtaSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     // KernelSU 式 Expressive 开关：拇指常驻状态图标（选中 Check / 关闭 Close）
     // + 完整禁用态配色，见 EtaButtons.kt。
+    // 触控区由官方 SwitchImpl 自己处理：可交互时 minimumInteractiveComponentSize()，
+    // 只展示（onCheckedChange = null）时不加，这里不再重复包一层。
     EtaExpressiveSwitch(
         checked = checked,
         onCheckedChange = onCheckedChange,
