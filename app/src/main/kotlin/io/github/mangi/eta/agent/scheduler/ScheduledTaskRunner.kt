@@ -182,7 +182,9 @@ internal object ScheduledTaskRunner {
 
         val leaseId = "scheduled:$runId"
         val allowBoundFallback = RootAccess.isGranted
-        val needForegroundLease = task.showRunningNotification || !canRunWithoutForegroundService(context)
+        val needForegroundLease = task.showRunningNotification ||
+            triggerSource == ScheduledTaskTriggerSource.MANUAL ||
+            !canRunWithoutForegroundService(context)
         if (needForegroundLease) {
             val acquired = AgentExecutionService.acquire(
                 context = context,
@@ -436,6 +438,16 @@ internal object ScheduledTaskRunner {
         val summaryText = report?.summary?.takeIf { it.isNotBlank() }
             ?: result.content.trim().lineSequence().firstOrNull { it.isNotBlank() }?.take(140)
             ?: if (isNoChange) "未发现需要提醒的新变化" else "已完成"
+        val shouldNotify = when (task.deliveryMode) {
+            ScheduledTaskDeliveryMode.ALWAYS -> true
+            ScheduledTaskDeliveryMode.ON_CHANGE -> !isNoChange
+            ScheduledTaskDeliveryMode.SILENT -> false
+        }
+        AndroidAgentLogger.info(
+            "Scheduled task finish: task=${task.id} mode=${task.deliveryMode.wireValue} " +
+                "report=${report?.outcome ?: "none"} noChange=$isNoChange notify=$shouldNotify " +
+                "contentChars=${result.content.length}",
+        )
 
         // DEDICATED 且有实质输出时写入固定伴侣会话（no_change 保持静默不刷屏）。
         if (task.sessionMode == ScheduledTaskSessionMode.DEDICATED && !isNoChange && result.content.isNotBlank()) {
@@ -446,12 +458,6 @@ internal object ScheduledTaskRunner {
                 assistantContent = result.content,
                 durationMs = durationMs,
             )
-        }
-
-        val shouldNotify = when (task.deliveryMode) {
-            ScheduledTaskDeliveryMode.ALWAYS -> true
-            ScheduledTaskDeliveryMode.ON_CHANGE -> !isNoChange
-            ScheduledTaskDeliveryMode.SILENT -> false
         }
         finishRun(
             context = context,
@@ -627,7 +633,7 @@ internal object ScheduledTaskRunner {
         if (report != null) return report.isNoChange
         val clean = content.trim()
         if (clean.isBlank()) return true
-        if (clean.length > 180) return false
+        if (clean.length > 600) return false
         val hasActionOrAlert = EXPLICIT_ALERT_MARKERS.any { clean.contains(it, ignoreCase = true) }
         if (hasActionOrAlert) return false
         return EXPLICIT_NO_CHANGE_MARKERS.any { clean.contains(it, ignoreCase = true) }
@@ -640,12 +646,28 @@ internal object ScheduledTaskRunner {
         "暂无需要提醒",
         "无需要提醒",
         "无需提醒",
+        "暂无需提醒",
+        "不需要提醒",
         "无需打扰",
+        "无需推送",
+        "无需操作",
         "未发现新变化",
         "没有新变化",
         "暂无新变化",
         "没有新的变化",
         "无明显变化",
+        "无变化",
+        "无新增",
+        "没有冲突",
+        "无冲突",
+        "未发现冲突",
+        "未发现异常",
+        "日程为空",
+        "暂无日程",
+        "没有日程",
+        "暂无安排",
+        "没有安排",
+        "一切正常",
         "保持静默",
         "no_change",
         "no changes",
@@ -659,7 +681,10 @@ internal object ScheduledTaskRunner {
         "已为你创建",
         "已新增",
         "已修改",
-        "已更新",
+        "已更新日历",
+        "已更新日程",
+        "已更新事件",
+        "已更新提醒",
         "已删除",
         "已添加",
         "已安排",

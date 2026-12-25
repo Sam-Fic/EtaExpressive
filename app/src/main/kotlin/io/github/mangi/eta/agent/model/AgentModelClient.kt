@@ -117,6 +117,8 @@ internal object AgentModelClient {
         capabilitiesProvider: () -> AgentToolCapabilities = { AgentToolCapabilities(rootAvailable = false) },
         /** 本次 run 已按需打开的工具域；由执行器在 tools_use_group 成功后累积。 */
         openedToolGroupsProvider: () -> Set<String> = { emptySet() },
+        /** 入口显式预开的工具域（如定时主动规划的日历/个人/设备状态组）；在渐进转发模式下也纳入原生组。 */
+        preOpenedGroups: Set<String> = emptySet(),
         /**
          * MCP 渐进加载投影；null = always 暴露（[additionalTools] 已含全部 MCP schema）。
          * 非 null 时 [additionalTools] 应不含 MCP 工具，schema 由每轮目录重建按
@@ -324,7 +326,7 @@ internal object AgentModelClient {
         // 词面预测并入（见 literalPredictedGroups）：决策误判闲聊时，用户话里的强信号词
         // 仍能把组带进第一轮目录。
         var initialOpenedGroups =
-            presetOpenedGroups ?: (openedToolGroupsProvider() + historyOpenedGroups() + literalPredictedGroups)
+            presetOpenedGroups ?: (openedToolGroupsProvider() + historyOpenedGroups() + literalPredictedGroups + preOpenedGroups)
         // 会话级原生组集合：run 内冻结，只在「前缀还小」的窗口里允许把历史用过的组升进来。
         // 升级会让 tools 变一次、缓存重写一次；前缀小的时候这笔重写很便宜，所以用字符预算
         // 而不是轮数来控制这个窗口。
@@ -334,6 +336,7 @@ internal object AgentModelClient {
             history = outboundHistory,
             historyGroups = historyOpenedGroups() + literalPredictedGroups,
             decisionGroups = decision?.openedGroups.orEmpty(),
+            requiredGroups = preOpenedGroups,
             allowed = ::nativeGroupAllowed,
             approxChars = prompt.length + outboundHistory.sumOf { it.content.length + it.toolCallsJson.length },
         )
@@ -1069,6 +1072,7 @@ internal object AgentModelClient {
         history: List<ConversationMessage>,
         historyGroups: Set<String>,
         decisionGroups: Set<String>,
+        requiredGroups: Set<String> = emptySet(),
         allowed: (String) -> Boolean,
         approxChars: Int,
     ): Set<String> {
@@ -1080,6 +1084,7 @@ internal object AgentModelClient {
         val withinBudget = approxChars <= NATIVE_GROUP_GROWTH_CHAR_BUDGET
         // 历史里已经真正用过的组最可信：它比关键词预测稳，也比预测更不需要解释。
         val growable = (historyGroups + decisionGroups).filterTo(mutableSetOf()) { it in staticDeferred }
+        val required = requiredGroups.filterTo(mutableSetOf()) { it in staticDeferred && allowed(it) }
         val snapshot = Prefs.nativeGroups(sessionId)
         val seed = if (withinBudget) {
             // 词面播种与「首轮预开」共用同一条判定（强词单个够、弱词要凑数），
@@ -1095,11 +1100,11 @@ internal object AgentModelClient {
             // 恢复来的长会话没有快照（单槽被别的会话占掉）：只能用历史反推的组兜底。
             growable
         }
-        val groups = when {
+        val groups = (when {
             snapshot == null -> seed
             snapshot.frozen || !withinBudget -> snapshot.groups
             else -> snapshot.groups + growable
-        }.filterTo(mutableSetOf()) { it in staticDeferred && allowed(it) }
+        } + required).filterTo(mutableSetOf()) { it in staticDeferred && allowed(it) }
         val frozen = snapshot?.frozen == true || !withinBudget
         if (snapshot == null || snapshot.groups != groups || snapshot.frozen != frozen) {
             Prefs.setNativeGroups(sessionId, groups, frozen)

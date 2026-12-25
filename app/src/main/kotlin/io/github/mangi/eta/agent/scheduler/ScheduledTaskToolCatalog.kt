@@ -213,7 +213,7 @@ internal object ScheduledTaskToolCatalog {
                 JSONObject()
                     .put("type", "string")
                     .put("maxLength", 300)
-                    .put("description", "1 到 2 句精炼结论摘要，用于通知/超级岛预览和运行时间线展示。"),
+                    .put("description", "可选：1 到 2 句精炼结论摘要，用于通知/超级岛预览和运行时间线展示；outcome 为 no_change 时可省略。"),
             )
         return AgentToolSchema.function(
             name = TOOL_REPORT,
@@ -221,7 +221,7 @@ internal object ScheduledTaskToolCatalog {
             parameters = JSONObject()
                 .put("type", "object")
                 .put("properties", properties)
-                .put("required", JSONArray(listOf("outcome", "summary"))),
+                .put("required", JSONArray(listOf("outcome"))),
         )
     }
 }

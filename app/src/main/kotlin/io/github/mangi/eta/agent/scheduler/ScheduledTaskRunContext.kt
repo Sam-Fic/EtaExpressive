@@ -79,7 +79,7 @@ internal data class ScheduledTaskRunContext(
             ScheduledTaskDeliveryMode.ON_CHANGE ->
                 "本任务为「仅发现变化时通知」：只有真正需要打扰用户的变化或待办时才通知。" +
                     "若与任务小记事本中的上次记录相比没有任何值得此刻提醒的新变化，" +
-                    "必须先调用 scheduled_task_report(outcome=\"no_change\", summary=\"无新变化\") 并只简短收尾，不要输出长段回复，系统将保持完全静默；" +
+                    "请直接调用 scheduled_task_report(outcome=\"no_change\", summary=\"无新变化\") 并简短结束（不要复述检查过程、不要输出长段正文），系统将保持完全静默；" +
                     "仅当确实需要提醒用户时，才先按需更新任务小记事本，再调用 scheduled_task_report(outcome=\"deliver\", summary=\"1到2句通知摘要\") 并输出完整结论。"
             ScheduledTaskDeliveryMode.SILENT ->
                 "本任务为「静默归档」：仅在后台完成工作与记录，系统不会发送常规完成通知。"

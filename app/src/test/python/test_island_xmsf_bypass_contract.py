@@ -89,8 +89,9 @@ class IslandXmsfBypassContractTest(unittest.TestCase):
         guard = runtime.index("if (useXiaomiIsland) {", declaration)
         opened = runtime.index("XmsfFocusBypass.openWindow(", guard)
         self.assertLess(guard, opened)
-        self.assertIn("startForeground(notificationId, notification(),", runtime)
-        self.assertIn("notify(notificationId, notification())", runtime)
+        self.assertIn("val built = preBuilt ?: notification()", runtime)
+        self.assertIn("startForeground(notificationId, built,", runtime)
+        self.assertIn("notify(notificationId, built)", runtime)
         pickup = PICKUP.read_text()
         self.assertLess(
             pickup.index("XmsfFocusBypass.openWindow("),

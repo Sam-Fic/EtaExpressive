@@ -66,12 +66,14 @@ internal class AgentExecutionService : Service() {
         ensureForeground()
     }
 
-    private fun ensureForeground(force: Boolean = false) {
+    private fun ensureForeground(force: Boolean = false, preBuilt: Notification? = null) {
         if (force) startRejected = false
         if ((foregroundActive && !force) || startRejected) return
         leases.attachOwner(owner)
         try {
-            startForeground(notificationId, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            val built = preBuilt ?: notification()
+            publishedChannelId = built.channelId
+            startForeground(notificationId, built, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             foregroundActive = true
         } catch (failure: RuntimeException) {
             startRejected = true
@@ -115,6 +117,7 @@ internal class AgentExecutionService : Service() {
     private fun refreshNotification() {
         if (leases.closeOwnerIfIdle(owner)) {
             foregroundActive = false
+            publishedChannelId = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
@@ -123,12 +126,32 @@ internal class AgentExecutionService : Service() {
             // 前台抑制：用户正看着 Eta，撤下常驻卡；租约仍在，回后台时经 AppForeground 回调重新升前。
             if (foregroundActive) {
                 foregroundActive = false
+                publishedChannelId = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }
             return
         }
-        ensureForeground()
-        getSystemService(NotificationManager::class.java).notify(notificationId, notification())
+        val built = notification()
+        val previousChannel = publishedChannelId
+        if (foregroundActive &&
+            previousChannel != null &&
+            previousChannel != built.channelId &&
+            built.channelId == ISLAND_CHANNEL
+        ) {
+            // 渠道从 LOW 普通卡升级到 HIGH 岛渠道时必须换新 notificationId 重新 startForeground，
+            // 否则系统按旧通知槽位静默更新，不会触发焦点岛/胶囊首次展开。
+            val previousId = notificationId
+            notificationId = nextNotificationId++
+            ensureForeground(force = true, preBuilt = built)
+            runCatching { getSystemService(NotificationManager::class.java).cancel(previousId) }
+            return
+        }
+        if (!foregroundActive) {
+            ensureForeground(preBuilt = built)
+            return
+        }
+        publishedChannelId = built.channelId
+        getSystemService(NotificationManager::class.java).notify(notificationId, built)
     }
 
     /** 「前台收起运行卡」开关 + Eta 界面可见；只在还有活动租约时有意义。 */
@@ -318,6 +341,7 @@ internal class AgentExecutionService : Service() {
         private var publishedStreamKey: String? = null
         private var nextNotificationId = NOTIFICATION_ID + 1
         @Volatile private var notificationId = NOTIFICATION_ID
+        @Volatile private var publishedChannelId: String? = null
 
         /**
          * 新 run 首发：HyperOS 只对新通知 id 展开焦点岛，同 id 更新不会重新展开。
@@ -330,13 +354,16 @@ internal class AgentExecutionService : Service() {
                 if (runStatus == null) {
                     previousIdToCancel = notificationId
                     notificationId = nextNotificationId++
+                    publishedChannelId = null
                     runStatus = AgentOverlayStatus.Preparing
                     runConversationId = conversationId
                     runStream = null
                     publishedStatusText = null
                     publishedStreamKey = null
                     AgentCompletionNotifier.cancelIslandTerminal(context)
-                    MiuiIslandFocus.warmUpProbeAsync(context)
+                    MiuiIslandFocus.warmUpProbeAsync(context) {
+                        mainHandler.post { instance?.refreshNotification() }
+                    }
                 } else {
                     previousIdToCancel = null
                 }

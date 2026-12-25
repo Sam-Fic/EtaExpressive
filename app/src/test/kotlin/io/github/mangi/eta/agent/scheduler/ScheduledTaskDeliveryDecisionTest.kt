@@ -39,6 +39,35 @@ class ScheduledTaskDeliveryDecisionTest {
                 content = "已检查未来 6 小时日程，目前无新需提醒事项。",
             ),
         )
+        // 更新了小记事本（Memo）但不应误判为日历改动而打破静默
+        assertTrue(
+            ScheduledTaskRunner.resolveNoChangeDecision(
+                deliveryMode = ScheduledTaskDeliveryMode.ON_CHANGE,
+                report = null,
+                content = "已更新任务小记事本（Memo），当前无新需提醒事项。",
+            ),
+        )
+        // 超过 180 字但明确表示无新变化的简短巡检总结 -> 仍应静默
+        val longNoChange = "本次巡检已检查未来 6 小时的系统日历、核心记忆与最近对话记录，并与任务小记事本中的上次检查状态逐项对比。" +
+            "当前时间段内没有任何待办临期、没有发现时间冲突，也没有需要调整的日历事件。" +
+            "已将本次检查时间戳记录到小记事本中，整体日程安排平稳有序。" +
+            "此外，最近对话中未出现新的临时约定或需跟进事项，因此目前无需提醒，本次巡检保持静默。"
+        assertTrue(longNoChange.length > 180)
+        assertTrue(
+            ScheduledTaskRunner.resolveNoChangeDecision(
+                deliveryMode = ScheduledTaskDeliveryMode.ON_CHANGE,
+                report = null,
+                content = longNoChange,
+            ),
+        )
+        // 常见自然无变化表述 -> 静默
+        assertTrue(
+            ScheduledTaskRunner.resolveNoChangeDecision(
+                deliveryMode = ScheduledTaskDeliveryMode.ON_CHANGE,
+                report = null,
+                content = "未来 6 小时日程为空，没有冲突，一切正常。",
+            ),
+        )
         assertTrue(
             ScheduledTaskRunner.resolveNoChangeDecision(
                 deliveryMode = ScheduledTaskDeliveryMode.ON_CHANGE,
@@ -54,6 +83,13 @@ class ScheduledTaskDeliveryDecisionTest {
                 content = "已为你创建今天 15:00 同步日程，无新需提醒事项。",
             ),
         )
+        assertFalse(
+            ScheduledTaskRunner.resolveNoChangeDecision(
+                deliveryMode = ScheduledTaskDeliveryMode.ON_CHANGE,
+                report = null,
+                content = "已更新日历：将下午同步会顺延 30 分钟，一切正常。",
+            ),
+        )
         // ALWAYS 模式即使上报 no_change 也不静默
         assertFalse(
             ScheduledTaskRunner.resolveNoChangeDecision(
@@ -62,6 +98,18 @@ class ScheduledTaskDeliveryDecisionTest {
                 content = "无新需提醒事项",
             ),
         )
+    }
+
+    @Test
+    fun reportToolSchemaAllowsOmittingSummary() {
+        val array = org.json.JSONArray()
+        ScheduledTaskToolCatalog.appendSelfRunTools(array)
+        val reportFn = (0 until array.length())
+            .map { array.getJSONObject(it).getJSONObject("function") }
+            .single { it.getString("name") == ScheduledTaskToolCatalog.TOOL_REPORT }
+        val required = reportFn.getJSONObject("parameters").getJSONArray("required")
+        val requiredKeys = (0 until required.length()).map { required.getString(it) }
+        assertEquals(listOf("outcome"), requiredKeys)
     }
 
     @Test

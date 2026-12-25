@@ -473,9 +473,11 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
 
     private fun shouldPublishLiveNotification(request: AgentRuntimeWire.RunRequest): Boolean {
         if (!isScheduledRun(request)) return true
-        return io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext
+        val ctx = io.github.mangi.eta.agent.scheduler.ScheduledTaskRunContext
             .fromPayloadString(request.handoff?.payload)
-            ?.showRunningNotification == true
+            ?: return false
+        return ctx.showRunningNotification ||
+            ctx.triggerSource == io.github.mangi.eta.data.model.ScheduledTaskTriggerSource.MANUAL
     }
 
     private fun registerLiveRun(runId: String, conversationId: String) {

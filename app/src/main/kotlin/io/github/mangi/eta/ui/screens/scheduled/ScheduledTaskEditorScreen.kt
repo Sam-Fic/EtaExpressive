@@ -332,6 +332,7 @@ internal fun ScheduledTaskEditorScreen(
                 item {
                     EtaSwitchRow(
                         title = "运行期间显示进度通知",
+                        summary = "手动试跑始终显示；开启后后台自动运行也显示",
                         checked = showRunningNotification,
                         onCheckedChange = { showRunningNotification = it },
                     )

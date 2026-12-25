@@ -82,11 +82,20 @@ internal class ScheduledTaskToolExecutor(
                 }
             }
             ScheduledTaskToolCatalog.TOOL_REPORT -> {
-                val outcomeRaw = args.optString("outcome").trim().lowercase()
-                val summary = args.optString("summary").trim().take(300)
+                val outcomeRaw = args.optString("outcome")
+                    .trim()
+                    .lowercase()
+                    .replace("-", "_")
+                    .replace(" ", "_")
                 if (outcomeRaw != "deliver" && outcomeRaw != "no_change") {
                     return errorJson("INVALID_OUTCOME", "outcome 仅支持 deliver 或 no_change")
                 }
+                val summary = args.optString("summary")
+                    .trim()
+                    .take(300)
+                    .ifBlank {
+                        if (outcomeRaw == "no_change") "无新需提醒事项" else "已完成"
+                    }
                 ScheduledTaskRunReportRegistry.record(
                     runId = ctx.runId,
                     outcome = outcomeRaw,

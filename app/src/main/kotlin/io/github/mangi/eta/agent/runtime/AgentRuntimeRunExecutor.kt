@@ -944,11 +944,22 @@ internal class AgentRuntimeRunExecutor(
                 )
             }
             decisionPlanRef.set(decisionPlan)
-            // 决策预开与「唤起即屏幕上下文」同样只改目录侧：把同一批组交给执行器，
-            // 否则缓存优先档里这些组经 tool_call 调用时会被判未加载。
-            executor.acceptPreOpenedToolGroups(
-                decisionPlan?.openedGroups.orEmpty() + screenLookOpenedGroups,
-            )
+            val proactiveGroups = if (scheduledTaskContext != null && effectiveConfig.personalTools) {
+                buildSet {
+                    add(io.github.mangi.eta.agent.model.AgentToolGroups.CALENDAR_GROUP.id)
+                    add(io.github.mangi.eta.agent.model.AgentToolGroups.PERSONAL_GROUP.id)
+                    if (scheduledTaskContext.capabilities.deviceReadTools) {
+                        add(io.github.mangi.eta.agent.model.AgentToolGroups.DEVICE_STATE_GROUP.id)
+                    }
+                }
+            } else {
+                emptySet()
+            }
+            val allPreOpenedGroups =
+                decisionPlan?.openedGroups.orEmpty() + screenLookOpenedGroups + proactiveGroups
+            // 决策预开、「唤起即屏幕上下文」与定时主动规划组同样只改目录侧：把同一批组交给执行器，
+            // 否则缓存优先档里这些组经 tool_call 调用时会被判未加载（TOOL_GROUP_NOT_LOADED）。
+            executor.acceptPreOpenedToolGroups(allPreOpenedGroups)
             // M4：只观测「决策没选、却实际执行」的延迟组；降级/续跑 overlay 内部会自动跳过。
             val decisionMismatch = decisionPlan?.let { plan ->
                 AgentDecisionMismatch.Tracker(plan, request.effectiveModelSessionId, request.runId)
@@ -1002,18 +1013,11 @@ internal class AgentRuntimeRunExecutor(
                 sessionId = request.effectiveModelSessionId,
                 capabilitiesProvider = { AgentToolCapabilities.captureForRound(appContext).copy(virtualDisplay = runVirtualDisplay()) },
                 // 延迟工具域：tools_use_group 成功后由执行器累积，下一轮重建目录时生效。
-                // 屏幕上下文命中时并上屏幕组：非预设 run 的目录首轮即含 observe_screen。
+                // 屏幕上下文与定时主动规划组均已预开，这里保持并集同源。
                 openedToolGroupsProvider = {
-                    val proactiveGroups = if (scheduledTaskContext != null && effectiveConfig.personalTools) {
-                        setOf(
-                            io.github.mangi.eta.agent.model.AgentToolGroups.CALENDAR_GROUP.id,
-                            io.github.mangi.eta.agent.model.AgentToolGroups.PERSONAL_GROUP.id,
-                        )
-                    } else {
-                        emptySet()
-                    }
                     executor.openedToolGroups() + screenLookOpenedGroups + proactiveGroups
                 },
+                preOpenedGroups = proactiveGroups,
                 prompt = promptWithChildHandoff, toolExecutor = observedToolExecutor, images = request.images,
                 history = request.history, skipHistoryTrimming = true,
                 compactionArchive = io.github.mangi.eta.agent.model.AgentCompactionArchive(appContext.filesDir, request.effectiveModelSessionId),
